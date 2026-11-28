@@ -133,8 +133,8 @@ export function JourneySummary({ recording, onClose, onViewSource, initialActivi
         <Text style={styles.statusText}>{sessionProcessingMessage(recording)}</Text>
       </View>
       {processingFailed ? <Pressable accessibilityRole="button" accessibilityLabel="Retry session processing"
-        disabled={library.isRecording || library.isBusy} onPress={() => library.generateInsights(recording)}
-        style={[styles.retryButton, (library.isRecording || library.isBusy) && styles.disabled]}>
+        disabled={library.hasActiveSession || library.isBusy} onPress={() => library.generateInsights(recording)}
+        style={[styles.retryButton, (library.hasActiveSession || library.isBusy) && styles.disabled]}>
         <Text style={styles.retryText}>Retry</Text>
       </Pressable> : null}
     </View> : null}

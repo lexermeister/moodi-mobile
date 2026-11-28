@@ -93,3 +93,45 @@ The automatic pipeline is guarded per local recording ID, so overlapping recorde
 events do not start duplicate requests. Interrupted processing is marked failed when
 the app next loads. The review screen offers Retry processing only after a failure;
 ordinary sessions no longer require a Generate summary action.
+
+## Pause and resume a session
+
+Native mobile and the browser recording controls support **Pause recording**, **Resume
+recording**, and **Stop recording**. Pausing freezes the recorded-duration timer and waveform.
+Resume continues the same audio file; paused time is excluded from audio and duration. Stop
+works from either state and saves locally before starting upload, transcription, and insights.
+Pausing alone does not save a completed session or start processing.
+
+A paused session survives minimizing the panel, switching tabs, switching apps, and locking
+the phone while the app/page remains alive. Returning never resumes capture automatically.
+An actively recording session still stops and saves when the app leaves the foreground.
+Resuming after force-closing the app, OS process termination, or reloading/closing the browser
+page is not supported in this release.
+
+Automated lifecycle coverage: `node --test tests/recordingSession.test.mjs`.
+Manual acceptance checks for a physical iPhone, Android device, Chrome, and Safari:
+
+1. Record speech, pause, speak during the pause, then resume and record more speech. Repeat
+   several times. Verify the timer/waveform freeze during each pause and playback contains
+   only captured speech, in order, with no inserted pause-length silence.
+2. Stop while recording and while paused. Each produces one Journey session with recorded
+   duration excluding pauses, followed by one processing pipeline. No processing starts on Pause.
+3. While paused, minimize/reopen the panel, switch between Journey and Moodi, lock/unlock,
+   and switch apps/browser tabs. Confirm the paused indicator and frozen duration remain;
+   Resume must be explicit. Repeat backgrounding while actively recording to confirm it saves.
+4. Exercise rapid Pause/Resume/Stop taps and backgrounding during Resume preparation.
+   Confirm controls cannot overlap transitions, lose captured audio, or start capture after return.
+5. Check calls, Siri, alarms, Bluetooth/wired route changes, and revoked microphone permission
+   while paused. A failed Resume must retain Stop where the captured file remains available;
+   an interruption that finishes capture should save the available recording once.
+6. Check VoiceOver, larger text, and a small screen: state and button labels must be clear,
+   both Resume and Stop must be reachable, and the paused waveform must remain stationary.
+
+These are release acceptance checks, not a claim that physical-device verification has been run.
+
+Verified on 2026-11-28 with synthetic microphone input in headless Chrome: repeated Pause/Resume,
+frozen paused timer, minimizing/reopening the panel, switching browser tabs while paused, and
+Stop while paused produced one saved recording and one upload per session. Decoded audio lasted
+3.42 seconds against 3.4 seconds of recorded-duration
+metadata, excluding the pauses. iOS bundle export also passed; physical-device and Safari checks
+remain pending.

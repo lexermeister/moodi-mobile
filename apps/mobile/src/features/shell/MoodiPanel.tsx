@@ -81,7 +81,7 @@ export function MoodiPanel() {
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [availableMood, setAvailableMood] = useState<{ session: MoodSession; version: number } | null>(null);
   const moodOption = availableMood?.version === entryVersion ? availableMood.session : null;
-  const active = library.isRecording || library.isBusy;
+  const active = library.hasActiveSession || library.isBusy;
   useEffect(() => {
     const subscription = AppState.addEventListener('change', setAppState);
     return () => subscription.remove();
@@ -131,23 +131,29 @@ export function MoodiPanel() {
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.panelContent}>
-        {library.isRecording ? <>
-          <Text accessibilityRole="header" style={styles.title}>Recording session</Text>
+        {library.hasActiveSession && !library.isStarting ? <>
+          <Text accessibilityRole="header" style={styles.title}>{library.isStopping ? 'Saving your recording…' : library.isPaused ? 'Session paused' : 'Recording session'}</Text>
           <View style={styles.callCard}>
-            <RecordingWaveform />
-            <Text accessibilityLiveRegion="polite" style={styles.timer}>{formatDuration(library.durationMs).padStart(5, '0')}</Text>
-            <Text style={styles.callCaption}>Recording in progress</Text>
+            <RecordingWaveform animating={library.isRecording} />
+            <Text accessibilityLabel={`Recorded duration ${formatDuration(library.durationMs)}`} style={styles.timer}>{formatDuration(library.durationMs).padStart(5, '0')}</Text>
+            <Text accessibilityLiveRegion="polite" style={styles.callCaption}>{library.isStopping ? 'Finalizing audio…' : library.isTransitioning ? library.isPaused ? 'Resuming…' : 'Pausing…' : library.isPaused ? 'Paused — tap Resume when you’re ready' : 'Recording in progress'}</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Stop recording" onPress={library.toggleRecording}
-            style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}>
-            <Text style={styles.actionText}>Stop recording</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={library.isPaused ? 'Resume recording' : 'Pause recording'}
+            disabled={library.isBusy} onPress={() => void (library.isPaused ? library.resumeRecording() : library.pauseRecording())}
+            style={({ pressed }) => [styles.actionButton, (pressed || library.isBusy) && styles.pressed]}>
+            <Text style={styles.actionText}>{library.isPaused ? 'Resume recording' : 'Pause recording'}</Text>
+            <SymbolView name={library.isPaused ? { ios: 'mic', android: 'mic', web: 'mic' } : { ios: 'pause', android: 'pause', web: 'pause' }} size={19} tintColor="#282038" />
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Stop recording" disabled={library.isBusy} onPress={library.stopRecording}
+            style={({ pressed }) => [styles.actionButton, (pressed || library.isBusy) && styles.pressed]}>
+            <Text style={styles.actionText}>{library.isStopping ? 'Saving…' : 'Stop recording'}</Text>
             <SymbolView name={{ ios: 'checkmark', android: 'check', web: 'check' }} size={19} tintColor="#282038" />
           </Pressable>
         </> : <>
           <Text accessibilityRole="header" style={styles.title}>{library.isStarting ? 'Preparing microphone…' : library.isBusy ? 'Saving your recording…' : 'Ready when you are'}</Text>
           {!active ? <Text style={styles.copy}>I’ll prepare a transcript and pull out what you agreed to try.</Text> : null}
           <Pressable accessibilityRole="button" accessibilityLabel="Start recording" disabled={library.isBusy}
-            onPress={library.toggleRecording} style={({ pressed }) => [styles.actionButton, (pressed || library.isBusy) && styles.pressed]}>
+            onPress={() => void library.startRecording()} style={({ pressed }) => [styles.actionButton, (pressed || library.isBusy) && styles.pressed]}>
             <Text style={styles.actionText}>{library.isStarting ? 'Preparing…' : library.isBusy ? 'Saving…' : 'Start recording'}</Text>
             <SymbolView name={{ ios: 'mic', android: 'mic', web: 'mic' }} size={20} tintColor="#282038" />
           </Pressable>
@@ -166,15 +172,17 @@ export function MoodiPanel() {
       <View pointerEvents="none" accessible={false} style={styles.panelTailBorder} />
       <View pointerEvents="none" accessible={false} style={styles.panelTail} />
     </> : null}
-    <Pressable accessibilityRole="button" accessibilityLabel={open ? 'Minimize Moodi' : active ? 'Open recording controls' : 'Ask Moodi'}
+    <Pressable accessibilityRole="button" accessibilityLabel={open ? 'Minimize Moodi' : library.isPaused ? 'Open paused session controls' : active ? 'Open recording controls' : 'Ask Moodi'}
       accessibilityState={{ expanded: open }} onPress={() => { if (open) Keyboard.dismiss(); setOpen(!open); }}
       style={[styles.launcher, library.isRecording && styles.recordingLauncher]}>
       <MoodiWave color={library.isRecording ? '#33254B' : '#D7CCFF'} />
       {library.isRecording ? <View style={styles.recordingIndicator} /> : null}
+      {library.isPaused ? <Text style={styles.pausedIndicator}>Ⅱ</Text> : null}
     </Pressable>
   </View>;
 }
 const styles = StyleSheet.create({
+  pausedIndicator: { position: 'absolute', right: 3, top: 0, color: '#D7CCFF', fontWeight: '800', fontSize: 16 },
   layer: { position: 'absolute', right: 16, left: 16, justifyContent: 'flex-end', alignItems: 'flex-end', gap: 8 },
   panel: { backgroundColor: theme.colors.panel, borderRadius: 24, padding: 16, width: '100%', maxWidth: 400, flexShrink: 1,
     borderWidth: 1, borderColor: '#4A4655', shadowColor: '#19151F', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.26, shadowRadius: 18, elevation: 10 },

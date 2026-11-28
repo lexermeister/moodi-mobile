@@ -81,18 +81,18 @@ export function RecordingScreen() {
         </View>
 
         <View style={styles.recorderCard}>
-          <View style={[styles.pulse, library.isRecording && styles.pulseActive]}>
+          <View style={[styles.pulse, library.hasActiveSession && styles.pulseActive]}>
             <Pressable
               accessibilityHint={
-                library.isRecording ? 'Stops and saves this recording' : 'Starts a new recording'
+                library.hasActiveSession ? 'Stops and saves this recording' : 'Starts a new recording'
               }
-              accessibilityLabel={library.isRecording ? 'Stop recording' : 'Record audio'}
+              accessibilityLabel={library.hasActiveSession ? 'Stop recording' : 'Record audio'}
               accessibilityRole="button"
               disabled={library.isBusy}
-              onPress={library.toggleRecording}
+              onPress={library.hasActiveSession ? library.stopRecording : () => void library.startRecording()}
               style={({ pressed }) => [
                 styles.recordButton,
-                library.isRecording && styles.stopButton,
+                library.hasActiveSession && styles.stopButton,
                 pressed && styles.pressed,
                 library.isBusy && styles.disabled,
               ]}>
@@ -100,26 +100,37 @@ export function RecordingScreen() {
                 <ActivityIndicator color="#fff" size="large" />
               ) : (
                 <>
-                  <View style={library.isRecording ? styles.stopIcon : styles.recordIcon} />
+                  <View style={library.hasActiveSession ? styles.stopIcon : styles.recordIcon} />
                   <Text style={styles.recordButtonText}>
-                    {library.isRecording ? 'Stop' : 'Record'}
+                    {library.hasActiveSession ? 'Stop' : 'Record'}
                   </Text>
                 </>
               )}
             </Pressable>
           </View>
           <Text accessibilityLiveRegion="polite" style={styles.timer}>
-            {formatDuration(library.isRecording || library.isBusy ? library.durationMs : 0)}
+            {formatDuration(library.hasActiveSession || library.isBusy ? library.durationMs : 0)}
           </Text>
           <Text style={styles.recorderHint}>
-            {library.isRecording
-              ? 'Recording in the foreground'
-              : library.isStarting
-                ? 'Preparing microphone…'
-                : library.isBusy
-                ? 'Finalizing audio…'
-                : 'Tap when you are ready'}
+            {library.isPaused
+              ? 'Session paused'
+              : library.isTransitioning
+                ? 'Updating recording…'
+                : library.isRecording
+                  ? 'Recording in the foreground'
+                  : library.isStarting
+                    ? 'Preparing microphone…'
+                    : library.isBusy
+                      ? 'Finalizing audio…'
+                      : 'Tap when you are ready'}
           </Text>
+          {library.hasActiveSession && !library.isStarting && !library.isStopping ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={library.isPaused ? 'Resume recording' : 'Pause recording'}
+              disabled={library.isBusy} onPress={() => void (library.isPaused ? library.resumeRecording() : library.pauseRecording())}
+              style={({ pressed }) => [styles.settingsButton, (pressed || library.isBusy) && styles.disabled]}>
+              <Text style={styles.settingsButtonText}>{library.isPaused ? 'Resume recording' : 'Pause recording'}</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {library.permission.known && !library.permission.granted ? (
@@ -176,7 +187,7 @@ export function RecordingScreen() {
                 processingStatus === 'transcribing' ||
                 processingStatus === 'ready_for_insights' ||
                 processingStatus === 'generating_insights';
-              const actionsDisabled = library.isRecording || library.isBusy || isProcessing;
+              const actionsDisabled = library.hasActiveSession || library.isBusy || isProcessing;
               const processingLabel = getProcessingLabel(recording);
               const needsReviewUpgrade =
                 processingStatus === 'completed' &&

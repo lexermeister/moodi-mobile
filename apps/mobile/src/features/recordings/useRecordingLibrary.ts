@@ -34,8 +34,8 @@ import type {
   SessionInsightsReviewRequest,
   SessionInsightsReviewResponse,
 } from './sessionInsightsReviewTypes';
+import { RecordingSession, type RecordingPhase } from './recordingSession';
 
-type Phase = 'idle' | 'starting' | 'recording' | 'stopping';
 type StopReason = 'button' | 'background' | 'interruption';
 
 type MicrophonePermission = {
@@ -49,6 +49,20 @@ const recordingOptions = {
   ...RecordingPresets.HIGH_QUALITY,
   directory: 'document' as const,
 };
+
+const releaseRecordingKeepAwake = () => deactivateKeepAwake(KEEP_AWAKE_TAG);
+
+async function configureRecordingAudio() {
+  await setAudioModeAsync({
+    allowsRecording: true,
+    allowsBackgroundRecording: false,
+    interruptionMode: 'doNotMix',
+    playsInSilentMode: true,
+    shouldPlayInBackground: false,
+    shouldRouteThroughEarpiece: false,
+  });
+  await activateKeepAwakeAsync(KEEP_AWAKE_TAG);
+}
 
 function messageFrom(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -78,8 +92,8 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: s
 }
 
 export function useRecordingLibrary() {
-  const [phase, setPhase] = useState<Phase>('idle');
-  const phaseRef = useRef<Phase>('idle');
+  const [phase, setPhase] = useState<RecordingPhase>('idle');
+  const [session] = useState(() => new RecordingSession(setPhase));
   const [recordings, setRecordings] = useState<RecordingMetadata[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRestartingDemo, setIsRestartingDemo] = useState(false);
@@ -103,18 +117,14 @@ export function useRecordingLibrary() {
 
   const recorder = useAudioRecorder(recordingOptions, setRecordingEvent);
   const recorderState = useAudioRecorderState(recorder, 100);
-  const durationRef = useRef(0);
   const player = useAudioPlayer(null);
   const playerStatus = useAudioPlayerStatus(player);
 
-  const updatePhase = useCallback((next: Phase) => {
-    phaseRef.current = next;
-    setPhase(next);
-  }, []);
+  const updatePhase = useCallback((next: RecordingPhase) => session.setPhase(next), [session]);
 
   useEffect(() => {
-    durationRef.current = recorderState.durationMillis;
-  }, [recorderState.durationMillis]);
+    session.observeDuration(recorderState.durationMillis);
+  }, [recorderState.durationMillis, session]);
 
   const refreshPermission = useCallback(async () => {
     const response = await getRecordingPermissionsAsync();
@@ -240,55 +250,42 @@ export function useRecordingLibrary() {
   );
 
   const finishRecording = useCallback(
-    async (reason: StopReason, eventUri?: string | null): Promise<RecordingMetadata | null> => {
-      if (busyRef.current || phaseRef.current !== 'recording') {
+    async (reason: StopReason, event?: RecordingStatus): Promise<RecordingMetadata | null> => {
+      if (busyRef.current || !session.canFinish) {
         return null;
       }
 
       busyRef.current = true;
-      updatePhase('stopping');
-      const statusBeforeStop = recorder.getStatus();
-      const durationMs = Math.max(statusBeforeStop.durationMillis, durationRef.current);
-
       try {
-        if (statusBeforeStop.isRecording) {
-          await recorder.stop();
-        }
-
-        const sourceUri = recorder.uri ?? eventUri;
-        if (!sourceUri) {
-          throw new Error('The recorder stopped without returning an audio file.');
-        }
-
-        const recording = await persistFinalizedRecording({
-          sourceUri,
-          createdAt: startedAtRef.current ?? new Date(),
-          durationMs,
-        });
-        setRecordings((current) => [recording, ...current.filter((item) => item.id !== recording.id)]);
-        setNotice(
-          reason === 'background'
-            ? 'Saved after Moodi left the foreground. Preparing your session review.'
-            : reason === 'interruption'
-              ? 'Saved after an audio interruption. Preparing your session review.'
-              : 'Saved. Preparing your session review.',
-        );
-        setError(null);
-        setPendingReviewId(recording.id);
-        void processRecording(recording);
-        return recording;
+        return await session.finish(recorder, async ({ sourceUri, durationMs }) => {
+          const recording = await persistFinalizedRecording({
+            sourceUri,
+            createdAt: startedAtRef.current ?? new Date(),
+            durationMs,
+          });
+          setRecordings((current) => [recording, ...current.filter((item) => item.id !== recording.id)]);
+          setNotice(
+            reason === 'background'
+              ? 'Saved after Moodi left the foreground. Preparing your session review.'
+              : reason === 'interruption'
+                ? 'Saved after an audio interruption. Preparing your session review.'
+                : 'Saved. Preparing your session review.',
+          );
+          setError(null);
+          setPendingReviewId(recording.id);
+          void processRecording(recording);
+          return recording;
+        }, resetAudioSession, event);
       } catch (finishError) {
         setNotice(null);
         setError(messageFrom(finishError, 'The recording could not be finalized.'));
         return null;
       } finally {
         startedAtRef.current = null;
-        await resetAudioSession();
         busyRef.current = false;
-        updatePhase('idle');
       }
     },
-    [processRecording, recorder, resetAudioSession, updatePhase],
+    [processRecording, recorder, resetAudioSession, session],
   );
 
   const startRecording = useCallback(async () => {
@@ -296,7 +293,7 @@ export function useRecordingLibrary() {
       busyRef.current ||
       resettingDemoRef.current ||
       playbackBusyRef.current ||
-      phaseRef.current !== 'idle' ||
+      session.phase !== 'idle' ||
       AppState.currentState !== 'active'
     ) {
       return;
@@ -305,6 +302,7 @@ export function useRecordingLibrary() {
     busyRef.current = true;
     startCancelledRef.current = false;
     updatePhase('starting');
+    setRecordingEvent(null);
     setError(null);
     setNotice(null);
 
@@ -330,15 +328,7 @@ export function useRecordingLibrary() {
         throw new Error('Recording was cancelled because Moodi left the foreground.');
       }
 
-      await setAudioModeAsync({
-        allowsRecording: true,
-        allowsBackgroundRecording: false,
-        interruptionMode: 'doNotMix',
-        playsInSilentMode: true,
-        shouldPlayInBackground: false,
-        shouldRouteThroughEarpiece: false,
-      });
-      await activateKeepAwakeAsync(KEEP_AWAKE_TAG);
+      await configureRecordingAudio();
 
       const startedAt = new Date();
       await withTimeout(
@@ -368,23 +358,42 @@ export function useRecordingLibrary() {
     } finally {
       busyRef.current = false;
     }
-  }, [recorder, resetAudioSession, stopPlayback, updatePhase]);
+  }, [recorder, resetAudioSession, session, stopPlayback, updatePhase]);
 
-  const toggleRecording = useCallback(() => {
-    if (phaseRef.current === 'recording') {
-      void finishRecording('button');
-      return;
+  const pauseRecording = useCallback(async () => {
+    try {
+      setError(null);
+      await session.pause(recorder, releaseRecordingKeepAwake);
+    } catch (pauseError) {
+      setError(messageFrom(pauseError, 'The recording could not be paused.'));
     }
-    if (phaseRef.current === 'idle') {
-      void startRecording();
+  }, [recorder, session]);
+
+  const resumeRecording = useCallback(async () => {
+    try {
+      setError(null);
+      await session.resume(recorder, async () => {
+        const response = await refreshPermission();
+        // Some browsers cannot query permission and return "prompt" for an existing stream.
+        if (!response.granted && !response.canAskAgain) {
+          throw new Error('Microphone access is unavailable. Allow access to resume, or stop to save this session.');
+        }
+        await configureRecordingAudio();
+      }, () => AppState.currentState === 'active', releaseRecordingKeepAwake);
+    } catch (resumeError) {
+      setError(messageFrom(resumeError, 'The session could not resume. Try again, or stop to save it.'));
     }
-  }, [finishRecording, startRecording]);
+  }, [recorder, refreshPermission, session]);
+
+  const stopRecording = useCallback(() => {
+    void finishRecording('button');
+  }, [finishRecording]);
 
   const consumePendingReview = useCallback(() => setPendingReviewId(null), []);
 
   const togglePlayback = useCallback(
     async (recording: RecordingMetadata) => {
-      if (phaseRef.current !== 'idle' || busyRef.current || playbackBusyRef.current || resettingDemoRef.current) {
+      if (session.phase !== 'idle' || busyRef.current || playbackBusyRef.current || resettingDemoRef.current) {
         return;
       }
 
@@ -415,7 +424,7 @@ export function useRecordingLibrary() {
         playbackBusyRef.current = false;
       }
     },
-    [player, playerStatus.playing, playingId, stopPlayback],
+    [player, playerStatus.playing, playingId, session, stopPlayback],
   );
 
   const shareRecording = useCallback(async (recording: RecordingMetadata) => {
@@ -444,7 +453,7 @@ export function useRecordingLibrary() {
   );
 
   const restartDemo = useCallback(async () => {
-    if (isLoading || resettingDemoRef.current || phaseRef.current !== 'idle' || busyRef.current || processingIdsRef.current.size > 0) {
+    if (isLoading || resettingDemoRef.current || session.phase !== 'idle' || busyRef.current || processingIdsRef.current.size > 0) {
       throw new Error('Wait for the recording or session processing to finish before restarting the demo.');
     }
     resettingDemoRef.current = true;
@@ -461,7 +470,7 @@ export function useRecordingLibrary() {
       resettingDemoRef.current = false;
       setIsRestartingDemo(false);
     }
-  }, [isLoading, stopPlayback]);
+  }, [isLoading, session, stopPlayback]);
 
   const generateInsights = useCallback(
     (recording: RecordingMetadata) => {
@@ -554,16 +563,15 @@ export function useRecordingLibrary() {
   }, [refreshPermission]);
 
   useEffect(() => {
-    if (!recordingEvent || phaseRef.current !== 'recording' || busyRef.current) {
+    if (!recordingEvent || !session.canFinish || busyRef.current) {
       return;
     }
 
-    if (recordingEvent.hasError || recordingEvent.mediaServicesDidReset) {
-      void finishRecording('interruption', recordingEvent.url);
-    } else if (recordingEvent.isFinished) {
-      void finishRecording('interruption', recordingEvent.url);
+    if (recordingEvent.hasError || recordingEvent.mediaServicesDidReset || recordingEvent.isFinished) {
+      const timeout = setTimeout(() => void finishRecording('interruption', recordingEvent), 0);
+      return () => clearTimeout(timeout);
     }
-  }, [finishRecording, recordingEvent]);
+  }, [finishRecording, phase, recordingEvent, session]);
 
   useEffect(() => {
     if (!playingId || (!playerStatus.didJustFinish && !playerStatus.error)) {
@@ -588,40 +596,49 @@ export function useRecordingLibrary() {
       }
 
       void stopPlayback();
-      if (phaseRef.current === 'starting') {
+      if (session.phase === 'starting') {
         startCancelledRef.current = true;
-      } else if (phaseRef.current === 'recording') {
+      } else if (session.background()) {
         void finishRecording('background');
       }
     });
 
     return () => subscription.remove();
-  }, [finishRecording, refreshPermission, stopPlayback]);
+  }, [finishRecording, refreshPermission, session, stopPlayback]);
 
   useEffect(
     () => () => {
       void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => undefined);
       player.pause();
-      if (recorder.isRecording) {
-        void recorder.stop();
+      if (session.canFinish) {
+        void recorder.stop().catch(() => undefined);
       }
     },
-    [player, recorder],
+    [player, recorder, session],
   );
 
   return {
     consumePendingReview,
     deleteRecording,
-    durationMs: recorderState.durationMillis,
+    durationMs: phase === 'recording'
+      ? Math.max(session.durationMs, recorderState.durationMillis) : session.durationMs,
     error,
-    isBusy: phase === 'starting' || phase === 'stopping' || isRestartingDemo,
+    isBusy: phase === 'starting' || phase === 'stopping' || phase === 'pausing' || phase === 'resuming' || isRestartingDemo,
+    hasActiveSession: phase !== 'idle',
+    isPaused: phase === 'paused' || phase === 'resuming',
+    isTransitioning: phase === 'pausing' || phase === 'resuming',
     isLoading,
     isRecording: phase === 'recording',
     isRestartingDemo,
     isStarting: phase === 'starting',
+    isStopping: phase === 'stopping',
     notice,
     openSettings: openRecordingSettings,
     permission,
+    pauseRecording,
+    resumeRecording,
+    startRecording,
+    stopRecording,
     pendingReviewId,
     playingId: playerStatus.playing ? playingId : null,
     recordings,
@@ -630,6 +647,5 @@ export function useRecordingLibrary() {
     saveInsightsReview,
     shareRecording,
     togglePlayback,
-    toggleRecording,
   };
 }

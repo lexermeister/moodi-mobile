@@ -24,7 +24,7 @@ export function SessionScreen() {
   }, [generateInsights, recording]);
   if (library.isLoading) return <Page><ActivityIndicator accessibilityLabel="Loading session" /></Page>;
   if (!recording) return <Page><Button secondary label="Back to Journey" onPress={back} /><Text style={typography.heading}>Session unavailable</Text><Text style={typography.body}>This recording is no longer available on this device.</Text></Page>;
-  const busy = library.isRecording || library.isBusy || isProcessing(recording);
+  const busy = library.hasActiveSession || library.isBusy || isProcessing(recording);
   const processingMessage = sessionProcessingMessage(recording);
   const canRetry = recording.processingStatus === 'failed';
   const recordedDate = sessionDate(recording);

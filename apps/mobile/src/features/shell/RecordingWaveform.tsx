@@ -8,10 +8,11 @@ const pulsePatterns = [
   [0.8, 1.1, 0.65, 1.2, 0.8],
 ];
 
-export function RecordingWaveform() {
+export function RecordingWaveform({ animating = true }: { animating?: boolean }) {
   const [progress] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
+    if (!animating) return;
     const animation = Animated.loop(Animated.timing(progress, {
       toValue: 1,
       duration: 1400,
@@ -20,7 +21,7 @@ export function RecordingWaveform() {
     }));
     animation.start();
     return () => animation.stop();
-  }, [progress]);
+  }, [animating, progress]);
 
   return <View accessible={false} style={styles.waveform}>
     {barHeights.map((height, index) => <Animated.View key={index} style={[styles.bar, { height,
