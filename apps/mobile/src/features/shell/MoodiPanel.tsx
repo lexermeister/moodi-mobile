@@ -140,13 +140,14 @@ export function MoodiPanel() {
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={library.isPaused ? 'Resume recording' : 'Pause recording'}
             disabled={library.isBusy} onPress={() => void (library.isPaused ? library.resumeRecording() : library.pauseRecording())}
-            style={({ pressed }) => [styles.actionButton, (pressed || library.isBusy) && styles.pressed]}>
-            <Text style={styles.actionText}>{library.isPaused ? 'Resume recording' : 'Pause recording'}</Text>
-            <SymbolView name={library.isPaused ? { ios: 'mic', android: 'mic', web: 'mic' } : { ios: 'pause', android: 'pause', web: 'pause' }} size={19} tintColor="#282038" />
+            style={({ pressed }) => [styles.secondaryRecordingButton, (pressed || library.isBusy) && styles.pressed]}>
+            <Text style={styles.secondaryRecordingText}>{library.isPaused ? 'Resume' : 'Pause'}</Text>
+            <SymbolView name={library.isPaused ? { ios: 'mic', android: 'mic', web: 'mic' } : { ios: 'pause', android: 'pause', web: 'pause' }}
+              size={16} tintColor="#C6B4FF" />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Stop recording" disabled={library.isBusy} onPress={library.stopRecording}
+          <Pressable accessibilityRole="button" accessibilityLabel="End session" disabled={library.isBusy} onPress={library.stopRecording}
             style={({ pressed }) => [styles.actionButton, (pressed || library.isBusy) && styles.pressed]}>
-            <Text style={styles.actionText}>{library.isStopping ? 'Saving…' : 'Stop recording'}</Text>
+            <Text style={styles.actionText}>{library.isStopping ? 'Saving…' : 'End session'}</Text>
             <SymbolView name={{ ios: 'checkmark', android: 'check', web: 'check' }} size={19} tintColor="#282038" />
           </Pressable>
         </> : <>
@@ -213,6 +214,9 @@ const styles = StyleSheet.create({
   actionButton: { alignSelf: 'flex-start', minHeight: 48, borderRadius: 13, backgroundColor: '#C6B4FF',
     paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
   actionText: { color: '#282038', fontSize: 16, fontWeight: '700' },
+  secondaryRecordingButton: { alignSelf: 'flex-start', minHeight: 44, borderRadius: 11, borderWidth: 1,
+    borderColor: '#4A4259', paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  secondaryRecordingText: { color: '#C6B4FF', fontSize: 14, fontWeight: '600' },
   pressed: { opacity: 0.65 },
   launcher: { width: 54, height: 54, borderRadius: 19, backgroundColor: theme.colors.panel,
     alignItems: 'center', justifyContent: 'center', shadowColor: '#19151F', shadowOffset: { width: 0, height: 6 },

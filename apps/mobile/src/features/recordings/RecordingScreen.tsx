@@ -84,9 +84,9 @@ export function RecordingScreen() {
           <View style={[styles.pulse, library.hasActiveSession && styles.pulseActive]}>
             <Pressable
               accessibilityHint={
-                library.hasActiveSession ? 'Stops and saves this recording' : 'Starts a new recording'
+                library.hasActiveSession ? 'Ends the session and saves this recording' : 'Starts a new recording'
               }
-              accessibilityLabel={library.hasActiveSession ? 'Stop recording' : 'Record audio'}
+              accessibilityLabel={library.hasActiveSession ? 'End session' : 'Record audio'}
               accessibilityRole="button"
               disabled={library.isBusy}
               onPress={library.hasActiveSession ? library.stopRecording : () => void library.startRecording()}
@@ -102,7 +102,7 @@ export function RecordingScreen() {
                 <>
                   <View style={library.hasActiveSession ? styles.stopIcon : styles.recordIcon} />
                   <Text style={styles.recordButtonText}>
-                    {library.hasActiveSession ? 'Stop' : 'Record'}
+                    {library.hasActiveSession ? 'End session' : 'Record'}
                   </Text>
                 </>
               )}
@@ -128,7 +128,7 @@ export function RecordingScreen() {
             <Pressable accessibilityRole="button" accessibilityLabel={library.isPaused ? 'Resume recording' : 'Pause recording'}
               disabled={library.isBusy} onPress={() => void (library.isPaused ? library.resumeRecording() : library.pauseRecording())}
               style={({ pressed }) => [styles.settingsButton, (pressed || library.isBusy) && styles.disabled]}>
-              <Text style={styles.settingsButtonText}>{library.isPaused ? 'Resume recording' : 'Pause recording'}</Text>
+              <Text style={styles.settingsButtonText}>{library.isPaused ? 'Resume' : 'Pause'}</Text>
             </Pressable>
           ) : null}
         </View>

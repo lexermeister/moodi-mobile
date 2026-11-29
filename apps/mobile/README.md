@@ -96,9 +96,9 @@ ordinary sessions no longer require a Generate summary action.
 
 ## Pause and resume a session
 
-Native mobile and the browser recording controls support **Pause recording**, **Resume
-recording**, and **Stop recording**. Pausing freezes the recorded-duration timer and waveform.
-Resume continues the same audio file; paused time is excluded from audio and duration. Stop
+Native mobile and the browser recording controls support **Pause**, **Resume**,
+and **End session**. Pausing freezes the recorded-duration timer and waveform.
+Resume continues the same audio file; paused time is excluded from audio and duration. End session
 works from either state and saves locally before starting upload, transcription, and insights.
 Pausing alone does not save a completed session or start processing.
 
