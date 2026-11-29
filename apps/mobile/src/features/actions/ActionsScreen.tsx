@@ -51,14 +51,14 @@ function TodayActionCard({ overview }: { overview: ActionOverview }) {
   const todayStatus = todayEntry?.status === 'confirmed'
     ? `${presentation.entryFallback} · ${entryValue(todayEntry)}`
     : todayEntry?.status === 'draft'
-      ? 'Draft saved'
+      ? null
       : 'Ready when you are';
 
   return (
     <View style={styles.card}>
       <Text style={styles.cardTitle}>{presentation.checkInTitle}</Text>
       <Text style={styles.schedule}>{formatActionCadence(overview.action.settings)}</Text>
-      <Text style={styles.todayStatus}>{todayStatus}</Text>
+      {todayStatus ? <Text style={styles.todayStatus}>{todayStatus}</Text> : null}
       {overview.action.settings.duration_kind !== 'unscheduled' ? <Text style={styles.progressText}>
         {overview.action.settings.duration_kind === 'ongoing'
           ? `Day ${progress.dayNumber}`

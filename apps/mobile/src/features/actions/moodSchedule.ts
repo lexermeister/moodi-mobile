@@ -32,9 +32,11 @@ export function isMoodActionDue(action: RatingAction, now = new Date()) {
   return true;
 }
 
+export function moodDayKey(action: RatingAction, now = new Date()) {
+  return action.settings.preferred_time_zone ? dayInZone(now, action.settings.preferred_time_zone).key : localDayKey(now);
+}
+
 export function hasConfirmedMoodForToday(action: RatingAction, entries: RatingEntry[], now = new Date()) {
-  const zone = action.settings.preferred_time_zone;
-  const today = zone ? dayInZone(now, zone).key : localDayKey(now);
-  return entries.some(entry => entry.status === 'confirmed' &&
-    (zone ? dayInZone(new Date(entry.values.entry_time), zone).key : entry.values.day_key) === today);
+  const today = moodDayKey(action, now);
+  return entries.some(entry => entry.status === 'confirmed' && (entry.values.relevant_date ?? (action.settings.preferred_time_zone ? dayInZone(new Date(entry.values.entry_time), action.settings.preferred_time_zone).key : entry.values.day_key)) === today);
 }

@@ -1,3 +1,4 @@
+import { MoodOpeningCard } from './MoodOpeningCard';
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -28,6 +29,8 @@ export function MoodEntryDetail({ entry, onClose }: { entry: RatingEntry; onClos
         <Text style={styles.sheetSubtitle}>Your saved check-in</Text>
         <ScrollView contentContainerStyle={styles.sheetScroll} showsVerticalScrollIndicator>
           <View style={styles.detailCard}>
+            {entry.ai_preparation?.status === 'ready' ? <MoodOpeningCard preparation={entry.ai_preparation}
+              timeZone={entry.check_in_time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} /> : null}
             <View style={styles.moodHeader}><View style={styles.moodIcon}><MoodiWave width={22} /></View>
               <Text style={styles.moodTitle}>Whole-day mood</Text><Score value={values.mood_value ?? 0} /></View>
             <View style={styles.dateRow}><Text style={styles.dateText}>{entryTimeLabel(entry)}</Text>

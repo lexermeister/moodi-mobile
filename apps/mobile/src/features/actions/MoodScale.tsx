@@ -3,9 +3,9 @@ import { GestureResponderEvent, Pressable, StyleSheet, Text, TextInput, View } f
 
 const TRACK_INSET = 8;
 
-export function MoodScale({ label, value, onChange, disabled = false, low = 'Low', high = 'High', prominent = false, showInput = true }: {
+export function MoodScale({ label, value, onChange, disabled = false, low = 'Low', high = 'High', prominent = false, showInput = true, largeLabel = false, description }: {
   label: string; value: number | null; onChange: (value: number) => void;
-  disabled?: boolean; low?: string; high?: string; prominent?: boolean; showInput?: boolean;
+  disabled?: boolean; low?: string; high?: string; prominent?: boolean; showInput?: boolean; largeLabel?: boolean; description?: string | null;
 }) {
   const [typed, setTyped] = useState('');
   const [inputError, setInputError] = useState(false);
@@ -37,7 +37,8 @@ export function MoodScale({ label, value, onChange, disabled = false, low = 'Low
   }
   return <View style={styles.group}><View style={[styles.card, prominent && styles.prominent]}>
     {prominent ? <View style={styles.primaryScore}><Text style={styles.primaryNumber}>{value ?? '—'}</Text><Text style={styles.primaryOutOf}> / 10</Text></View>
-      : <View style={styles.heading}><Text style={styles.label}>{label}</Text><Text style={styles.score}>{value === null ? '—' : `${value}/10`}</Text></View>}
+      : <View style={styles.heading}><Text style={[styles.label, largeLabel && styles.largeLabel]}>{label}</Text><Text style={styles.score}>{value === null ? '—' : `${value}/10`}</Text></View>}
+    {description ? <Text style={styles.description}>{description}</Text> : null}
     <View style={styles.scale} onLayout={event => setScaleWidth(event.nativeEvent.layout.width)}
       onStartShouldSetResponder={() => !disabled} onMoveShouldSetResponder={() => !disabled}
       onResponderGrant={setScoreFromTouch} onResponderMove={setScoreFromTouch} onResponderRelease={setScoreFromTouch}
@@ -79,6 +80,8 @@ const styles = StyleSheet.create({
   prominent: { backgroundColor: '#332E40' },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   label: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' }, score: { color: '#ACE3C8', fontSize: 17, fontWeight: '800' },
+  largeLabel: { fontSize: 22, lineHeight: 28, letterSpacing: -0.4 },
+  description: { color: '#D4D0DD', fontSize: 14, lineHeight: 21 },
   primaryScore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 7 },
   primaryNumber: { color: '#C9B7FF', fontSize: 51, fontWeight: '800' }, primaryOutOf: { color: '#C7C2D0', fontSize: 20 },
   scale: { position: 'relative', height: 53 },

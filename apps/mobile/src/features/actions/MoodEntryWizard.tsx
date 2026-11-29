@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { confirmRatingEntry, listRatingEntries, saveRatingEntryDraft } from './actionsApi';
 import type { RatingAction, RatingEntry, RatingEntryValues } from './actionTypes';
-import { createUuid, dayKeyAtCapturedOffset } from './ratingDomain';
+import { dayKeyAtCapturedOffset } from './ratingDomain';
 import { cleanMoodValues, FEELINGS, MEASUREMENTS, MoodDraftWriter, moodSteps, skipMoodStep, type MoodStep } from './moodWizardDomain';
+import { MoodOpeningCard, MoodPreparationWait, useMoodPreparation } from './MoodOpeningCard';
+import { contextualMoodQuestionText, formatMoodOpening, localMoodDate, moodQuestionText, type MoodQuestionTarget } from './moodPreparationDomain';
 import { MoodScale } from './MoodScale';
 import { MoodiWave } from '@/ui/MoodiWave';
 
@@ -24,18 +26,14 @@ function dateLabel(values: RatingEntryValues) {
   });
 }
 
-export function MoodEntryWizard({ action, draft, onClose }: { action: RatingAction; draft?: RatingEntry; onClose: () => void }) {
-  const [entryId] = useState(() => draft?.id ?? createUuid());
-  const [values, setValues] = useState<RatingEntryValues>(() => {
-    if (draft) return cleanMoodValues({ ...draft.values, current_step: draft.values.current_step ?? 'mood' });
-    const now = new Date();
-    const offset = -now.getTimezoneOffset();
-    const day = dayKeyAtCapturedOffset(now.toISOString(), offset);
-    return { relevant_date: day, day_key: day, entry_time: now.toISOString(), timezone_offset_minutes: offset,
-      mood_value: null, mood_label: null, scale_id: null, energy_value: null, sleep_quality_value: null,
-      motivation_value: null, feelings: [], custom_feeling: null, feeling_intensity: null,
-      context: null, thoughts: null, actions_taken: null, current_step: 'mood' };
-  });
+export function MoodEntryWizard({ action, draft, onClose }: { action: RatingAction; draft: RatingEntry; onClose: () => void }) {
+  const entryId = draft.id;
+  const [values, setValues] = useState<RatingEntryValues>(() => cleanMoodValues({ ...draft.values, current_step: draft.values.current_step ?? 'mood' }));
+  const { preparation, retryPreparation } = useMoodPreparation(action.id, draft);
+  const [continueWithoutAI, setContinueWithoutAI] = useState(false);
+  const prepared = preparation?.status === 'ready' || continueWithoutAI;
+  const zone = draft.check_in_time_zone ?? action.settings.preferred_time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const question = (target: MoodQuestionTarget, fallback: string) => moodQuestionText(preparation, target, fallback, zone);
   const [writer] = useState(() => new MoodDraftWriter({
     save: (answer, expectedRevision) => saveRatingEntryDraft({ actionId: action.id, entryId, values: answer, expectedRevision }),
     confirm: (answer, expectedRevision) => confirmRatingEntry({ actionId: action.id, entryId, values: answer, expectedRevision }),
@@ -43,7 +41,6 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
   }, draft));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saveStatus, setSaveStatus] = useState('');
   const [confirmAttempted, setConfirmAttempted] = useState(false);
   const [editingDate, setEditingDate] = useState(false);
   const [dateInput, setDateInput] = useState(() => capturedDate(values).toISOString().slice(0, 10));
@@ -62,9 +59,8 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
     if (busy || confirmAttempted) return;
     let current = true;
     const timeout = setTimeout(() => {
-      setSaveStatus('Saving draft…');
-      void writer.save(values).then(() => { if (current) { setSaveStatus('Draft saved'); setError(null); } })
-        .catch(cause => { if (current) { setSaveStatus('Draft not saved'); setError(describeError(cause)); } });
+      void writer.save(values).then(() => { if (current) setError(null); })
+        .catch(cause => { if (current) setError(describeError(cause)); });
     }, 350);
     return () => { current = false; clearTimeout(timeout); };
   }, [values, writer, busy, confirmAttempted]);
@@ -139,6 +135,7 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
       <Pressable accessibilityRole="button" accessibilityLabel="Save and close mood check-in" disabled={busy}
         onPress={() => void finish(false)}><Text style={styles.edit}>Save & close</Text></Pressable>
     </View>
+    {!prepared ? <MoodPreparationWait preparation={preparation} onRetry={retryPreparation} onContinueWithoutAI={() => setContinueWithoutAI(true)} /> : <>
     <ScrollView key={step} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       {stepIndex > 0 ? <Pressable accessibilityRole="button" onPress={() => move(steps[stepIndex - 1])} disabled={locked}>
         <Text style={styles.edit}>‹ Back</Text></Pressable> : null}
@@ -152,15 +149,19 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
           {button('Save date and time', saveDate)}
           {dateError ? <Text accessibilityRole="alert" style={styles.error}>{dateError}</Text> : null}
         </View> : null}
-      </> : <Text style={styles.savedBadge}>✓  Mood saved{values.mood_value !== null ? ` · ${values.mood_value}/10` : ''}</Text>}
-      <Text accessibilityRole="header" style={styles.title}>{titles[step]}</Text>
+      </> : step !== 'additional_ratings' ? <Text style={styles.savedBadge}>✓  Mood saved{values.mood_value !== null ? ` · ${values.mood_value}/10` : ''}</Text> : null}
+      {step === 'mood' ? <MoodOpeningCard preparation={preparation} timeZone={zone} /> : null}
+      {step !== 'additional_ratings' ? <Text accessibilityRole="header" style={styles.title}>{step === 'mood' ? (values.relevant_date === localMoodDate(zone) ? titles.mood : 'How was your mood that day?') : step === 'review' ? titles[step] : question(step, titles[step])}</Text> : null}
       {step === 'mood' ? <><Text style={styles.body}>Think about how the day felt overall.</Text>
-        <MoodScale label="Whole-day mood" low="Worst" high="Best" value={values.mood_value} disabled={locked} prominent
+        <MoodScale showInput={false} label="Whole-day mood" low="Worst" high="Best" value={values.mood_value} disabled={locked} prominent
           onChange={mood_value => update({ mood_value, mood_label: null, scale_id: action.settings.configuration.scale?.id ?? null })} />
-        <Text style={styles.hint}>Your score saves when you choose it.</Text></> : null}
-      {step === 'additional_ratings' ? <><Text style={styles.body}>I saved your mood as {values.mood_value} out of 10. Add anything else you agreed to track?</Text>
+        </> : null}
+      {step === 'additional_ratings' ? <>
         {MEASUREMENTS.filter(item => action.settings.what_to_record.includes(item.id)).map(item =>
-          <MoodScale key={item.id} label={item.label} value={values[item.field] ?? null} disabled={locked} onChange={score => update({ [item.field]: score })} />)}</> : null}
+            <MoodScale key={item.id} showInput={false} largeLabel label={item.label} value={values[item.field] ?? null} disabled={locked}
+              description={contextualMoodQuestionText(preparation, item.id, zone)}
+              low={item.id === 'sleep_quality' ? 'Poor' : 'Low'} high={item.id === 'sleep_quality' ? 'Good' : 'High'}
+              onChange={score => update({ [item.field]: score })} />)}</> : null}
       {step === 'feelings' ? <><Text style={styles.body}>Tell me in your own words. You can include what happened or what you did.</Text>
         <View style={styles.chips}>{FEELINGS.map(feeling => {
           const checked = values.feelings?.includes(feeling) ?? false;
@@ -171,6 +172,8 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
         })}</View>{textInput('Feeling in your own words', 'custom_feeling', 'I felt…', 500)}</> : null}
       {step === 'intensity' ? <><Text style={styles.body}>{[...values.feelings ?? [], values.custom_feeling].filter(Boolean).join(', ')}</Text>
         <MoodScale label="Feeling intensity" low="Not strong" high="Very strong" value={values.feeling_intensity ?? null} disabled={locked} onChange={feeling_intensity => update({ feeling_intensity })} /></> : null}
+      {step === 'context' && preparation?.status === 'ready' && preparation.opening?.reflection_prompt ?
+        <Text style={styles.body}>{formatMoodOpening(preparation.opening.reflection_prompt, zone)}</Text> : null}
       {step === 'context' ? textInput('What was happening?', 'context', 'What was going on at the time?', 2000) : null}
       {step === 'thoughts' ? textInput('What went through your mind?', 'thoughts', 'Write whatever you remember…', 2000) : null}
       {step === 'actions_taken' ? textInput('What did you do?', 'actions_taken', 'What did you do next?', 2000) : null}
@@ -185,9 +188,8 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
         {reviewItem('What went through your mind?', values.thoughts?.trim() || 'Skipped', 'thoughts')}
         {reviewItem('What did you do?', values.actions_taken?.trim() || 'Skipped', 'actions_taken')}
       </View></> : null}
-      <Text accessibilityLiveRegion="polite" style={styles.hint}>{saveStatus}</Text>
       {error ? <><Text accessibilityRole="alert" style={styles.error}>{error}</Text>
-        {!confirmAttempted ? button('Retry saving draft', () => { void writer.save(values).then(() => { setError(null); setSaveStatus('Draft saved'); }).catch(cause => setError(describeError(cause))); }, true, busy) : null}</> : null}
+        {!confirmAttempted ? button('Retry saving draft', () => { void writer.save(values).then(() => { setError(null); }).catch(cause => setError(describeError(cause))); }, true, busy) : null}</> : null}
     </ScrollView>
     <View style={styles.footer}>
       {step === 'review' ? <>
@@ -202,6 +204,7 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
         {button('Review now', () => move('review'), true, locked || values.mood_value === null)}
       </>}
     </View>
+    </>}
   </View>;
 }
 

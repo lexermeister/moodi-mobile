@@ -75,7 +75,6 @@ export function useRatingActionDetail(actionId?: string) {
           expectedRevision,
         });
         setEntries((current) => upsertEntry(current, saved));
-        setNotice('Draft saved.');
         return saved;
       } catch (saveError) {
         setError(messageFrom(saveError, 'The draft could not be saved. Your input is still here.'));

@@ -1,3 +1,5 @@
+import { isMoodPreparation, type MoodPreparation } from './moodPreparationDomain.ts';
+
 export type RatingMetric = 'mood' | 'motivation' | 'sleep_quality';
 export type RatingConstruct = 'overall_day_mood' | 'daily_motivation' | 'sleep_quality';
 
@@ -131,7 +133,10 @@ export type RatingEntryRevision = {
   changed_at: string;
 };
 
+
 export type RatingEntry = {
+  ai_preparation?: MoodPreparation | null;
+  check_in_time_zone?: string | null;
   id: string;
   action_id: string;
   status: 'draft' | 'confirmed';
@@ -337,6 +342,8 @@ export function isRatingEntry(value: unknown): value is RatingEntry {
     isNullableString(value.idempotency_key) &&
     typeof value.created_at === 'string' &&
     typeof value.updated_at === 'string' &&
-    isNullableString(value.confirmed_at)
+    isNullableString(value.confirmed_at) &&
+    (value.ai_preparation == null || isMoodPreparation(value.ai_preparation)) &&
+    (value.check_in_time_zone == null || typeof value.check_in_time_zone === 'string')
   );
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
 import {
   ActivityIndicator,
@@ -9,8 +9,12 @@ import {
   View,
 } from 'react-native';
 
+import { moodDayKey } from './moodSchedule';
+import { openDailyMoodEntry } from './actionsApi';
+import { MoodEntryWizard } from './MoodEntryWizard';
+import { MoodOpeningCard, MoodPreparationWait, useMoodPreparation } from './MoodOpeningCard';
 import type { RatingAction, RatingEntry, RatingEntryValues } from './actionTypes';
-import { getActionProgress, getTodayEntry } from './actionStatus';
+import { getActionProgress } from './actionStatus';
 import {
   createUuid,
   dayKeyAtCapturedOffset,
@@ -71,6 +75,8 @@ function RatingEntryComposer({
   onSaveDraft,
   onSaved,
 }: ComposerProps) {
+  const { preparation, retryPreparation } = useMoodPreparation(action.id, entry);
+  const [continueWithoutAI, setContinueWithoutAI] = useState(false);
   const now = new Date();
   const [entryId] = useState(entry?.id ?? createUuid);
   const [entryRevision, setEntryRevision] = useState<number | null>(entry?.revision ?? null);
@@ -114,8 +120,16 @@ function RatingEntryComposer({
 
   const hasRating = Boolean(values && (values.mood_value !== null || values.mood_label !== null));
 
+  if (entry && !editingConfirmed && preparation?.status !== 'ready' && !continueWithoutAI) {
+    return <View style={styles.composer}>
+      {onCancel ? <Pressable accessibilityRole="button" onPress={onCancel}><Text style={styles.historyLinkText}>Cancel</Text></Pressable> : null}
+      <MoodPreparationWait preparation={preparation} onRetry={retryPreparation} onContinueWithoutAI={() => setContinueWithoutAI(true)} light />
+    </View>;
+  }
+
   return (
     <View style={styles.composer}>
+      {entry ? <MoodOpeningCard preparation={preparation} timeZone={entry.check_in_time_zone ?? action.settings.preferred_time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} light /> : null}
       <View style={styles.composerHeader}>
         <View style={styles.headerCopy}>
           <Text style={styles.composerTitle}>
@@ -136,7 +150,7 @@ function RatingEntryComposer({
 
       {configuration.input_kind === 'numeric_0_10' ? (
         <>
-          <Text style={styles.prompt}>{presentation.question}</Text>
+          <Text style={styles.prompt}>How was your mood today?</Text>
           <View style={styles.scaleLabels}>
             <Text style={styles.scaleLabel}>{scale?.minimum_label ?? 'Lowest'}</Text>
             <Text style={styles.scaleLabel}>{scale?.maximum_label ?? 'Highest'}</Text>
@@ -246,6 +260,26 @@ function RatingEntryComposer({
   );
 }
 
+function DailyMoodComposer(props: Omit<ComposerProps, 'entry'>) {
+  const [entry, setEntry] = useState<RatingEntry | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const actionId = props.action.id;
+  useEffect(() => {
+    let current = true;
+    void openDailyMoodEntry(actionId).then(saved => { if (current) { setEntry(saved); setError(null); } })
+      .catch(() => { if (current) setError('Could not open your check-in. Please try again.'); });
+    return () => { current = false; };
+  }, [actionId, retry]);
+  if (error) return <View><Text style={styles.errorText}>{error}</Text>
+    <Pressable onPress={() => setRetry(value => value + 1)} accessibilityRole="button"><Text>Try again</Text></Pressable></View>;
+  if (!entry) return <ActivityIndicator accessibilityLabel="Opening your check-in" />;
+  if (entry.status === 'confirmed') return <Text style={styles.supportingText}>Your check-in is already saved.</Text>;
+  if (props.action.settings.configuration.input_kind === 'numeric_0_10') return <View style={{ height: 620, backgroundColor: '#272332', borderRadius: 18, overflow: 'hidden' }}>
+    <MoodEntryWizard action={props.action} draft={entry} onClose={props.onSaved} /></View>;
+  return <RatingEntryComposer {...props} entry={entry} />;
+}
+
 export function RatingTodayScreen({ actionId, entryId }: Props) {
   const router = useRouter();
   const detail = useRatingActionDetail(actionId);
@@ -273,7 +307,8 @@ export function RatingTodayScreen({ actionId, entryId }: Props) {
   const action = detail.action;
   const presentation = getRatingMetricPresentation('mood');
   const progress = getActionProgress(action);
-  const todayEntry = getTodayEntry(detail.entries);
+  const todayEntry = detail.entries.filter(entry => entry.values.relevant_date === moodDayKey(action))
+    .sort((left, right) => Number(right.status === 'confirmed') - Number(left.status === 'confirmed') || right.updated_at.localeCompare(left.updated_at))[0];
   const targetEntryId = entryId ?? editingEntryId;
   const selectedEntry = targetEntryId
     ? detail.entries.find((entry) => entry.id === targetEntryId)
@@ -351,6 +386,8 @@ export function RatingTodayScreen({ actionId, entryId }: Props) {
     );
   }
 
+  const DailyOrHistoricalComposer = selectedEntry ? RatingEntryComposer : DailyMoodComposer;
+
   return (
     <View style={styles.screen}>
       <View style={styles.actionMeta}>
@@ -363,7 +400,7 @@ export function RatingTodayScreen({ actionId, entryId }: Props) {
         </Text>
       </View>
 
-      <RatingEntryComposer
+      <DailyOrHistoricalComposer
         action={action}
         busy={detail.busy}
         entry={composerEntry}
@@ -381,8 +418,8 @@ export function RatingTodayScreen({ actionId, entryId }: Props) {
         onSaveConfirmed={detail.saveConfirmed}
         onSaveDraft={detail.saveDraft}
         onSaved={() => {
-          if (editingHistoricalEntry) router.back();
-          else setEditingEntryId(null);
+          if (editingHistoricalEntry || (!selectedEntry && action.settings.configuration.input_kind === 'numeric_0_10')) router.back();
+          else { setEditingEntryId(null); void detail.reload(); }
         }}
       />
 

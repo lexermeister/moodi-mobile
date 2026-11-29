@@ -1,4 +1,5 @@
-import type { MoodMeasurement, RatingEntry, RatingEntryValues } from './actionTypes';
+import { moodDayKey } from './moodSchedule.ts';
+import type { RatingAction, MoodMeasurement, RatingEntry, RatingEntryValues } from './actionTypes';
 
 export type MoodStep = NonNullable<RatingEntryValues['current_step']>;
 export const FEELINGS = ['Calm', 'Tired', 'Relieved', 'Anxious'] as const;
@@ -21,8 +22,9 @@ export function moodSteps(measurements: MoodMeasurement[], values: RatingEntryVa
     'context', 'thoughts', 'actions_taken', 'review'];
 }
 
-export function latestMoodDraft(entries: RatingEntry[]) {
-  return entries.filter(entry => entry.status === 'draft')
+export function latestMoodDraft(entries: RatingEntry[], action?: RatingAction, now = new Date()) {
+  return entries.filter(entry => entry.status === 'draft' &&
+    (!action || entry.values.relevant_date === moodDayKey(action, now)))
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
 }
 

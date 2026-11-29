@@ -307,6 +307,19 @@ export async function getRatingCandidateReview(
   };
 }
 
+export async function openDailyMoodEntry(actionId: string): Promise<RatingEntry> {
+  return requireRatingEntry(await requestJson(`/actions/${encodeURIComponent(actionId)}/entries/today`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }),
+  }));
+}
+
+export async function prepareMoodEntry(actionId: string, entryId: string, signal?: AbortSignal, retry = false): Promise<RatingEntry> {
+  return requireRatingEntry(await requestJson(`/actions/${encodeURIComponent(actionId)}/entries/${encodeURIComponent(entryId)}/prepare`, {
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ retry }),
+  }));
+}
+
 export async function listRatingEntries(actionId: string): Promise<RatingEntry[]> {
   const payload = await requestJson(`/actions/${actionId}/entries`);
   if (

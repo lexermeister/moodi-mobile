@@ -26,7 +26,7 @@ export function TodayMoodActions({ refreshKey }: { refreshKey: number }) {
       const actions = (await listRatingActions()).filter(action => action.state === 'active' && isMoodActionDue(action));
       const rows = await Promise.all(actions.map(async action => {
         const entries = await listRatingEntries(action.id);
-        return { action, draft: latestMoodDraft(entries), completedToday: hasConfirmedMoodForToday(action, entries) };
+        return { action, draft: latestMoodDraft(entries, action), completedToday: hasConfirmedMoodForToday(action, entries) };
       }));
       if (request.current === version) { setItems(rows.filter(row => !row.completedToday)); setError(null); }
     } catch (cause) {
@@ -43,8 +43,8 @@ export function TodayMoodActions({ refreshKey }: { refreshKey: number }) {
     try {
       const entries = await listRatingEntries(action.id);
       if (hasConfirmedMoodForToday(action, entries)) { void refresh(); return; }
-      const draft = latestMoodDraft(entries);
-      openMoodCheckIn({ action, draft });
+      const draft = latestMoodDraft(entries, action);
+      await openMoodCheckIn({ action, draft });
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not open this check-in.'); }
     finally { opening.current = false; }
   }
@@ -52,7 +52,7 @@ export function TodayMoodActions({ refreshKey }: { refreshKey: number }) {
     {loading ? <ActivityIndicator accessibilityLabel="Loading active actions" /> : null}
     {error ? <Card><Text accessibilityRole="alert" style={typography.error}>{error}</Text><Button label="Retry actions" secondary onPress={() => void refresh()} /></Card> : null}
     {items.map(({ action, draft }) => <TodoRow key={action.id} kind="mood"
-      title={draft ? 'Resume mood check-in' : 'Record mood'}
+      title={draft ? 'Resume today’s check-in' : 'Record mood'}
       subtitle={draft ? draft.values.mood_value !== null ? `Mood saved · ${draft.values.mood_value}/10` : 'Continue your check-in'
         : action.settings.preferred_check_in_time ? `Reminder at ${formatClockTime(action.settings.preferred_check_in_time)}` : 'Check in with your mood'}
       onPress={() => void open(action)} />)}
