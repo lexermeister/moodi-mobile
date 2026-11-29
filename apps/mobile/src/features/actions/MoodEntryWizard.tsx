@@ -7,10 +7,12 @@ import { cleanMoodValues, FEELINGS, MEASUREMENTS, MoodDraftWriter, moodSteps, sk
 import { MoodOpeningCard, MoodPreparationWait, useMoodPreparation } from './MoodOpeningCard';
 import { contextualMoodQuestionText, formatMoodOpening, localMoodDate, moodQuestionText, type MoodQuestionTarget } from './moodPreparationDomain';
 import { MoodScale } from './MoodScale';
+import { MoodReflectionStep } from './MoodReflectionStep';
+import { captureReflectionDraft, moodReflectionKey } from './moodReflectionDomain';
 import { MoodiWave } from '@/ui/MoodiWave';
 
-const titles: Record<MoodStep, string> = {
-  mood: 'How was your mood today?', additional_ratings: 'Anything else to rate?',
+const titles: Record<Exclude<MoodStep, 'reflection'>, string> = {
+  mood: 'How was your mood today?', additional_ratings: 'Other ratings',
   feelings: 'Want to say a little more about how you felt?', intensity: 'How strong was that feeling?',
   context: 'What was happening?', thoughts: 'What went through your mind?',
   actions_taken: 'What did you do?', review: 'Review your entry',
@@ -28,10 +30,15 @@ function dateLabel(values: RatingEntryValues) {
 
 export function MoodEntryWizard({ action, draft, onClose }: { action: RatingAction; draft: RatingEntry; onClose: () => void }) {
   const entryId = draft.id;
+  const adaptive = draft.adaptive === true;
+  const pastRatings = adaptive && (draft.values.current_step === 'reflection' || draft.values.current_step === 'review');
+  const lastRatingStep = action.settings.what_to_record.some(item => item !== 'mood') ? 'additional_ratings' : 'mood';
+  const [reviewBack, setReviewBack] = useState<MoodStep>(() =>
+    draft.ai_reflection || draft.values.reflection_answers?.length ? 'reflection' : lastRatingStep);
   const [values, setValues] = useState<RatingEntryValues>(() => cleanMoodValues({ ...draft.values, current_step: draft.values.current_step ?? 'mood' }));
-  const { preparation, retryPreparation } = useMoodPreparation(action.id, draft);
+  const { preparation, retryPreparation } = useMoodPreparation(action.id, draft, !pastRatings);
   const [continueWithoutAI, setContinueWithoutAI] = useState(false);
-  const prepared = preparation?.status === 'ready' || continueWithoutAI;
+  const prepared = preparation?.status === 'ready' || continueWithoutAI || (adaptive && draft.values.current_step !== 'mood');
   const zone = draft.check_in_time_zone ?? action.settings.preferred_time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const question = (target: MoodQuestionTarget, fallback: string) => moodQuestionText(preparation, target, fallback, zone);
   const [writer] = useState(() => new MoodDraftWriter({
@@ -49,9 +56,12 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
   const operation = useRef(false);
   const latest = useRef(values);
   useEffect(() => { latest.current = values; }, [values]);
-  const steps = moodSteps(action.settings.what_to_record, values);
-  const step = steps.includes(values.current_step ?? 'mood') ? values.current_step ?? 'mood' : 'feelings';
+  const steps = moodSteps(action.settings.what_to_record, values, adaptive);
+  const step = steps.includes(values.current_step ?? 'mood') ? values.current_step ?? 'mood' : adaptive ? 'mood' : 'feelings';
   const stepIndex = steps.indexOf(step);
+  const lastRating = adaptive && steps[stepIndex + 1] === 'reflection';
+  const reflectionKey = moodReflectionKey(values);
+  const initialReflection = reflectionKey === moodReflectionKey(draft.values) ? draft.ai_reflection : null;
   const locked = busy || confirmAttempted;
   const describeError = (cause: unknown) => cause instanceof Error ? cause.message : 'Could not save. Your answers are still here. Please retry.';
 
@@ -82,9 +92,13 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
     });
   }
   function move(nextStep: MoodStep, source = values) { Keyboard.dismiss(); setValues({ ...source, current_step: nextStep }); }
+  function reviewFrom(origin: MoodStep, source: RatingEntryValues) {
+    setReviewBack(origin);
+    move('review', source);
+  }
   function next(skip = false) {
     const nextValues = skip ? skipMoodStep(values, step) : values;
-    const nextSteps = moodSteps(action.settings.what_to_record, nextValues);
+    const nextSteps = moodSteps(action.settings.what_to_record, nextValues, adaptive);
     move(nextSteps[nextSteps.indexOf(step) + 1] ?? 'review', nextValues);
   }
   function saveDate() {
@@ -106,10 +120,13 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
     operation.current = true;
     setBusy(true); setError(null);
     try {
-      await writer.save(values);
+      const finalValues = adaptive && confirm
+        ? { ...values, session_note_draft: null }
+        : values;
+      await writer.save(finalValues);
       if (confirm) {
         setConfirmAttempted(true);
-        await writer.confirm(values);
+        await writer.confirm(finalValues);
       }
       onClose();
     } catch (cause) { setError(describeError(cause)); }
@@ -126,18 +143,25 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
       style={[styles.button, secondary && styles.secondary, disabled && styles.disabled]}>
       <Text style={[styles.buttonText, secondary && styles.light]}>{label}</Text>
     </Pressable>;
-  const reviewItem = (label: string, answer: string, target: MoodStep) => <View key={label} style={styles.reviewRow}>
+  const reviewItem = (label: string, answer: string, target?: MoodStep, key = label) => <View key={key} style={styles.reviewRow}>
     <View style={styles.answer}><Text style={styles.hint}>{label}</Text><Text style={styles.body}>{answer}</Text></View>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${label}`} disabled={locked} onPress={() => move(target)}><Text style={styles.edit}>Edit</Text></Pressable>
+    {target ? <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${label}`} disabled={locked}
+      onPress={() => move(target)}><Text style={styles.edit}>Edit</Text></Pressable> : null}
   </View>;
   return <View style={styles.root}>
     <View style={styles.header}><Text style={styles.brand}>Moodi</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Save and close mood check-in" disabled={busy}
         onPress={() => void finish(false)}><Text style={styles.edit}>Save & close</Text></Pressable>
     </View>
-    {!prepared ? <MoodPreparationWait preparation={preparation} onRetry={retryPreparation} onContinueWithoutAI={() => setContinueWithoutAI(true)} /> : <>
+    {!prepared ? <MoodPreparationWait preparation={preparation} onRetry={retryPreparation} onContinueWithoutAI={() => setContinueWithoutAI(true)} /> : step === 'reflection' ?
+      <MoodReflectionStep key={reflectionKey} actionId={action.id} entryId={entryId} writer={writer}
+        values={values} initial={initialReflection} timeZone={zone}
+        manual={continueWithoutAI || (preparation?.status === 'unavailable' && !initialReflection)}
+        busy={busy} locked={locked} error={error} update={update}
+        onBack={() => move(steps[stepIndex - 1] ?? 'mood')}
+        onReview={answers => reviewFrom('reflection', answers)} /> : <>
     <ScrollView key={step} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-      {stepIndex > 0 ? <Pressable accessibilityRole="button" onPress={() => move(steps[stepIndex - 1])} disabled={locked}>
+      {stepIndex > 0 ? <Pressable accessibilityRole="button" onPress={() => move(adaptive && step === 'review' ? reviewBack : steps[stepIndex - 1])} disabled={locked}>
         <Text style={styles.edit}>‹ Back</Text></Pressable> : null}
       {step === 'mood' ? <>
         <Pressable accessibilityRole="button" accessibilityLabel="Edit entry date and time" onPress={() => setEditingDate(value => !value)} style={styles.dateChip}>
@@ -149,17 +173,18 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
           {button('Save date and time', saveDate)}
           {dateError ? <Text accessibilityRole="alert" style={styles.error}>{dateError}</Text> : null}
         </View> : null}
-      </> : step !== 'additional_ratings' ? <Text style={styles.savedBadge}>✓  Mood saved{values.mood_value !== null ? ` · ${values.mood_value}/10` : ''}</Text> : null}
-      {step === 'mood' ? <MoodOpeningCard preparation={preparation} timeZone={zone} /> : null}
+      </> : !adaptive && step !== 'additional_ratings' ? <Text style={styles.savedBadge}>✓  Mood saved{values.mood_value !== null ? ` · ${values.mood_value}/10` : ''}</Text> : null}
+      {step === 'mood' ? <MoodOpeningCard preparation={preparation} timeZone={zone} contextualOnly={adaptive} /> : null}
       {step !== 'additional_ratings' ? <Text accessibilityRole="header" style={styles.title}>{step === 'mood' ? (values.relevant_date === localMoodDate(zone) ? titles.mood : 'How was your mood that day?') : step === 'review' ? titles[step] : question(step, titles[step])}</Text> : null}
-      {step === 'mood' ? <><Text style={styles.body}>Think about how the day felt overall.</Text>
+      {step === 'mood' ? <>{adaptive ? null : <Text style={styles.body}>Think about how the day felt overall.</Text>}
         <MoodScale showInput={false} label="Whole-day mood" low="Worst" high="Best" value={values.mood_value} disabled={locked} prominent
           onChange={mood_value => update({ mood_value, mood_label: null, scale_id: action.settings.configuration.scale?.id ?? null })} />
         </> : null}
       {step === 'additional_ratings' ? <>
+        <Text accessibilityRole="header" style={styles.title}>{titles.additional_ratings}</Text>
         {MEASUREMENTS.filter(item => action.settings.what_to_record.includes(item.id)).map(item =>
             <MoodScale key={item.id} showInput={false} largeLabel label={item.label} value={values[item.field] ?? null} disabled={locked}
-              description={contextualMoodQuestionText(preparation, item.id, zone)}
+              description={adaptive ? null : contextualMoodQuestionText(preparation, item.id, zone)}
               low={item.id === 'sleep_quality' ? 'Poor' : 'Low'} high={item.id === 'sleep_quality' ? 'Good' : 'High'}
               onChange={score => update({ [item.field]: score })} />)}</> : null}
       {step === 'feelings' ? <><Text style={styles.body}>Tell me in your own words. You can include what happened or what you did.</Text>
@@ -177,27 +202,42 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
       {step === 'context' ? textInput('What was happening?', 'context', 'What was going on at the time?', 2000) : null}
       {step === 'thoughts' ? textInput('What went through your mind?', 'thoughts', 'Write whatever you remember…', 2000) : null}
       {step === 'actions_taken' ? textInput('What did you do?', 'actions_taken', 'What did you do next?', 2000) : null}
-      {step === 'review' ? <><Text style={styles.body}>Here’s what I got. Does it look right?</Text><View style={styles.review}>
+      {step === 'review' ? <>{!adaptive ? <Text style={styles.body}>Here’s what I got. Does it look right?</Text> : null}<View style={styles.review}>
         <View style={styles.reviewMood}><View style={styles.waveIcon}><MoodiWave width={20} /></View><Text style={styles.reviewMoodTitle}>Whole-day mood</Text>
           <Text style={styles.reviewScore}>{values.mood_value ?? '—'}<Text style={styles.reviewOutOf}> / 10</Text></Text></View>
         <Text style={styles.reviewDate}>{dateLabel(values)}</Text>
-        {MEASUREMENTS.filter(item => action.settings.what_to_record.includes(item.id)).map(item => reviewItem(item.label, values[item.field] == null ? 'Skipped' : `${values[item.field]} / 10`, 'additional_ratings'))}
-        {reviewItem('Feeling', [...values.feelings ?? [], values.custom_feeling?.trim()].filter(Boolean).join(', ') || 'Skipped', 'feelings')}
-        {steps.includes('intensity') ? reviewItem('Feeling intensity', values.feeling_intensity == null ? 'Skipped' : `${values.feeling_intensity} / 10`, 'intensity') : null}
-        {reviewItem('What was happening?', values.context?.trim() || 'Skipped', 'context')}
-        {reviewItem('What went through your mind?', values.thoughts?.trim() || 'Skipped', 'thoughts')}
-        {reviewItem('What did you do?', values.actions_taken?.trim() || 'Skipped', 'actions_taken')}
+        {MEASUREMENTS.filter(item => action.settings.what_to_record.includes(item.id)).map(item => {
+          const score = values[item.field];
+          if (adaptive && score == null) return null;
+          return reviewItem(item.label, score == null ? 'Skipped' : `${score} / 10`, adaptive ? undefined : 'additional_ratings');
+        })}
+        {adaptive ? <>
+          {(values.reflection_answers ?? []).map((item, index) => reviewItem(
+            item.question ? formatMoodOpening(item.question, zone) : 'Your note',
+            item.answer, undefined, item.question_id ?? `reflection-${index}`,
+          ))}
+          {values.session_note ? reviewItem('For your next session', values.session_note) : null}
+        </> : <>
+          {reviewItem('Feeling', [...values.feelings ?? [], values.custom_feeling?.trim()].filter(Boolean).join(', ') || 'Skipped', 'feelings')}
+          {steps.includes('intensity') ? reviewItem('Feeling intensity', values.feeling_intensity == null ? 'Skipped' : `${values.feeling_intensity} / 10`, 'intensity') : null}
+          {reviewItem('What was happening?', values.context?.trim() || 'Skipped', 'context')}
+          {reviewItem('What went through your mind?', values.thoughts?.trim() || 'Skipped', 'thoughts')}
+          {reviewItem('What did you do?', values.actions_taken?.trim() || 'Skipped', 'actions_taken')}
+        </>}
       </View></> : null}
       {error ? <><Text accessibilityRole="alert" style={styles.error}>{error}</Text>
         {!confirmAttempted ? button('Retry saving draft', () => { void writer.save(values).then(() => { setError(null); }).catch(cause => setError(describeError(cause))); }, true, busy) : null}</> : null}
     </ScrollView>
     <View style={styles.footer}>
       {step === 'review' ? <>
-        {button('Edit entry', () => move('mood'), true, locked)}
+        {button(adaptive ? 'Edit ratings' : 'Edit entry', () => move('mood'), true, locked)}
         <Pressable accessibilityRole="button" disabled={busy || values.mood_value === null}
           onPress={() => void finish(true)} style={[styles.button, (busy || values.mood_value === null) && styles.disabled]}>
-          <Text style={styles.buttonText}>{confirmAttempted ? 'Retry confirmation' : 'Confirm entry ✓'}</Text>
+          <Text style={styles.buttonText}>{confirmAttempted ? 'Retry confirmation' : adaptive ? 'Finish check-in' : 'Confirm entry ✓'}</Text>
         </Pressable>
+      </> : adaptive ? <>
+        {lastRating ? button('Review check-in', () => reviewFrom(step, captureReflectionDraft(values)), true, locked || values.mood_value === null) : null}
+        {!confirmAttempted ? button('Continue', () => next(), false, locked || values.mood_value === null) : null}
       </> : <>
         {step !== 'mood' ? button('Skip', () => next(true), true, locked) : null}
         {button('Continue  →', () => next(), false, locked || (step === 'mood' && values.mood_value === null))}

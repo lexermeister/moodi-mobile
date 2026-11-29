@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet, Text, View } from 'react-native';
 
-export function MoodPreparationCloud() {
+function useMoodPulse() {
   const [float] = useState(() => new Animated.Value(0));
   const [reduceMotion, setReduceMotion] = useState(true);
 
@@ -24,6 +24,24 @@ export function MoodPreparationCloud() {
     return () => animation.stop();
   }, [float, reduceMotion]);
 
+  return float;
+}
+
+export function MoodResponseDots() {
+  const pulse = useMoodPulse();
+  return <View style={styles.responseDots} accessible accessibilityRole="progressbar"
+    accessibilityLabel="Moodi is preparing a response" accessibilityState={{ busy: true }}>
+    {[0, 1, 2].map(index => <Animated.View key={index} style={[styles.dot, {
+      opacity: pulse.interpolate({
+        inputRange: [0, 0.5, 1],
+        outputRange: index === 1 ? [0.9, 0.35, 0.9] : [0.4, 0.9, 0.4],
+      }),
+    }]} />)}
+  </View>;
+}
+
+export function MoodPreparationCloud() {
+  const float = useMoodPulse();
   return <View style={styles.scene} accessible accessibilityRole="progressbar"
     accessibilityLabel="Moodi is getting your check-in ready" accessibilityState={{ busy: true }} accessibilityLiveRegion="polite">
     <View style={styles.halo} pointerEvents="none" />
@@ -44,6 +62,8 @@ export function MoodPreparationCloud() {
 }
 
 const styles = StyleSheet.create({
+  responseDots: { flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 5,
+    minHeight: 36, paddingHorizontal: 13, backgroundColor: '#3B324C', borderRadius: 14 },
   scene: { alignSelf: 'stretch', alignItems: 'center', paddingTop: 18, paddingBottom: 28 },
   halo: { position: 'absolute', width: 210, height: 210, borderRadius: 105, top: 24, backgroundColor: '#C6B4FF12' },
   thought: { alignSelf: 'stretch', paddingBottom: 27, marginRight: 8 },

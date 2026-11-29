@@ -103,3 +103,25 @@ test('rating descriptions preserve grounded context and omit generic redundant q
     'You mentioned restless sleep. How was its quality?');
   assert.equal(contextualMoodQuestionText(preparation, 'motivation', 'Europe/Belgrade'), null);
 });
+
+test('finishing with text still in the reply box keeps the original answer and its question', async () => {
+  const { captureReflectionDraft } = await import('../src/features/actions/moodReflectionDomain.ts');
+  const values = { mood_value: 0, reflection_answers: [], reflection_draft: '  I stepped outside.  ' };
+  const reflection = { generation_id: 'question-1', reply: { kind: 'question', text: 'What stood out?' } };
+  const captured = captureReflectionDraft(values, reflection);
+  assert.equal(captured.mood_value, 0);
+  assert.equal(captured.reflection_draft, null);
+  assert.deepEqual(captured.reflection_answers, [
+    { question_id: 'question-1', question: 'What stood out?', answer: 'I stepped outside.' },
+  ]);
+});
+
+test('Journey includes only confirmed entries with user-marked session notes', async () => {
+  const { markedSessionEntries } = await import('../src/features/actions/moodReflectionDomain.ts');
+  const rows = [
+    { ...entry('draft', '2026-11-29', '2026-11-29T12:00:00Z'), values: { relevant_date: '2026-11-29', session_note: 'Marked in a draft.' } },
+    { ...entry('unmarked', '2026-11-29', '2026-11-29T13:00:00Z', 'confirmed'), ai_reflection: { reply: { kind: 'note', text: 'AI proposal.' } } },
+    { ...entry('marked', '2026-11-28', '2026-11-28T12:00:00Z', 'confirmed'), values: { relevant_date: '2026-11-28', session_note: 'User-approved note.' } },
+  ];
+  assert.deepEqual(markedSessionEntries(rows).map(row => row.id), ['marked']);
+});

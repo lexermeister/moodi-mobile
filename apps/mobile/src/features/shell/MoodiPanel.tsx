@@ -135,7 +135,7 @@ export function MoodiPanel() {
       <PracticeActionFlow key={`${practiceSession.actionId}:${practiceSession.attemptId ?? 'new'}`}
         actionId={practiceSession.actionId} initialAttemptId={practiceSession.attemptId}
         onClose={closePracticeCheckIn} onSaved={practiceSaved} onStepChange={setPracticeStep} />
-    </View> : moodSession ? <View style={[styles.moodPanel, !open && styles.hidden]}>
+    </View> : moodSession ? <View style={[styles.moodPanel, styles.checkInPanel, !open && styles.hidden]}>
       <MoodEntryWizard key={moodSession.draft?.id ?? moodSession.action.id} action={moodSession.action} draft={moodSession.draft!} onClose={closeMoodCheckIn} />
     </View> : activityActionId ? <View style={[styles.moodPanel, styles.activityPanel,
       { height: activityDialogHeights[activityStep] }, !open && styles.hidden]}>
@@ -208,6 +208,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: '#4A4655', shadowColor: '#19151F', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.26, shadowRadius: 18, elevation: 10 },
   moodPanel: { backgroundColor: theme.colors.panel, borderRadius: 22, width: '100%', maxWidth: 400, height: 560, maxHeight: '100%', overflow: 'hidden',
     borderWidth: 1, borderColor: '#4A4655' },
+  checkInPanel: { flexShrink: 1, minHeight: 0 },
   panelTailBorder: { position: 'absolute', right: 15, bottom: 56, width: 0, height: 0,
     borderLeftWidth: 12, borderRightWidth: 12, borderTopWidth: 12,
     borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: '#4A4655',

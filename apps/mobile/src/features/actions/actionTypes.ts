@@ -1,3 +1,4 @@
+import { isMoodReflection, isMoodReflectionAnswer, type MoodReflection, type MoodReflectionAnswer } from './moodReflectionDomain.ts';
 import { isMoodPreparation, type MoodPreparation } from './moodPreparationDomain.ts';
 
 export type RatingMetric = 'mood' | 'motivation' | 'sleep_quality';
@@ -113,7 +114,7 @@ export type RatingEntryValues = {
   feelings?: ('Calm' | 'Tired' | 'Relieved' | 'Anxious')[];
   custom_feeling?: string | null;
   feeling_intensity?: number | null;
-  current_step?: 'mood' | 'additional_ratings' | 'feelings' | 'intensity' | 'context' | 'thoughts' | 'actions_taken' | 'review';
+  current_step?: 'mood' | 'additional_ratings' | 'feelings' | 'intensity' | 'context' | 'thoughts' | 'actions_taken' | 'review' | 'reflection';
   relevant_date: string;
   entry_time: string;
   timezone_offset_minutes: number;
@@ -124,6 +125,10 @@ export type RatingEntryValues = {
   thoughts?: string | null;
   actions_taken?: string | null;
   scale_id: string | null;
+  reflection_answers?: MoodReflectionAnswer[];
+  reflection_draft?: string | null;
+  session_note?: string | null;
+  session_note_draft?: string | null;
 };
 
 export type RatingEntryRevision = {
@@ -136,6 +141,8 @@ export type RatingEntryRevision = {
 
 export type RatingEntry = {
   ai_preparation?: MoodPreparation | null;
+  adaptive?: boolean;
+  ai_reflection?: MoodReflection | null;
   check_in_time_zone?: string | null;
   id: string;
   action_id: string;
@@ -326,7 +333,13 @@ function isRatingEntryValues(value: unknown): value is RatingEntryValues {
     isNullableString(value.context) &&
     (value.thoughts === undefined || isNullableString(value.thoughts)) &&
     (value.actions_taken === undefined || isNullableString(value.actions_taken)) &&
-    isNullableString(value.scale_id)
+    isNullableString(value.scale_id) &&
+    (value.reflection_draft == null || typeof value.reflection_draft === 'string') &&
+    (value.session_note == null || typeof value.session_note === 'string') &&
+    (value.session_note_draft == null || typeof value.session_note_draft === 'string') &&
+    (value.reflection_answers === undefined ||
+      (Array.isArray(value.reflection_answers) && value.reflection_answers.length <= 2 &&
+        value.reflection_answers.every(isMoodReflectionAnswer)))
   );
 }
 
@@ -344,6 +357,8 @@ export function isRatingEntry(value: unknown): value is RatingEntry {
     typeof value.updated_at === 'string' &&
     isNullableString(value.confirmed_at) &&
     (value.ai_preparation == null || isMoodPreparation(value.ai_preparation)) &&
+    (value.adaptive === undefined || typeof value.adaptive === 'boolean') &&
+    (value.ai_reflection == null || isMoodReflection(value.ai_reflection)) &&
     (value.check_in_time_zone == null || typeof value.check_in_time_zone === 'string')
   );
 }

@@ -1,4 +1,5 @@
 import { MoodOpeningCard } from './MoodOpeningCard';
+import { formatMoodOpening } from './moodPreparationDomain';
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -21,6 +22,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 export function MoodEntryDetail({ entry, onClose }: { entry: RatingEntry; onClose: () => void }) {
   const values = entry.values;
   const feeling = entryFeeling(entry);
+  const zone = entry.check_in_time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
     <SafeAreaView style={styles.overlay}>
       <View style={styles.sheet}>
@@ -29,8 +31,8 @@ export function MoodEntryDetail({ entry, onClose }: { entry: RatingEntry; onClos
         <Text style={styles.sheetSubtitle}>Your saved check-in</Text>
         <ScrollView contentContainerStyle={styles.sheetScroll} showsVerticalScrollIndicator>
           <View style={styles.detailCard}>
-            {entry.ai_preparation?.status === 'ready' ? <MoodOpeningCard preparation={entry.ai_preparation}
-              timeZone={entry.check_in_time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} /> : null}
+            {!entry.adaptive && entry.ai_preparation?.status === 'ready' ? <MoodOpeningCard preparation={entry.ai_preparation}
+              timeZone={zone} /> : null}
             <View style={styles.moodHeader}><View style={styles.moodIcon}><MoodiWave width={22} /></View>
               <Text style={styles.moodTitle}>Whole-day mood</Text><Score value={values.mood_value ?? 0} /></View>
             <View style={styles.dateRow}><Text style={styles.dateText}>{entryTimeLabel(entry)}</Text>
@@ -38,6 +40,14 @@ export function MoodEntryDetail({ entry, onClose }: { entry: RatingEntry; onClos
             {values.energy_value != null ? <DetailRow label="Energy" value={`${values.energy_value} / 10`} /> : null}
             {values.motivation_value != null ? <DetailRow label="Motivation" value={`${values.motivation_value} / 10`} /> : null}
             {values.sleep_quality_value != null ? <DetailRow label="Sleep quality" value={`${values.sleep_quality_value} / 10`} /> : null}
+            {values.session_note ? <View style={styles.reflectionRow}>
+              <Text style={styles.detailLabel}>For your next session</Text>
+              <Text style={styles.reflectionText}>{values.session_note}</Text>
+            </View> : null}
+            {(values.reflection_answers ?? []).map((answer, index) => <View key={answer.question_id ?? index} style={styles.reflectionRow}>
+              <Text style={styles.detailLabel}>{answer.question ? formatMoodOpening(answer.question, zone) : 'Your note'}</Text>
+              <Text style={styles.reflectionText}>{answer.answer}</Text>
+            </View>)}
             {feeling ? <DetailRow label="Feeling" value={feeling} /> : null}
             {values.feeling_intensity != null ? <DetailRow label="Feeling intensity" value={`${values.feeling_intensity} / 10`} /> : null}
             {values.context?.trim() ? <DetailRow label="What happened" value={values.context.trim()} /> : null}
@@ -115,6 +125,8 @@ const styles = StyleSheet.create({
   dateRow: { borderTopWidth: 1, borderTopColor: '#514D5A', paddingVertical: 12, gap: 4 },
   dateText: { color: '#DDD9E5', fontSize: 13, fontWeight: '700' }, zoneText: { color: '#C7C2D0', fontSize: 12 },
   detailRow: { borderTopWidth: 1, borderTopColor: '#514D5A', flexDirection: 'row', gap: 12, paddingVertical: 11 },
+  reflectionRow: { borderTopWidth: 1, borderTopColor: '#514D5A', paddingVertical: 11, gap: 5 },
+  reflectionText: { color: '#FFFFFF', fontSize: 14, lineHeight: 20 },
   detailLabel: { flex: 1, color: '#C7C2D0', fontSize: 13 }, detailValue: { flex: 1, color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
   done: { borderRadius: 11, minHeight: 48, backgroundColor: '#C9B7FF', alignItems: 'center', justifyContent: 'center' },
   doneText: { color: '#272032', fontWeight: '800', fontSize: 15 },

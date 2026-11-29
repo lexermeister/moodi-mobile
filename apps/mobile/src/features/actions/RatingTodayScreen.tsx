@@ -275,7 +275,7 @@ function DailyMoodComposer(props: Omit<ComposerProps, 'entry'>) {
     <Pressable onPress={() => setRetry(value => value + 1)} accessibilityRole="button"><Text>Try again</Text></Pressable></View>;
   if (!entry) return <ActivityIndicator accessibilityLabel="Opening your check-in" />;
   if (entry.status === 'confirmed') return <Text style={styles.supportingText}>Your check-in is already saved.</Text>;
-  if (props.action.settings.configuration.input_kind === 'numeric_0_10') return <View style={{ height: 620, backgroundColor: '#272332', borderRadius: 18, overflow: 'hidden' }}>
+  if (props.action.settings.configuration.input_kind === 'numeric_0_10') return <View style={styles.wizardFrame}>
     <MoodEntryWizard action={props.action} draft={entry} onClose={props.onSaved} /></View>;
   return <RatingEntryComposer {...props} entry={entry} />;
 }
@@ -353,7 +353,7 @@ export function RatingTodayScreen({ actionId, entryId }: Props) {
     );
   }
 
-  if (todayEntry?.status === 'confirmed' && !editingEntryId) {
+  if (todayEntry?.status === 'confirmed' && !targetEntryId) {
     return (
       <View style={styles.savedCard}>
         <Text style={styles.savedMark}>✓</Text>
@@ -387,6 +387,7 @@ export function RatingTodayScreen({ actionId, entryId }: Props) {
   }
 
   const DailyOrHistoricalComposer = selectedEntry ? RatingEntryComposer : DailyMoodComposer;
+  const adaptiveDraft = selectedEntry?.adaptive && selectedEntry.status === 'draft' ? selectedEntry : null;
 
   return (
     <View style={styles.screen}>
@@ -400,7 +401,9 @@ export function RatingTodayScreen({ actionId, entryId }: Props) {
         </Text>
       </View>
 
-      <DailyOrHistoricalComposer
+      {adaptiveDraft ? <View style={styles.wizardFrame}>
+        <MoodEntryWizard key={adaptiveDraft.id} action={action} draft={adaptiveDraft} onClose={() => router.back()} />
+      </View> : <DailyOrHistoricalComposer
         action={action}
         busy={detail.busy}
         entry={composerEntry}
@@ -421,7 +424,7 @@ export function RatingTodayScreen({ actionId, entryId }: Props) {
           if (editingHistoricalEntry || (!selectedEntry && action.settings.configuration.input_kind === 'numeric_0_10')) router.back();
           else { setEditingEntryId(null); void detail.reload(); }
         }}
-      />
+      />}
 
       {!editingHistoricalEntry ? (
         <Pressable
@@ -445,6 +448,7 @@ const colors = {
 };
 
 const styles = StyleSheet.create({
+  wizardFrame: { height: 620, backgroundColor: '#272332', borderRadius: 18, overflow: 'hidden' },
   screen: { gap: 14 },
   loading: { marginTop: 60 },
   actionMeta: { gap: 3 },

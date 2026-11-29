@@ -310,13 +310,22 @@ export async function getRatingCandidateReview(
 export async function openDailyMoodEntry(actionId: string): Promise<RatingEntry> {
   return requireRatingEntry(await requestJson(`/actions/${encodeURIComponent(actionId)}/entries/today`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }),
+    body: JSON.stringify({ time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', adaptive: true }),
   }));
 }
 
 export async function prepareMoodEntry(actionId: string, entryId: string, signal?: AbortSignal, retry = false): Promise<RatingEntry> {
   return requireRatingEntry(await requestJson(`/actions/${encodeURIComponent(actionId)}/entries/${encodeURIComponent(entryId)}/prepare`, {
     method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ retry }),
+  }));
+}
+
+export async function prepareMoodReflection(
+  actionId: string, entryId: string, expectedRevision: number, signal: AbortSignal, retry: boolean,
+): Promise<RatingEntry> {
+  return requireRatingEntry(await requestJson(`/actions/${encodeURIComponent(actionId)}/entries/${encodeURIComponent(entryId)}/reflect`, {
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expected_revision: expectedRevision, retry }),
   }));
 }
 

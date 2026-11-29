@@ -16,8 +16,11 @@ export function cleanMoodValues(values: RatingEntryValues): RatingEntryValues {
     feeling_intensity: values.feelings?.length || custom ? values.feeling_intensity ?? null : null };
 }
 
-export function moodSteps(measurements: MoodMeasurement[], values: RatingEntryValues): MoodStep[] {
-  return ['mood', ...(measurements.some(value => value !== 'mood') ? ['additional_ratings' as const] : []),
+export function moodSteps(measurements: MoodMeasurement[], values: RatingEntryValues, adaptive = false): MoodStep[] {
+  const ratings: MoodStep[] = ['mood'];
+  if (measurements.some(value => value !== 'mood')) ratings.push('additional_ratings');
+  if (adaptive) return [...ratings, 'reflection', 'review'];
+  return [...ratings,
     'feelings', ...(values.feelings?.length || values.custom_feeling?.trim() ? ['intensity' as const] : []),
     'context', 'thoughts', 'actions_taken', 'review'];
 }
@@ -62,7 +65,7 @@ export class MoodDraftWriter {
   save(values: RatingEntryValues) {
     const clean = cleanMoodValues(values);
     return this.enqueue(async () => {
-      if (this.saved === JSON.stringify(clean)) return;
+      if (this.saved === JSON.stringify(clean)) return this.revision;
       let entry: RatingEntry;
       try { entry = await this.api.save(clean, this.revision); }
       catch (error) {
@@ -74,6 +77,7 @@ export class MoodDraftWriter {
       }
       this.revision = entry.revision;
       this.saved = JSON.stringify(clean);
+      return entry.revision;
     });
   }
   confirm(values: RatingEntryValues) {

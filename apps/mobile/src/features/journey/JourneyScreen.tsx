@@ -13,6 +13,7 @@ import type { RatingEntry } from '../actions/actionTypes';
 import type { ActivityAttempt } from '../actions/activityTypes';
 import { outcomeLabels } from '../actions/activityFlowDomain';
 import { MoodEntryDetail } from '../actions/MoodEntriesSection';
+import { markedSessionEntries } from '../actions/moodReflectionDomain';
 import { entryTimeLabel } from '../actions/moodEntryPresentation';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { useMoodiPanel } from '../shell/MoodiPanel';
@@ -61,6 +62,7 @@ export function JourneyScreen() {
   const [practiceAttempts, setPracticeAttempts] = useState<PracticeAttempt[]>([]);
   const [activityAttempts, setActivityAttempts] = useState<ActivityAttempt[]>([]);
   const [selected, setSelected] = useState<JourneyActionEntry | null>(null);
+  const [sessionNotesOpen, setSessionNotesOpen] = useState(false);
   const [actionsLoading, setActionsLoading] = useState(true);
   const [actionsError, setActionsError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -102,6 +104,8 @@ export function JourneyScreen() {
   const sessions = sortedSessions(library.recordings);
   const { needsReview, error: reviewError } = useSessionReviewStatus(sessions[0]);
   const groups = completedActionTimeline(sessions, entries, activityAttempts, practiceAttempts);
+  const sessionNotes = markedSessionEntries(groups[0].flatMap(item => item.kind === 'mood' ? [item.entry] : []));
+  const noteDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const shortDate = (index: number) => sessionDate(sessions[index]).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   return <Page>
     <Text style={typography.title}>Journey</Text>
@@ -113,6 +117,18 @@ export function JourneyScreen() {
       <Text style={typography.heading}>Your journey starts here</Text>
       <Text style={typography.body}>Record a session with Moodi. Once saved, you can return to it here.</Text>
       <Button label="Record a session" onPress={() => setOpen(true)} />
+    </Card> : null}
+    {sessionNotes.length ? <Card>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: sessionNotesOpen }}
+        onPress={() => setSessionNotesOpen(open => !open)} style={styles.sessionNoteHeading}>
+        <Text style={typography.heading}>For your next session</Text>
+        <Text style={styles.status}>{sessionNotesOpen ? 'Hide' : `View ${sessionNotes.length}`}</Text>
+      </Pressable>
+      {sessionNotesOpen ? sessionNotes.map(entry => <Pressable key={entry.id} accessibilityRole="button"
+        onPress={() => setSelected({ kind: 'mood', id: entry.id, entry, occurredAt: entry.values.entry_time })} style={styles.sessionNote}>
+        <Text style={styles.subtitle}>{noteDate.format(new Date(`${entry.values.relevant_date}T12:00:00Z`))}</Text>
+        <Text style={typography.body}>{entry.values.session_note}</Text>
+      </Pressable>) : null}
     </Card> : null}
     <View style={styles.timeline}>
     {sessions.map((recording, index) => {
@@ -156,6 +172,8 @@ export function JourneyScreen() {
   </Page>;
 }
 const styles = StyleSheet.create({
+  sessionNoteHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 },
+  sessionNote: { gap: 5, paddingVertical: 10, borderTopWidth: 1, borderTopColor: theme.colors.line },
   timeline: { marginLeft: 6, borderLeftWidth: 1, borderLeftColor: theme.colors.line },
   session: { paddingLeft: 12, position: 'relative' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.line, backgroundColor: theme.colors.surface, minHeight: 64 },
