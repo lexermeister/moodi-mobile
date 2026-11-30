@@ -24,7 +24,7 @@ export function MoodiScreen() {
       <TodayActivityActions refreshKey={entryVersion} />
       <TodayPracticeActions refreshKey={entryVersion} />
     </View>
-    <RecentMoodChart key={entryVersion} />
+    <RecentMoodChart refreshKey={entryVersion} />
     <MoodEntriesSection refreshKey={entryVersion} />
   </Page>;
 }

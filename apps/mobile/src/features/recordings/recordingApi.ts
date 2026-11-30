@@ -1,3 +1,4 @@
+import { resetActionReads } from '../actions/actionReadCache';
 import { restartDemoRequest } from './demoResetApi';
 import { AudioUploadError } from './audioUploadError';
 import { uploadAudioFile } from './uploadAudioFile';
@@ -89,6 +90,7 @@ function isUploadResponse(value: unknown): value is UploadRecordingResponse {
 
 export async function restartDemoBackend(): Promise<void> {
   await restartDemoRequest(getApiUrl());
+  resetActionReads();
 }
 
 function isTranscriptionResponse(value: unknown): value is TranscriptionResponse {

@@ -1,12 +1,12 @@
 import { MoodOpeningCard } from './MoodOpeningCard';
 import { formatMoodOpening } from './moodPreparationDomain';
-import { useCallback, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
-import { listRatingActions, listRatingEntries } from './actionsApi';
+import { loadMoodEntries } from './loadMoodEntries';
+import { useFocusedActionData } from './useFocusedActionData';
 import { currentDayKey } from './actionStatus';
 import type { RatingEntry } from './actionTypes';
 import { confirmedMoodEntries, entryFeeling, entryOffsetLabel, entryTimeLabel } from './moodEntryPresentation';
@@ -66,36 +66,16 @@ export function MoodEntryDetail({ entry, onClose }: { entry: RatingEntry; onClos
 }
 
 export function MoodEntriesSection({ refreshKey }: { refreshKey: number }) {
-  const [entries, setEntries] = useState<RatingEntry[]>([]);
+  const { data, loading, error, retry } = useFocusedActionData(loadMoodEntries, refreshKey);
   const [selected, setSelected] = useState<RatingEntry | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
-  useFocusEffect(useCallback(() => {
-    // Reopen this focused loader after a saved check-in or an explicit retry.
-    void refreshKey;
-    void retry;
-    let active = true;
-    setLoading(true);
-    setEntries([]);
-    const load = async () => {
-      try {
-        const actions = await listRatingActions();
-        const results = await Promise.all(actions.map(action => listRatingEntries(action.id)));
-        if (active) { setEntries(confirmedMoodEntries(results.flat(), currentDayKey())); setError(null); }
-      } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : 'Could not load mood entries.');
-      } finally { if (active) setLoading(false); }
-    };
-    void load();
-    return () => { active = false; };
-  }, [refreshKey, retry]));
+  const entries = confirmedMoodEntries(data ?? [], currentDayKey());
+  const message = error instanceof Error ? error.message : error ? 'Could not load mood entries.' : null;
   return <View style={styles.section}>
     <Text style={styles.sectionTitle}>MOOD ENTRIES</Text>
     {loading ? <ActivityIndicator accessibilityLabel="Loading mood entries" color={theme.colors.accent} /> : null}
-    {error ? <View><Text style={styles.empty}>{error}</Text><Pressable accessibilityRole="button" onPress={() => setRetry(value => value + 1)}><Text style={styles.retry}>Try again</Text></Pressable></View> : null}
+    {message ? <View><Text style={styles.empty}>{message}</Text><Pressable accessibilityRole="button" onPress={retry}><Text style={styles.retry}>Try again</Text></Pressable></View> : null}
     {!loading && !error && !entries.length ? <Text style={styles.empty}>No mood entries recorded today.</Text> : null}
-    {!error && entries.map(entry => <Pressable key={entry.id} accessibilityRole="button"
+    {entries.map(entry => <Pressable key={entry.id} accessibilityRole="button"
       accessibilityLabel={`Mood entry ${entry.values.mood_value} out of 10, ${entryTimeLabel(entry)}`}
       onPress={() => setSelected(entry)} style={({ pressed }) => [styles.entry, pressed && styles.pressed]}>
       <View style={styles.scoreBadge}><Score value={entry.values.mood_value ?? 0} /></View>

@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createActionReadCache } from '../src/features/actions/actionReadCache.ts';
+
+test('shares pending requests and reuses successful empty results until they expire', async () => {
+  let now = 0;
+  let finish;
+  const load = () => new Promise(resolve => { finish = resolve; });
+  const cache = createActionReadCache(30_000, () => now);
+  const first = cache.read('/actions', load);
+
+  now = 40_000;
+  assert.equal(cache.read('/actions', load), first);
+  finish([]);
+  assert.deepEqual(await first, []);
+
+  now = 69_999;
+  assert.equal(cache.read('/actions', load), first);
+  now = 70_000;
+  assert.deepEqual(await cache.read('/actions', async () => ['new action']), ['new action']);
+});
+
+test('evicts rejected reads so a retry can recover', async () => {
+  const cache = createActionReadCache(30_000);
+  await assert.rejects(cache.read('/actions', async () => { throw new Error('offline'); }), /offline/);
+  assert.deepEqual(await cache.read('/actions', async () => []), []);
+});
+
+test('invalidated responses cannot replace the cache after a write or reset', async () => {
+  let finish;
+  const cache = createActionReadCache(30_000);
+  const pending = cache.read('/actions', () => new Promise(resolve => { finish = resolve; }));
+
+  cache.clear();
+  const fresh = cache.read('/actions', async () => ['saved action']);
+  finish(['old action']);
+  await pending;
+
+  assert.equal(cache.read('/actions', async () => []), fresh);
+  assert.deepEqual(await fresh, ['saved action']);
+});
+
+test('an explicit fresh read replaces the previous value reused by navigation', async () => {
+  const cache = createActionReadCache(30_000);
+  await cache.read('/actions/1/entries', async () => ['draft']);
+
+  const fresh = cache.read('/actions/1/entries', async () => ['confirmed'], false);
+  assert.equal(cache.read('/actions/1/entries', async () => []), fresh);
+  assert.deepEqual(await fresh, ['confirmed']);
+});

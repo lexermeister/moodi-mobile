@@ -1,5 +1,3 @@
-import { useCallback, useRef, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
 import { ActivityIndicator, Text } from 'react-native';
 import { Button, Card, typography } from '@/ui/components';
 import { TodoRow } from '@/ui/TodoRow';
@@ -7,6 +5,7 @@ import { listActivityActions, listActivityAttempts } from './actionsApi';
 import { outcomeLabels } from './activityFlowDomain';
 import type { ActivityAction, ActivityAttempt } from './activityTypes';
 import { useMoodiPanel } from '../shell/MoodiPanel';
+import { useFocusedActionData } from './useFocusedActionData';
 
 function subtitle(action: ActivityAction, latest?: ActivityAttempt): string {
   if (latest?.status === 'draft') return `Resume activity · ${latest.selection.label}`;
@@ -17,40 +16,19 @@ function subtitle(action: ActivityAction, latest?: ActivityAttempt): string {
   return period ? `Choose an activity · ${period}` : 'Choose an activity when you’re ready';
 }
 
+async function loadActions() {
+  const actions = await listActivityActions();
+  return Promise.all(actions.filter(action => action.state === 'active').map(async action => {
+    const attempts: ActivityAttempt[] = await listActivityAttempts(action.id, { reuseRecent: true }).catch(() => []);
+    return { action, latest: attempts.find(item => item.status === 'draft') ??
+      attempts.find(item => item.status === 'confirmed') };
+  }));
+}
+
 export function TodayActivityActions({ refreshKey }: { refreshKey: number }) {
   const { openActivityCheckIn } = useMoodiPanel();
-  const [items, setItems] = useState<{ action: ActivityAction; latest?: ActivityAttempt }[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const request = useRef(0);
-
-  const refresh = useCallback(async () => {
-    const version = ++request.current;
-    setLoading(true);
-    try {
-      const actions = await listActivityActions();
-      const rows = await Promise.all(actions.filter(action => action.state === 'active').map(async action => {
-        const attempts = await listActivityAttempts(action.id).catch(() => []);
-        return { action, latest: attempts.find(item => item.status === 'draft') ??
-          attempts.find(item => item.status === 'confirmed') };
-      }));
-      if (request.current === version) {
-        setItems(rows);
-        setError(null);
-      }
-    } catch (cause) {
-      if (request.current === version) {
-        setError(cause instanceof Error ? cause.message : 'Could not load your activities.');
-      }
-    } finally {
-      if (request.current === version) setLoading(false);
-    }
-  }, []);
-
-  useFocusEffect(useCallback(() => {
-    void refreshKey; void refresh();
-    return () => { ++request.current; };
-  }, [refresh, refreshKey]));
+  const { data: items = [], loading, error, retry } = useFocusedActionData(loadActions, refreshKey);
+  const message = error instanceof Error ? error.message : error ? 'Could not load your activities.' : null;
 
   function open(action: ActivityAction) {
     openActivityCheckIn(action.id);
@@ -58,8 +36,8 @@ export function TodayActivityActions({ refreshKey }: { refreshKey: number }) {
 
   return <>
     {loading ? <ActivityIndicator accessibilityLabel="Loading activity actions" /> : null}
-    {error ? <Card><Text accessibilityRole="alert" style={typography.error}>{error}</Text>
-      <Button label="Retry activities" secondary onPress={() => void refresh()} /></Card> : null}
+    {message ? <Card><Text accessibilityRole="alert" style={typography.error}>{message}</Text>
+      <Button label="Retry activities" secondary onPress={retry} /></Card> : null}
     {items.map(({ action, latest }) => <TodoRow key={action.id} kind="activity"
       title="Do an enjoyable or meaningful activity" subtitle={subtitle(action, latest)}
       onPress={() => open(action)} />)}

@@ -30,21 +30,19 @@ export function useSessionReviewStatus(recording: RecordingMetadata | undefined)
   const key = `${recordingId ?? ''}:${insights?.draft_id ?? ''}:${insights?.source_version ?? ''}`;
   const [checked, setChecked] = useState<{ key: string; confirmation: ActionReviewConfirmation | null } | null>(null);
   const [retry, setRetry] = useState(0);
-  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ key: string; retry: number } | null>(null);
 
   useFocusEffect(useCallback(() => {
-    void retry;
     if (!needsConfirmation || !recordingId) return;
     let active = true;
-    setChecked(null);
-    setFailedKey(null);
-    void getActionReviewConfirmation(recordingId).then(confirmation => {
+    setFailure(null);
+    void getActionReviewConfirmation(recordingId, { reuseRecent: true }).then(confirmation => {
       if (active) setChecked({ key, confirmation });
-    }).catch(() => { if (active) setFailedKey(key); });
+    }).catch(() => { if (active) setFailure({ key, retry }); });
     return () => { active = false; };
   }, [key, needsConfirmation, recordingId, retry]));
 
-  const error = needsConfirmation && failedKey === key;
+  const error = needsConfirmation && failure?.key === key && failure.retry === retry && checked?.key !== key;
   const confirmation = checked?.key === key && !error ? checked.confirmation : undefined;
   return { needsReview: needsReview(recording, confirmation), error,
     retry: () => setRetry(value => value + 1) };

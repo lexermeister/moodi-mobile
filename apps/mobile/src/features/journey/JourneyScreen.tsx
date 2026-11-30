@@ -1,16 +1,17 @@
-import type { PracticeAttempt } from '../actions/practiceTypes';
+import { isPracticeAction } from '../actions/practiceTypes';
 import { PracticeIcon } from '@/ui/PracticeIcon';
 import { PracticeAttemptDetail } from './PracticeAttemptDetail';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, Card, Page, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
-import { useCallback, useState } from 'react';
-import { listPracticeActions, listPracticeAttempts, listActivityActions, listActivityAttempts, listRatingActions, listRatingEntries } from '../actions/actionsApi';
-import type { RatingEntry } from '../actions/actionTypes';
-import type { ActivityAttempt } from '../actions/activityTypes';
+import { useState } from 'react';
+import { listActions, listPracticeAttempts, listActivityAttempts, listRatingEntries } from '../actions/actionsApi';
+import { isRatingAction } from '../actions/actionTypes';
+import { isActivityAction } from '../actions/activityTypes';
+import { useFocusedActionData } from '../actions/useFocusedActionData';
 import { outcomeLabels } from '../actions/activityFlowDomain';
 import { MoodEntryDetail } from '../actions/MoodEntriesSection';
 import { entryTimeLabel } from '../actions/moodEntryPresentation';
@@ -60,61 +61,42 @@ function RecordedActions({ period, entries, onSelect, initiallyOpen = false }: T
   </TimelineSection>;
 }
 
+function fulfilledRows<T>(results: PromiseSettledResult<T[]>[]) {
+  return results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+}
+
+async function loadRecordedActions() {
+  const actions = await listActions();
+  const options = { reuseRecent: true };
+  const [ratingRows, activityRows, practiceRows] = await Promise.all([
+    Promise.allSettled(actions.filter(isRatingAction).map(action => listRatingEntries(action.id, options))),
+    Promise.allSettled(actions.filter(isActivityAction).map(action => listActivityAttempts(action.id, options))),
+    Promise.allSettled(actions.filter(isPracticeAction).map(action => listPracticeAttempts(action.id, options))),
+  ]);
+  return {
+    entries: fulfilledRows(ratingRows),
+    activityAttempts: fulfilledRows(activityRows),
+    practiceAttempts: fulfilledRows(practiceRows),
+    incomplete: [...ratingRows, ...activityRows, ...practiceRows].some(result => result.status === 'rejected'),
+  };
+}
+
 export function JourneyScreen() {
   const library = useSharedRecordingLibrary();
   const { setOpen, entryVersion, openPracticeCheckIn } = useMoodiPanel();
   const router = useRouter();
-  const [entries, setEntries] = useState<RatingEntry[]>([]);
-  const [practiceAttempts, setPracticeAttempts] = useState<PracticeAttempt[]>([]);
-  const [activityAttempts, setActivityAttempts] = useState<ActivityAttempt[]>([]);
   const [selected, setSelected] = useState<JourneyActionEntry | null>(null);
-  const [actionsLoading, setActionsLoading] = useState(true);
-  const [actionsError, setActionsError] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
-  useFocusEffect(useCallback(() => {
-    void retry;
-    void entryVersion;
-    let active = true;
-    setActionsLoading(true);
-    setEntries([]);
-    setActivityAttempts([]); setPracticeAttempts([]);
-    const load = async () => {
-      try {
-        const [ratingActionsResult, activityActionsResult, practiceActionsResult] = await Promise.allSettled([
-          listRatingActions(), listActivityActions(), listPracticeActions(),
-        ]);
-        const ratingActions = ratingActionsResult.status === 'fulfilled' ? ratingActionsResult.value : [];
-        const activityActions = activityActionsResult.status === 'fulfilled' ? activityActionsResult.value : [];
-        const practiceActions = practiceActionsResult.status === 'fulfilled' ? practiceActionsResult.value : [];
-        const [ratingRows, activityRows, practiceRows] = await Promise.all([
-          Promise.allSettled(ratingActions.map(action => listRatingEntries(action.id))),
-          Promise.allSettled(activityActions.map(action => listActivityAttempts(action.id))),
-          Promise.allSettled(practiceActions.map(action => listPracticeAttempts(action.id))),
-        ]);
-        if (active) {
-          setEntries(ratingRows.flatMap(result => result.status === 'fulfilled' ? result.value : []));
-          setActivityAttempts(activityRows.flatMap(result => result.status === 'fulfilled' ? result.value : []));
-          setPracticeAttempts(practiceRows.flatMap(result => result.status === 'fulfilled' ? result.value : []));
-          const failed = practiceActionsResult.status === 'rejected' || practiceRows.some(result => result.status === 'rejected') || ratingActionsResult.status === 'rejected' || activityActionsResult.status === 'rejected' ||
-            ratingRows.some(result => result.status === 'rejected') || activityRows.some(result => result.status === 'rejected');
-          setActionsError(failed ? 'Some recorded actions could not be loaded. Try again to see the full history.' : null);
-        }
-      } catch (cause) {
-        if (active) setActionsError(cause instanceof Error ? cause.message : 'Could not load recorded actions.');
-      } finally { if (active) setActionsLoading(false); }
-    };
-    void load();
-    return () => { active = false; };
-  }, [retry, entryVersion]));
+  const { data, error, loading: actionsLoading, retry } = useFocusedActionData(loadRecordedActions, entryVersion);
+  const actionsError = error || data?.incomplete;
   const sessions = sortedSessions(library.recordings);
   const { needsReview, error: reviewError } = useSessionReviewStatus(sessions[0]);
-  const groups = completedActionTimeline(sessions, entries, activityAttempts, practiceAttempts);
+  const groups = completedActionTimeline(sessions, data?.entries ?? [], data?.activityAttempts ?? [], data?.practiceAttempts ?? []);
   const shortDate = (index: number) => sessionDate(sessions[index]).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   return <Page>
     <Text style={typography.title}>Journey</Text>
     {library.isLoading ? <ActivityIndicator accessibilityLabel="Loading sessions" color={theme.colors.accent} /> : null}
     {actionsLoading ? <ActivityIndicator accessibilityLabel="Loading recorded actions" color={theme.colors.accent} /> : null}
-    {actionsError ? <Card><Text style={typography.error}>{actionsError}</Text><Button secondary label="Retry recorded actions" onPress={() => setRetry(value => value + 1)} /></Card> : null}
+    {actionsError ? <Card><Text style={typography.error}>Some recorded actions could not be loaded. Try again to see the full history.</Text><Button secondary label="Retry recorded actions" onPress={retry} /></Card> : null}
     {library.error ? <Text accessibilityLiveRegion="polite" style={typography.error}>{library.error}</Text> : null}
     {!library.isLoading && !actionsLoading && !actionsError && !library.recordings.length && !groups[0].length ? <Card>
       <Text style={typography.heading}>Your journey starts here</Text>
@@ -127,7 +109,7 @@ export function JourneyScreen() {
         index === 0 && needsReview === true ? 'Needs review' :
         index === 0 && needsReview === null ? 'Checking review status' : sessionStatus(recording);
       return <View key={recording.id}>
-      {!actionsLoading && (!actionsError || groups[index].length > 0) ? <TimelinePeriod
+      {data && (!data.incomplete || groups[index].length > 0) ? <TimelinePeriod
         initiallyOpen={index === 0}
         period={index === 0 ? `Since ${shortDate(0)}` : `${shortDate(index)} – ${shortDate(index - 1)}`}
         entries={groups[index]} onSelect={setSelected}

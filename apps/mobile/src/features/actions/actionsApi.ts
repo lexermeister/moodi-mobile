@@ -1,3 +1,4 @@
+import { actionReads } from './actionReadCache';
 import { isPracticeAction, isPracticeAttempt, type PracticeAction, type PracticeAttempt, type PracticeAttemptData, type PracticeSettings } from './practiceTypes';
 import {
   isRatingAction,
@@ -62,25 +63,31 @@ async function requestJson(path: string, init?: RequestInit): Promise<unknown> {
   if (!response.ok) {
     throw new ActionsApiError(errorMessage(body, 'The Action request failed.'), response.status);
   }
+  if (init?.method && !path.endsWith('/export')) actionReads.clear();
   return body ? parseJson(body) : null;
 }
 
-async function listActions(recordingId?: string): Promise<(RatingAction | ActivityAction | PracticeAction)[]> {
+type ActionReadOptions = { reuseRecent?: boolean };
+
+export async function listActions(recordingId?: string, options?: ActionReadOptions): Promise<(RatingAction | ActivityAction | PracticeAction)[]> {
   const query = recordingId ? `?recording_id=${encodeURIComponent(recordingId)}` : '';
-  const payload = await requestJson(`/actions${query}`);
-  if (
-    !payload ||
-    typeof payload !== 'object' ||
-    !Array.isArray((payload as { actions?: unknown }).actions) ||
-    !(payload as { actions: unknown[] }).actions.every(action => isRatingAction(action) || isActivityAction(action) || isPracticeAction(action))
-  ) {
-    throw new ActionsApiError('The Moodi backend returned invalid Actions.');
-  }
-  return (payload as { actions: (RatingAction | ActivityAction | PracticeAction)[] }).actions;
+  const path = `/actions${query}`;
+  return actionReads.read(path, async () => {
+    const payload = await requestJson(path);
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      !Array.isArray((payload as { actions?: unknown }).actions) ||
+      !(payload as { actions: unknown[] }).actions.every(action => isRatingAction(action) || isActivityAction(action) || isPracticeAction(action))
+    ) {
+      throw new ActionsApiError('The Moodi backend returned invalid Actions.');
+    }
+    return (payload as { actions: (RatingAction | ActivityAction | PracticeAction)[] }).actions;
+  }, options?.reuseRecent ?? true);
 }
 
-export async function listRatingActions(recordingId?: string): Promise<RatingAction[]> {
-  return (await listActions(recordingId)).filter(isRatingAction);
+export async function listRatingActions(recordingId?: string, options: ActionReadOptions = { reuseRecent: false }): Promise<RatingAction[]> {
+  return (await listActions(recordingId, options)).filter(isRatingAction);
 }
 
 export async function listActivityActions(recordingId?: string): Promise<ActivityAction[]> {
@@ -103,14 +110,17 @@ export async function listActivitySuggestions(actionId: string): Promise<Activit
   return (payload as { suggestions: ActivitySuggestion[] }).suggestions;
 }
 
-export async function listActivityAttempts(actionId: string): Promise<ActivityAttempt[]> {
-  const payload = await requestJson(`/actions/${encodeURIComponent(actionId)}/activity-attempts`);
-  if (!payload || typeof payload !== 'object' ||
-    !Array.isArray((payload as { attempts?: unknown }).attempts) ||
-    !(payload as { attempts: unknown[] }).attempts.every(isActivityAttempt)) {
-    throw new ActionsApiError('Invalid activity history.');
-  }
-  return (payload as { attempts: ActivityAttempt[] }).attempts;
+export async function listActivityAttempts(actionId: string, options?: ActionReadOptions): Promise<ActivityAttempt[]> {
+  const path = `/actions/${encodeURIComponent(actionId)}/activity-attempts`;
+  return actionReads.read(path, async () => {
+    const payload = await requestJson(path);
+    if (!payload || typeof payload !== 'object' ||
+      !Array.isArray((payload as { attempts?: unknown }).attempts) ||
+      !(payload as { attempts: unknown[] }).attempts.every(isActivityAttempt)) {
+      throw new ActionsApiError('Invalid activity history.');
+    }
+    return (payload as { attempts: ActivityAttempt[] }).attempts;
+  }, options?.reuseRecent ?? false);
 }
 
 export async function saveActivityAttempt(actionId: string, attemptId: string,
@@ -168,7 +178,10 @@ export async function deleteRatingAction(actionId: string): Promise<void> {
   try {
     await requestJson(`/actions/${encodeURIComponent(actionId)}`, { method: 'DELETE' });
   } catch (error) {
-    if (error instanceof ActionsApiError && error.status === 404) return;
+    if (error instanceof ActionsApiError && error.status === 404) {
+      actionReads.clear();
+      return;
+    }
     throw error;
   }
 }
@@ -253,16 +266,19 @@ function isActionReviewConfirmation(value: unknown): value is ActionReviewConfir
     typeof item.confirmed_at === 'string';
 }
 
-export async function getActionReviewConfirmation(recordingId: string): Promise<ActionReviewConfirmation | null> {
-  let payload: unknown;
-  try {
-    payload = await requestJson(`/recordings/${encodeURIComponent(recordingId)}/actions/confirmation`);
-  } catch (error) {
-    if (error instanceof ActionsApiError && (error.status === 404 || error.status === 409)) return null;
-    throw error;
-  }
-  if (!isActionReviewConfirmation(payload)) throw new ActionsApiError('The Moodi backend returned an invalid Action confirmation.');
-  return payload;
+export async function getActionReviewConfirmation(recordingId: string, options?: ActionReadOptions): Promise<ActionReviewConfirmation | null> {
+  const path = `/recordings/${encodeURIComponent(recordingId)}/actions/confirmation`;
+  return actionReads.read(path, async () => {
+    let payload: unknown;
+    try {
+      payload = await requestJson(path);
+    } catch (error) {
+      if (error instanceof ActionsApiError && (error.status === 404 || error.status === 409)) return null;
+      throw error;
+    }
+    if (!isActionReviewConfirmation(payload)) throw new ActionsApiError('The Moodi backend returned an invalid Action confirmation.');
+    return payload;
+  }, options?.reuseRecent ?? false);
 }
 
 export async function confirmActionReviews(recordingId: string, draftId: string, sourceVersion: string): Promise<ActionReviewConfirmation> {
@@ -329,17 +345,20 @@ export async function prepareMoodReflection(
   }));
 }
 
-export async function listRatingEntries(actionId: string): Promise<RatingEntry[]> {
-  const payload = await requestJson(`/actions/${actionId}/entries`);
-  if (
-    !payload ||
-    typeof payload !== 'object' ||
-    !Array.isArray((payload as { entries?: unknown }).entries) ||
-    !(payload as { entries: unknown[] }).entries.every(isRatingEntry)
-  ) {
-    throw new ActionsApiError('The Moodi backend returned invalid rating entries.');
-  }
-  return (payload as { entries: RatingEntry[] }).entries;
+export async function listRatingEntries(actionId: string, options?: ActionReadOptions): Promise<RatingEntry[]> {
+  const path = `/actions/${actionId}/entries`;
+  return actionReads.read(path, async () => {
+    const payload = await requestJson(path);
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      !Array.isArray((payload as { entries?: unknown }).entries) ||
+      !(payload as { entries: unknown[] }).entries.every(isRatingEntry)
+    ) {
+      throw new ActionsApiError('The Moodi backend returned invalid rating entries.');
+    }
+    return (payload as { entries: RatingEntry[] }).entries;
+  }, options?.reuseRecent ?? false);
 }
 
 function requireRatingEntry(value: unknown): RatingEntry {
@@ -468,11 +487,14 @@ export async function getPracticeAction(actionId: string): Promise<PracticeActio
   if (!isPracticeAction(payload)) throw new ActionsApiError('Invalid practice Action.');
   return payload;
 }
-export async function listPracticeAttempts(actionId: string): Promise<PracticeAttempt[]> {
-  const payload = await requestJson(`/actions/${encodeURIComponent(actionId)}/practice-attempts`);
-  if (!payload || typeof payload !== 'object' || !Array.isArray((payload as { attempts?: unknown }).attempts) ||
-    !(payload as { attempts: unknown[] }).attempts.every(isPracticeAttempt)) throw new ActionsApiError('Invalid practice history.');
-  return (payload as { attempts: PracticeAttempt[] }).attempts;
+export async function listPracticeAttempts(actionId: string, options?: ActionReadOptions): Promise<PracticeAttempt[]> {
+  const path = `/actions/${encodeURIComponent(actionId)}/practice-attempts`;
+  return actionReads.read(path, async () => {
+    const payload = await requestJson(path);
+    if (!payload || typeof payload !== 'object' || !Array.isArray((payload as { attempts?: unknown }).attempts) ||
+      !(payload as { attempts: unknown[] }).attempts.every(isPracticeAttempt)) throw new ActionsApiError('Invalid practice history.');
+    return (payload as { attempts: PracticeAttempt[] }).attempts;
+  }, options?.reuseRecent ?? false);
 }
 export async function savePracticeAttempt(actionId: string, attemptId: string,
   actionRevision: number, expectedRevision: number, data: PracticeAttemptData): Promise<PracticeAttempt> {

@@ -1,45 +1,22 @@
-import { useCallback, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { theme } from '@/ui/theme';
-import { listRatingActions, listRatingEntries } from '../actions/actionsApi';
-import type { RatingEntry } from '../actions/actionTypes';
+import { loadMoodEntries } from '../actions/loadMoodEntries';
+import { useFocusedActionData } from '../actions/useFocusedActionData';
 import { recentMoodDays } from './recentMood';
 
-export function RecentMoodChart() {
-  const [entries, setEntries] = useState<RatingEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [retry, setRetry] = useState(0);
-  useFocusEffect(useCallback(() => {
-    // A retry revision intentionally starts a fresh request while this tab is focused.
-    void retry;
-    let active = true;
-    setLoading(true);
-    setError(false);
-    async function load() {
-      try {
-        const actions = await listRatingActions();
-        const results = await Promise.all(actions.map(action => listRatingEntries(action.id)));
-        if (active) setEntries(results.flat());
-      } catch {
-        if (active) setError(true);
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    void load();
-    return () => { active = false; };
-  }, [retry]));
-  const days = recentMoodDays(entries);
+export function RecentMoodChart({ refreshKey }: { refreshKey: number }) {
+  const { data: entries, loading, error, retry } = useFocusedActionData(loadMoodEntries, refreshKey);
+  const days = recentMoodDays(entries ?? []);
   const hasMoods = days.some(day => day.value !== null);
   return <View style={styles.card}>
     <Text style={styles.title}>Recent mood</Text>
     <Text style={styles.caption}>Last 7 days</Text>
-    {loading ? <ActivityIndicator accessibilityLabel="Loading recent moods" color={theme.colors.accent} /> : error ? <View>
+    {loading ? <ActivityIndicator accessibilityLabel="Loading recent moods" color={theme.colors.accent} /> : null}
+    {error ? <View>
       <Text style={styles.message}>Couldn’t load recent moods.</Text>
-      <Pressable accessibilityRole="button" onPress={() => setRetry(value => value + 1)} style={styles.retry}><Text style={styles.retryText}>Try again</Text></Pressable>
-    </View> : <>
+      <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}><Text style={styles.retryText}>Try again</Text></Pressable>
+    </View> : null}
+    {entries ? <>
       <View style={styles.chart}>
         <View accessible={false} style={styles.axis}><Text style={styles.tick}>10</Text><Text style={styles.tick}>5</Text><Text style={styles.tick}>0</Text></View>
         <View style={styles.plot}>
@@ -52,7 +29,7 @@ export function RecentMoodChart() {
         </View>
       </View>
       <Text style={styles.message}>{hasMoods ? 'Latest saved mood each day. Blank days have no rating.' : 'No moods recorded in the last 7 days.'}</Text>
-    </>}
+    </> : null}
   </View>;
 }
 
