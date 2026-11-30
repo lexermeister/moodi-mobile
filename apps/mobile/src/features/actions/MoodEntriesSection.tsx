@@ -22,6 +22,8 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 export function MoodEntryDetail({ entry, onClose }: { entry: RatingEntry; onClose: () => void }) {
   const values = entry.values;
   const feeling = entryFeeling(entry);
+  const replies = (values.reflection_answers ?? []).filter(answer =>
+    answer.question !== null || answer.answer.trim() !== values.session_note?.trim());
   const zone = entry.check_in_time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
     <SafeAreaView style={styles.overlay}>
@@ -41,10 +43,10 @@ export function MoodEntryDetail({ entry, onClose }: { entry: RatingEntry; onClos
             {values.motivation_value != null ? <DetailRow label="Motivation" value={`${values.motivation_value} / 10`} /> : null}
             {values.sleep_quality_value != null ? <DetailRow label="Sleep quality" value={`${values.sleep_quality_value} / 10`} /> : null}
             {values.session_note ? <View style={styles.reflectionRow}>
-              <Text style={styles.detailLabel}>For your next session</Text>
+              <Text style={styles.detailLabel}>Mood note</Text>
               <Text style={styles.reflectionText}>{values.session_note}</Text>
             </View> : null}
-            {(values.reflection_answers ?? []).map((answer, index) => <View key={answer.question_id ?? index} style={styles.reflectionRow}>
+            {replies.map((answer, index) => <View key={answer.question_id ?? index} style={styles.reflectionRow}>
               <Text style={styles.detailLabel}>{answer.question ? formatMoodOpening(answer.question, zone) : 'Your note'}</Text>
               <Text style={styles.reflectionText}>{answer.answer}</Text>
             </View>)}

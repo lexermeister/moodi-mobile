@@ -13,28 +13,34 @@ import type { RatingEntry } from '../actions/actionTypes';
 import type { ActivityAttempt } from '../actions/activityTypes';
 import { outcomeLabels } from '../actions/activityFlowDomain';
 import { MoodEntryDetail } from '../actions/MoodEntriesSection';
-import { markedSessionEntries } from '../actions/moodReflectionDomain';
 import { entryTimeLabel } from '../actions/moodEntryPresentation';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { useMoodiPanel } from '../shell/MoodiPanel';
 import { ActivityAttemptDetail } from './ActivityAttemptDetail';
-import { completedActionTimeline, type JourneyActionEntry } from './completedActionTimeline';
+import { completedActionTimeline, recordedThoughtsInPeriod, type JourneyActionEntry } from './completedActionTimeline';
+import { RecordedThoughts } from './RecordedThoughts';
+import { TimelineSection } from './TimelineSection';
 import { sessionDate, sessionStatus, sortedSessions } from './sessionPresentation';
 import { useSessionReviewStatus } from './useSessionReviewStatus';
 
-function RecordedActions({ period, entries, onSelect, initiallyOpen = false }: {
-  period: string; entries: JourneyActionEntry[]; onSelect: (entry: JourneyActionEntry) => void; initiallyOpen?: boolean;
-}) {
-  const [open, setOpen] = useState(initiallyOpen);
-  return <View style={styles.actions}>
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
-      onPress={() => setOpen(!open)} style={styles.actionsHeader}>
-      <Text style={styles.disclosure}>{open ? '⌄' : '›'}</Text>
-      <View style={styles.copy}><Text style={styles.actionsTitle}>Recorded actions</Text>
-        <Text style={styles.period}>{period}</Text></View>
-      <Text style={styles.count}>{entries.length}</Text>
-    </Pressable>
-    {open ? entries.length ? entries.map(item => item.kind === 'mood' ? <Pressable key={item.id} accessibilityRole="button"
+type TimelinePeriodProps = {
+  period: string;
+  entries: JourneyActionEntry[];
+  onSelect: (entry: JourneyActionEntry) => void;
+  initiallyOpen?: boolean;
+};
+
+function TimelinePeriod(props: TimelinePeriodProps) {
+  return <>
+    <RecordedThoughts period={props.period} initiallyOpen={props.initiallyOpen}
+      thoughts={recordedThoughtsInPeriod(props.entries)} onSelect={props.onSelect} />
+    <RecordedActions {...props} />
+  </>;
+}
+
+function RecordedActions({ period, entries, onSelect, initiallyOpen = false }: TimelinePeriodProps) {
+  return <TimelineSection title="Recorded actions" period={period} count={entries.length} initiallyOpen={initiallyOpen}>
+    {entries.length ? entries.map(item => item.kind === 'mood' ? <Pressable key={item.id} accessibilityRole="button"
       accessibilityLabel={`Mood check-in, ${item.entry.values.mood_value} out of 10, ${entryTimeLabel(item.entry)}`}
       onPress={() => onSelect(item)} style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.6 }]}>
       <View style={styles.moodIcon}><MoodiWave color={theme.colors.accent} width={20} /></View>
@@ -50,8 +56,8 @@ function RecordedActions({ period, entries, onSelect, initiallyOpen = false }: {
         <Text style={styles.period}>{new Date(item.occurredAt).toLocaleString(undefined, {
           month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
         })}</Text></View>
-    </Pressable>) : <Text style={styles.emptyActions}>No recorded actions in this period.</Text> : null}
-  </View>;
+    </Pressable>) : <Text style={styles.emptyActions}>No recorded actions in this period.</Text>}
+  </TimelineSection>;
 }
 
 export function JourneyScreen() {
@@ -62,7 +68,6 @@ export function JourneyScreen() {
   const [practiceAttempts, setPracticeAttempts] = useState<PracticeAttempt[]>([]);
   const [activityAttempts, setActivityAttempts] = useState<ActivityAttempt[]>([]);
   const [selected, setSelected] = useState<JourneyActionEntry | null>(null);
-  const [sessionNotesOpen, setSessionNotesOpen] = useState(false);
   const [actionsLoading, setActionsLoading] = useState(true);
   const [actionsError, setActionsError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -104,8 +109,6 @@ export function JourneyScreen() {
   const sessions = sortedSessions(library.recordings);
   const { needsReview, error: reviewError } = useSessionReviewStatus(sessions[0]);
   const groups = completedActionTimeline(sessions, entries, activityAttempts, practiceAttempts);
-  const sessionNotes = markedSessionEntries(groups[0].flatMap(item => item.kind === 'mood' ? [item.entry] : []));
-  const noteDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const shortDate = (index: number) => sessionDate(sessions[index]).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   return <Page>
     <Text style={typography.title}>Journey</Text>
@@ -118,25 +121,13 @@ export function JourneyScreen() {
       <Text style={typography.body}>Record a session with Moodi. Once saved, you can return to it here.</Text>
       <Button label="Record a session" onPress={() => setOpen(true)} />
     </Card> : null}
-    {sessionNotes.length ? <Card>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: sessionNotesOpen }}
-        onPress={() => setSessionNotesOpen(open => !open)} style={styles.sessionNoteHeading}>
-        <Text style={typography.heading}>For your next session</Text>
-        <Text style={styles.status}>{sessionNotesOpen ? 'Hide' : `View ${sessionNotes.length}`}</Text>
-      </Pressable>
-      {sessionNotesOpen ? sessionNotes.map(entry => <Pressable key={entry.id} accessibilityRole="button"
-        onPress={() => setSelected({ kind: 'mood', id: entry.id, entry, occurredAt: entry.values.entry_time })} style={styles.sessionNote}>
-        <Text style={styles.subtitle}>{noteDate.format(new Date(`${entry.values.relevant_date}T12:00:00Z`))}</Text>
-        <Text style={typography.body}>{entry.values.session_note}</Text>
-      </Pressable>) : null}
-    </Card> : null}
     <View style={styles.timeline}>
     {sessions.map((recording, index) => {
       const status = index === 0 && reviewError ? 'Review status unavailable' :
         index === 0 && needsReview === true ? 'Needs review' :
         index === 0 && needsReview === null ? 'Checking review status' : sessionStatus(recording);
       return <View key={recording.id}>
-      {!actionsLoading && (!actionsError || groups[index].length > 0) ? <RecordedActions
+      {!actionsLoading && (!actionsError || groups[index].length > 0) ? <TimelinePeriod
         initiallyOpen={index === 0}
         period={index === 0 ? `Since ${shortDate(0)}` : `${shortDate(index)} – ${shortDate(index - 1)}`}
         entries={groups[index]} onSelect={setSelected}
@@ -157,7 +148,7 @@ export function JourneyScreen() {
       <Text style={styles.arrow}>›</Text>
     </Pressable></View>
     </View>; })}
-    {!actionsLoading && groups[sessions.length].length ? <RecordedActions
+    {!actionsLoading && groups[sessions.length].length ? <TimelinePeriod
       period={sessions.length ? `Before ${shortDate(sessions.length - 1)}` : 'Your action history'}
       entries={groups[sessions.length]} onSelect={setSelected} initiallyOpen={!sessions.length}
     /> : null}
@@ -172,8 +163,6 @@ export function JourneyScreen() {
   </Page>;
 }
 const styles = StyleSheet.create({
-  sessionNoteHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 },
-  sessionNote: { gap: 5, paddingVertical: 10, borderTopWidth: 1, borderTopColor: theme.colors.line },
   timeline: { marginLeft: 6, borderLeftWidth: 1, borderLeftColor: theme.colors.line },
   session: { paddingLeft: 12, position: 'relative' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.line, backgroundColor: theme.colors.surface, minHeight: 64 },
@@ -185,13 +174,8 @@ const styles = StyleSheet.create({
   date: { fontSize: 15, fontWeight: '700', color: theme.colors.ink },
   subtitle: { fontSize: 12, lineHeight: 18, color: theme.colors.muted },
   sessionLabel: { fontWeight: '600' },
-  actions: { paddingLeft: 16, paddingVertical: 10 },
-  actionsHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
-  actionsTitle: { fontSize: 13, fontWeight: '700', color: theme.colors.ink },
   period: { fontSize: 12, color: theme.colors.muted },
-  disclosure: { fontSize: 22, color: theme.colors.muted, width: 14 },
   emptyActions: { marginLeft: 20, paddingVertical: 6, fontSize: 13, lineHeight: 20, color: theme.colors.muted },
-  count: { minWidth: 24, textAlign: 'center', color: theme.colors.muted, backgroundColor: '#F0EFF4', borderRadius: 12, overflow: 'hidden', fontSize: 12, fontWeight: '700', padding: 3 },
   actionRow: { marginLeft: 18, marginTop: 4, padding: 8, borderRadius: 11, borderWidth: 1, borderColor: theme.colors.line, backgroundColor: '#F8F7FB', flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 46 },
   moodIcon: { width: 30, height: 30, borderRadius: 8, backgroundColor: '#EDE7FF', alignItems: 'center', justifyContent: 'center' },
   activityIcon: { width: 34, height: 34, borderRadius: 9, backgroundColor: '#F6E9F1', alignItems: 'center', justifyContent: 'center' },

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityAttemptTime, completedActionTimeline } from '../src/features/journey/completedActionTimeline.ts';
+import { activityAttemptTime, completedActionTimeline, recordedThoughtsInPeriod } from '../src/features/journey/completedActionTimeline.ts';
 
 const session = (id, createdAt) => ({ id, createdAt });
 const mood = (id, entry_time, status = 'confirmed', mood_value = 0) => ({ id, status, updated_at: entry_time,
@@ -34,4 +34,40 @@ test('an amendment keeps the original confirmation date in Journey', () => {
   ]);
   assert.equal(activityAttemptTime(amended), '2026-11-11T10:00:00Z');
   assert.deepEqual(completedActionTimeline([], [], [amended])[0].map(row => row.id), ['activity:one']);
+});
+
+
+function withThought(entry, note) {
+  return { ...entry, values: { ...entry.values, session_note: note } };
+}
+
+test('a newer session moves a thought into the interval between the recordings', () => {
+  const earlier = session('earlier', '2026-11-25T10:00:00Z');
+  const later = session('later', '2026-11-29T15:00:00Z');
+  const checkIn = {
+    ...withThought(mood('thought', '2026-11-27T16:00:00Z'), 'A walk helped.'),
+    confirmed_at: '2026-11-30T11:00:00Z',
+  };
+  const before = completedActionTimeline([earlier], [checkIn], []).map(recordedThoughtsInPeriod);
+  const after = completedActionTimeline([later, earlier], [checkIn], []).map(recordedThoughtsInPeriod);
+  assert.deepEqual(before.map(items => items.map(item => item.entry.id)), [['thought'], []]);
+  assert.deepEqual(after.map(items => items.map(item => item.entry.id)), [[], ['thought'], []]);
+  assert.equal(after[1][0].entry, checkIn);
+});
+
+test('timeline thoughts show only marked notes from confirmed check-ins, newest first within a period', () => {
+  const sessions = [session('newer', '2026-11-29T10:00:00Z'), session('older', '2026-11-25T10:00:00Z')];
+  const moodEntries = [
+    withThought(mood('before', '2026-11-24T12:00:00Z'), 'Before the first session.'),
+    withThought(mood('after', '2026-11-29T14:00:00Z'), 'After the latest session.'),
+    withThought(mood('earlier-thought', '2026-11-26T14:00:00Z'), 'First in this period.'),
+    withThought(mood('later-thought', '2026-11-28T14:00:00Z'), 'Latest in this period.'),
+    withThought(mood('draft', '2026-11-28T16:00:00Z', 'draft'), 'Still a draft.'),
+    withThought(mood('blank', '2026-11-28T15:00:00Z'), ' '),
+    { ...mood('proposal', '2026-11-27T14:00:00Z'), ai_reflection: { reply: { kind: 'note', text: 'AI proposal.' } } },
+  ];
+  const thoughts = completedActionTimeline(sessions, moodEntries, []).map(recordedThoughtsInPeriod);
+  assert.deepEqual(thoughts.map(items => items.map(item => item.entry.id)), [
+    ['after'], ['later-thought', 'earlier-thought'], ['before'],
+  ]);
 });

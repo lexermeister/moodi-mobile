@@ -1,4 +1,4 @@
-import type { RatingEntry, RatingEntryValues } from './actionTypes';
+import type { RatingEntryValues } from './actionTypes';
 
 export type MoodReflectionAnswer = {
   question_id: string | null;
@@ -54,9 +54,4 @@ export function captureReflectionDraft(values: RatingEntryValues, reflection?: M
     question,
     answer,
   }] };
-}
-
-export function markedSessionEntries(confirmed: RatingEntry[]) {
-  return confirmed.filter(entry => entry.status === 'confirmed' && entry.values.session_note?.trim())
-    .sort((a, b) => b.values.relevant_date.localeCompare(a.values.relevant_date) || b.updated_at.localeCompare(a.updated_at));
 }

@@ -26,3 +26,9 @@ export function entryOffsetLabel(entry: RatingEntry) {
   const sign = offset >= 0 ? '+' : '−';
   return `UTC${sign}${String(Math.floor(Math.abs(offset) / 60)).padStart(2, '0')}:${String(Math.abs(offset) % 60).padStart(2, '0')}`;
 }
+
+const moodNoteDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
+
+export function moodNoteDateLabel(entry: RatingEntry) {
+  return moodNoteDate.format(new Date(`${entry.values.relevant_date}T12:00:00Z`));
+}

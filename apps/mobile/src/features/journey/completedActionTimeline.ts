@@ -8,6 +8,13 @@ export type JourneyActionEntry =
   | { kind: 'practice'; id: string; occurredAt: string; attempt: PracticeAttempt }
   | { kind: 'activity'; id: string; occurredAt: string; attempt: ActivityAttempt };
 
+export type JourneyMoodEntry = Extract<JourneyActionEntry, { kind: 'mood' }>;
+
+export function recordedThoughtsInPeriod(entries: readonly JourneyActionEntry[]): JourneyMoodEntry[] {
+  return entries.filter((item): item is JourneyMoodEntry =>
+    item.kind === 'mood' && Boolean(item.entry.values.session_note?.trim()));
+}
+
 export function activityAttemptTime(attempt: Pick<ActivityAttempt, 'history' | 'updated_at'>): string {
   const firstConfirmed = attempt.history.find(version => {
     if (!version || typeof version !== 'object') return false;
