@@ -13,6 +13,7 @@ import { moodDayKey } from './moodSchedule';
 import { openDailyMoodEntry } from './actionsApi';
 import { MoodEntryWizard } from './MoodEntryWizard';
 import { MoodOpeningCard, MoodPreparationWait, useMoodPreparation } from './MoodOpeningCard';
+import { MoodScale } from './MoodScale';
 import type { RatingAction, RatingEntry, RatingEntryValues } from './actionTypes';
 import { getActionProgress } from './actionStatus';
 import {
@@ -151,30 +152,16 @@ function RatingEntryComposer({
       {configuration.input_kind === 'numeric_0_10' ? (
         <>
           <Text style={styles.prompt}>How was your mood today?</Text>
-          <View style={styles.scaleLabels}>
-            <Text style={styles.scaleLabel}>{scale?.minimum_label ?? 'Lowest'}</Text>
-            <Text style={styles.scaleLabel}>{scale?.maximum_label ?? 'Highest'}</Text>
-          </View>
-          <View style={styles.scoreGrid}>
-            {Array.from({ length: 11 }, (_, score) => (
-              <Pressable
-                key={score}
-                accessibilityLabel={`${presentation.accessibilityLabel} ${score}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected: ratingValue === score }}
-                disabled={busy}
-                onPress={() => setRatingValue(score)}
-                style={({ pressed }) => [
-                  styles.scoreButton,
-                  ratingValue === score && styles.scoreButtonSelected,
-                  pressed && styles.pressed,
-                ]}>
-                <Text style={[styles.scoreText, ratingValue === score && styles.scoreTextSelected]}>
-                  {score}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          <MoodScale
+            appearance="light"
+            prominent
+            label="Whole-day mood"
+            low={scale?.minimum_label ?? 'Lowest'}
+            high={scale?.maximum_label ?? 'Highest'}
+            disabled={busy}
+            value={ratingValue}
+            onChange={setRatingValue}
+          />
         </>
       ) : (
         <TextInput
@@ -440,7 +427,6 @@ export function RatingTodayScreen({ actionId, entryId }: Props) {
 }
 
 const colors = {
-  accent: '#ef5b3f',
   accentDark: '#ca3d28',
   ink: '#1e2421',
   line: '#e5ded2',
@@ -466,20 +452,6 @@ const styles = StyleSheet.create({
   composerTitle: { color: colors.ink, fontSize: 18, fontWeight: '900' },
   prompt: { color: colors.ink, fontSize: 14, fontWeight: '700' },
   dateText: { color: colors.muted, fontSize: 12 },
-  scaleLabels: { flexDirection: 'row', justifyContent: 'space-between' },
-  scaleLabel: { color: colors.muted, fontSize: 11 },
-  scoreGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  scoreButton: {
-    alignItems: 'center',
-    backgroundColor: '#efe9df',
-    borderRadius: 10,
-    height: 38,
-    justifyContent: 'center',
-    width: 38,
-  },
-  scoreButtonSelected: { backgroundColor: colors.accent },
-  scoreText: { color: colors.ink, fontSize: 14, fontWeight: '800' },
-  scoreTextSelected: { color: '#fff' },
   input: {
     backgroundColor: '#fffdf8',
     borderColor: colors.line,

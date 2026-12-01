@@ -177,13 +177,13 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
       {step === 'mood' ? <MoodOpeningCard preparation={preparation} timeZone={zone} contextualOnly={adaptive} /> : null}
       {step !== 'additional_ratings' ? <Text accessibilityRole="header" style={styles.title}>{step === 'mood' ? (values.relevant_date === localMoodDate(zone) ? titles.mood : 'How was your mood that day?') : step === 'review' ? titles[step] : question(step, titles[step])}</Text> : null}
       {step === 'mood' ? <>{adaptive ? null : <Text style={styles.body}>Think about how the day felt overall.</Text>}
-        <MoodScale showInput={false} label="Whole-day mood" low="Worst" high="Best" value={values.mood_value} disabled={locked} prominent
+        <MoodScale label="Whole-day mood" low="Worst" high="Best" value={values.mood_value} disabled={locked} prominent
           onChange={mood_value => update({ mood_value, mood_label: null, scale_id: action.settings.configuration.scale?.id ?? null })} />
         </> : null}
       {step === 'additional_ratings' ? <>
         <Text accessibilityRole="header" style={styles.title}>{titles.additional_ratings}</Text>
         {MEASUREMENTS.filter(item => action.settings.what_to_record.includes(item.id)).map(item =>
-            <MoodScale key={item.id} showInput={false} largeLabel label={item.label} value={values[item.field] ?? null} disabled={locked}
+            <MoodScale key={item.id} label={item.label} value={values[item.field] ?? null} disabled={locked}
               description={adaptive ? null : contextualMoodQuestionText(preparation, item.id, zone)}
               low={item.id === 'sleep_quality' ? 'Poor' : 'Low'} high={item.id === 'sleep_quality' ? 'Good' : 'High'}
               onChange={score => update({ [item.field]: score })} />)}</> : null}
@@ -196,7 +196,7 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
             style={[styles.chip, checked && styles.selected]}><Text style={checked ? styles.selectedText : styles.body}>{feeling}</Text></Pressable>;
         })}</View>{textInput('Feeling in your own words', 'custom_feeling', 'I felt…', 500)}</> : null}
       {step === 'intensity' ? <><Text style={styles.body}>{[...values.feelings ?? [], values.custom_feeling].filter(Boolean).join(', ')}</Text>
-        <MoodScale label="Feeling intensity" low="Not strong" high="Very strong" value={values.feeling_intensity ?? null} disabled={locked} onChange={feeling_intensity => update({ feeling_intensity })} /></> : null}
+        <MoodScale label="Feeling intensity" low="Not strong" high="Very strong" value={values.feeling_intensity ?? null} disabled={locked} allowDirectEntry onChange={feeling_intensity => update({ feeling_intensity })} /></> : null}
       {step === 'context' && preparation?.status === 'ready' && preparation.opening?.reflection_prompt ?
         <Text style={styles.body}>{formatMoodOpening(preparation.opening.reflection_prompt, zone)}</Text> : null}
       {step === 'context' ? textInput('What was happening?', 'context', 'What was going on at the time?', 2000) : null}

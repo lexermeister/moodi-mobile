@@ -240,8 +240,8 @@ export function PracticeActionFlow({ actionId, initialAttemptId, onClose, onSave
         </> : null}
         {step === 'tension' ? <>
           <Text style={practiceStyles.body}>Looking back, how tense did you feel before? How about afterward? Both ratings are optional.</Text>
-          <MoodScale showInput={false} label="Tension before" disabled={busy} value={data.tension_before} onChange={value => setData({ ...data, tension_before: value })} low="Fully relaxed" high="Extremely tense" />
-          <MoodScale showInput={false} label="Tension after" disabled={busy} value={data.tension_after} onChange={value => setData({ ...data, tension_after: value })} low="Fully relaxed" high="Extremely tense" />
+          <MoodScale label="Tension before" disabled={busy} value={data.tension_before} onChange={value => setData(current => ({ ...current, tension_before: value }))} low="Fully relaxed" high="Extremely tense" />
+          <MoodScale label="Tension after" disabled={busy} value={data.tension_after} onChange={value => setData(current => ({ ...current, tension_after: value }))} low="Fully relaxed" high="Extremely tense" />
         </> : null}
         {step === 'notes' ? <>
           <Text style={practiceStyles.body}>You can add a few words, or leave this blank.</Text>
