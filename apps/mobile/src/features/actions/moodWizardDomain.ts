@@ -26,7 +26,7 @@ export function moodSteps(measurements: MoodMeasurement[], values: RatingEntryVa
 }
 
 export function latestMoodDraft(entries: RatingEntry[], action?: RatingAction, now = new Date()) {
-  return entries.filter(entry => entry.status === 'draft' &&
+  return entries.filter(entry => entry.status === 'draft' && !entry.prepared_only &&
     (!action || entry.values.relevant_date === moodDayKey(action, now)))
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
 }

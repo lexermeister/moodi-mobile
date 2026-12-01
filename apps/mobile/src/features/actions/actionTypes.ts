@@ -78,6 +78,7 @@ export type RatingAction = {
   source_ids: string[];
   source_excerpt: string;
   settings: RecordRatingActionSettings;
+  reminders_enabled?: boolean;
   created_at: string;
   revision: number;
 };
@@ -142,6 +143,7 @@ export type RatingEntryRevision = {
 export type RatingEntry = {
   ai_preparation?: MoodPreparation | null;
   adaptive?: boolean;
+  prepared_only?: boolean;
   ai_reflection?: MoodReflection | null;
   check_in_time_zone?: string | null;
   id: string;
@@ -289,6 +291,7 @@ export function isRatingAction(value: unknown): value is RatingAction {
     (scale === null ||
       scale.construct === 'overall_day_mood') &&
     typeof value.created_at === 'string' &&
+    (value.reminders_enabled === undefined || typeof value.reminders_enabled === 'boolean') &&
     typeof value.revision === 'number'
   );
 }
@@ -358,6 +361,7 @@ export function isRatingEntry(value: unknown): value is RatingEntry {
     isNullableString(value.confirmed_at) &&
     (value.ai_preparation == null || isMoodPreparation(value.ai_preparation)) &&
     (value.adaptive === undefined || typeof value.adaptive === 'boolean') &&
+    (value.prepared_only === undefined || typeof value.prepared_only === 'boolean') &&
     (value.ai_reflection == null || isMoodReflection(value.ai_reflection)) &&
     (value.check_in_time_zone == null || typeof value.check_in_time_zone === 'string')
   );

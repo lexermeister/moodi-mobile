@@ -10,14 +10,15 @@ import { MoodiWave } from '@/ui/MoodiWave';
 import { MoodEntryWizard } from '../actions/MoodEntryWizard';
 import { ActivityActionFlow, type ActivityFlowStep } from '../actions/ActivityActionFlow';
 import type { RatingAction, RatingEntry } from '../actions/actionTypes';
-import { listRatingActions, listRatingEntries, openDailyMoodEntry } from '../actions/actionsApi';
+import { listRatingActions, listRatingEntries, openDailyMoodEntry, openMoodReminder } from '../actions/actionsApi';
+import type { MoodReminder } from '../actions/moodReminderDomain';
 import { latestMoodDraft } from '../actions/moodWizardDomain';
 import { hasConfirmedMoodForToday, isMoodActionDue } from '../actions/moodSchedule';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { formatDuration } from '../journey/sessionPresentation';
 import { RecordingWaveform } from './RecordingWaveform';
 
-type MoodSession = { action: RatingAction; draft?: RatingEntry };
+type MoodSession = { action: RatingAction; draft?: RatingEntry; reminder?: MoodReminder };
 const activityDialogHeights: Record<ActivityFlowStep, number> = {
   agreement: 400, choose: 420, time: 320, ready: 280,
   outcome: 420, feelings: 310, review: 420, saved: 260,
@@ -63,7 +64,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     const request = ++moodRequest.current;
     setMoodOpening(true); setMoodOpenError(null); setOpen(true);
     try {
-      const entry = await openDailyMoodEntry(session.action.id);
+      const entry = session.reminder ? await openMoodReminder(session.reminder) : await openDailyMoodEntry(session.action.id);
       if (request !== moodRequest.current) return;
       if (entry.status === 'confirmed') { setEntryVersion(value => value + 1); setOpen(false); return; }
       setPracticeSession(null); setActivityActionId(null);

@@ -92,8 +92,8 @@ single-page web export into `dist` and routes deep links back to `index.html`. C
 `EXPO_PUBLIC_API_URL` in Vercel and the deployed website origin in the backend CORS list,
 then rebuild. Provider API keys belong only on the backend.
 
-Before public demo access, add visitor data isolation and request limits to the backend.
-CORS only enables browser access; it does not isolate sessions or authenticate testers.
+The live app uses a single-installation backend. Use the standalone jury build for a public
+link. CORS enables browser access but does not isolate sessions or authenticate testers.
 
 Browser smoke checks:
 
@@ -103,6 +103,23 @@ Browser smoke checks:
 4. Exercise a recording with the backend unavailable, restore connectivity, and retry.
 5. Review insights and actions; verify discard/delete dialogs require confirmation.
 6. Repeat on Safari and Chrome, including microphone denial and mobile-width layouts.
+
+### Jury reminder walkthrough
+
+Open `/demo/reminders` in a local web build to preview the walkthrough. Select **Try a
+reminder**, then open the prepared check-in, enter a rating, review it, and finish. Closing
+and reopening keeps the same opening and rating within the walkthrough.
+
+From `apps/mobile`, create the standalone web export with:
+
+```bash
+EXPO_NO_DOTENV=1 EXPO_PUBLIC_API_URL= EXPO_PUBLIC_REMINDER_DEMO=1 npm run build:web
+```
+
+Deploy `dist` to a separate static site and share its root URL with jurors. For Vercel, use a
+separate project with `apps/mobile` as the root and the command above as its build command.
+Every route in this build opens the fictional reminder walkthrough. It has no backend
+connection, login, or notification permissions. Each browser tab starts its own replay.
 
 ## Manual iOS Simulator checks
 

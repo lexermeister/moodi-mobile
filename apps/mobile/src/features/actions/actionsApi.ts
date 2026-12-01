@@ -1,4 +1,5 @@
 import { actionReads } from './actionReadCache';
+import { isMoodReminder, type MoodReminder } from './moodReminderDomain';
 import { isPracticeAction, isPracticeAttempt, type PracticeAction, type PracticeAttempt, type PracticeAttemptData, type PracticeSettings } from './practiceTypes';
 import {
   isRatingAction,
@@ -328,6 +329,43 @@ export async function openDailyMoodEntry(actionId: string): Promise<RatingEntry>
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', adaptive: true }),
   }));
+}
+
+export async function listMoodReminders(signal?: AbortSignal) {
+  let payload: unknown;
+  try {
+    payload = await requestJson('/reminders/mood', { signal });
+  } catch (error) {
+    if (error instanceof ActionsApiError && error.status === 404) return { enabled: false, reminders: [] };
+    throw error;
+  }
+  const feed = payload as { enabled?: unknown; reminders?: unknown } | null;
+  if (!feed || typeof feed.enabled !== 'boolean' || !Array.isArray(feed.reminders) ||
+      !feed.reminders.every(isMoodReminder)) {
+    throw new ActionsApiError('The Moodi backend returned invalid reminders.');
+  }
+  return { enabled: feed.enabled, reminders: feed.reminders };
+}
+
+export async function setMoodReminders(actionId: string, enabled: boolean): Promise<RatingAction> {
+  const action = await requestJson(`/actions/${encodeURIComponent(actionId)}/reminders`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+  });
+  if (!isRatingAction(action)) throw new ActionsApiError('The Moodi backend returned an invalid Action.');
+  return action;
+}
+
+export async function openMoodReminder(reminder: MoodReminder): Promise<RatingEntry> {
+  const entry = requireRatingEntry(await requestJson(
+    `/reminders/mood/${encodeURIComponent(reminder.action_id)}/${encodeURIComponent(reminder.id)}/open`,
+    { method: 'POST' },
+  ));
+  if (entry.id !== reminder.entry_id || entry.action_id !== reminder.action_id ||
+      entry.values.relevant_date !== reminder.local_date || entry.status !== 'draft' ||
+      entry.ai_preparation?.status !== 'ready') {
+    throw new ActionsApiError('Could not open the prepared check-in.');
+  }
+  return entry;
 }
 
 export async function prepareMoodEntry(actionId: string, entryId: string, signal?: AbortSignal, retry = false): Promise<RatingEntry> {
