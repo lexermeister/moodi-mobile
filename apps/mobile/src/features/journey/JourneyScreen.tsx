@@ -118,7 +118,7 @@ export function JourneyScreen() {
       <View style={[styles.dot, index === 0 && styles.activeDot]} />
       <Pressable accessibilityRole="button"
       accessibilityLabel={`${sessionDate(recording).toLocaleDateString(undefined, { dateStyle: 'long' })}, ${status}`}
-      onPress={() => router.push({ pathname: '/journey/session/[id]', params: { id: recording.id } })}
+      onPress={() => router.push({ pathname: '/session/[id]', params: { id: recording.id } })}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
       <View style={[styles.iconBox, index === 0 && styles.recentIcon]}>
         <SymbolView name={{ ios: 'doc.text', android: 'description', web: 'description' }} size={22}

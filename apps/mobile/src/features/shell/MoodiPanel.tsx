@@ -127,7 +127,7 @@ export function MoodiPanel() {
     const recordingId = pendingReviewId;
     consumePendingReview();
     setOpen(false);
-    router.push({ pathname: '/journey/session/[id]', params: { id: recordingId } });
+    router.push({ pathname: '/session/[id]', params: { id: recordingId } });
   }, [appState, consumePendingReview, pendingReviewId, router, setOpen]);
   return <View pointerEvents="box-none" style={[styles.layer, { bottom: Math.max(64 + insets.bottom + 12, keyboardHeight + 8), top: insets.top + 16 }]}>
     {practiceSession ? <View style={[styles.moodPanel, styles.activityPanel, { maxHeight: '90%' },

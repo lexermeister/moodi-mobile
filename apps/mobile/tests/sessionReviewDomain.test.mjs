@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityCandidates, recordMoodCandidates, reviewableActionCandidates, summaryReviewRequest } from '../src/features/journey/sessionReviewDomain.ts';
+import { actionReviewComplete, activityCandidates, isActionResolved, recordMoodCandidates, reviewableActionCandidates, summaryReviewRequest } from '../src/features/journey/sessionReviewDomain.ts';
 
 const insights = {
   draft_id: 'draft-1', source_version: 'source-1', result: { status: 'draft',
@@ -43,4 +43,20 @@ test('a limited or unidentifiable summary cannot be marked reviewed', () => {
   assert.equal(summaryReviewRequest({ ...insights, result: { ...insights.result, status: 'insufficient_source' } }), null);
   assert.equal(summaryReviewRequest({ ...insights, result: { ...insights.result, sections: [{ bullets: [{ text: 'No ID' }] }] } }), null);
   assert.equal(summaryReviewRequest({ ...insights, result: { ...insights.result, sections: [] } }), null);
+});
+
+test('only saved action decisions count toward finishing a session review', () => {
+  for (const state of ['active', 'linked_existing', 'not_added']) assert.equal(isActionResolved(state), true);
+  for (const state of [undefined, 'needs_setup', 'already_active', 'conflict', 'error']) {
+    assert.equal(isActionResolved(state), false);
+  }
+});
+
+test('completion follows the current draft and accepts compatible saved confirmations', () => {
+  const confirmation = { draft_id: 'draft-1', source_version: 'source-1', candidate_ids: ['mood'] };
+  assert.equal(actionReviewComplete(insights, confirmation), true);
+  assert.equal(actionReviewComplete(insights, { ...confirmation, candidate_ids: ['mood', 'other'] }), true);
+  assert.equal(actionReviewComplete(insights, { ...confirmation, draft_id: 'old-draft' }), false);
+  assert.equal(actionReviewComplete(insights, { ...confirmation, source_version: 'old-source' }), false);
+  assert.equal(actionReviewComplete(insights, { ...confirmation, candidate_ids: ['other'] }), false);
 });

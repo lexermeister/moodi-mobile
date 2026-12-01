@@ -3,7 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { getActionReviewConfirmation, type ActionReviewConfirmation } from '../actions/actionsApi';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
 import { isProcessing } from './sessionPresentation';
-import { reviewableActionCandidates, summaryReviewRequest } from './sessionReviewDomain';
+import { actionReviewComplete, reviewableActionCandidates, summaryReviewRequest } from './sessionReviewDomain';
 
 function needsReview(recording: RecordingMetadata | undefined, confirmation: ActionReviewConfirmation | null | undefined): boolean | null {
   if (!recording || isProcessing(recording) || recording.processingStatus === 'failed') return false;
@@ -12,13 +12,9 @@ function needsReview(recording: RecordingMetadata | undefined, confirmation: Act
   const summaryReviewed = recording.sessionInsightsReview?.draft_id === insights?.draft_id &&
     recording.sessionInsightsReview?.source_version === insights?.source_version;
   if (!summaryReviewed) return true;
-  const candidateIds = reviewableActionCandidates(insights).map(candidate => candidate.id);
-  const legacyCandidateIds = insights?.result.action_candidates.map(candidate => candidate.id) ?? [];
-  if (!candidateIds.length) return false;
+  if (!reviewableActionCandidates(insights).length) return false;
   if (confirmation === undefined) return null;
-  return !confirmation || confirmation.draft_id !== insights?.draft_id ||
-    confirmation.source_version !== insights?.source_version ||
-    ![candidateIds.join('|'), legacyCandidateIds.join('|')].includes(confirmation.candidate_ids.join('|'));
+  return !actionReviewComplete(insights, confirmation);
 }
 
 export function useSessionReviewStatus(recording: RecordingMetadata | undefined) {

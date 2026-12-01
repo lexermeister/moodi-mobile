@@ -1,5 +1,6 @@
 import type { PracticeCandidate } from '../actions/practiceTypes';
 import type { RecordRatingCandidate } from '../actions/actionTypes';
+import type { ActionReviewConfirmation } from '../actions/actionsApi';
 import type { ActivityCandidate } from '../actions/activityTypes';
 import type { SessionInsightsReviewRequest } from '../recordings/sessionInsightsReviewTypes';
 import type { SessionInsightsResponse } from '../recordings/sessionInsightsTypes';
@@ -37,4 +38,16 @@ export function summaryReviewRequest(insights?: SessionInsightsResponse): Sessio
       item_id: bullet.item_id!, disposition: 'retained', displayed_text: bullet.text,
     })),
   };
+}
+
+export function isActionResolved(state?: string) {
+  return state === 'active' || state === 'linked_existing' || state === 'not_added';
+}
+
+export function actionReviewComplete(insights?: SessionInsightsResponse, confirmation?: ActionReviewConfirmation | null) {
+  if (!insights || !confirmation || confirmation.draft_id !== insights.draft_id ||
+    confirmation.source_version !== insights.source_version) return false;
+  const confirmedIds = confirmation.candidate_ids.join('|');
+  return confirmedIds === reviewableActionCandidates(insights).map(candidate => candidate.id).join('|') ||
+    confirmedIds === insights.result.action_candidates.map(candidate => candidate.id).join('|');
 }

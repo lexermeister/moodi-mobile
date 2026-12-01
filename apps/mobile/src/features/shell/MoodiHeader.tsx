@@ -2,13 +2,13 @@ import { StyleSheet, Text, View } from 'react-native';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { DemoResetButton } from './DemoResetButton';
 
-export function MoodiHeader() {
+export function MoodiHeader({ showDemoReset = true }: { showDemoReset?: boolean }) {
   return <View style={styles.header}>
     <View style={styles.brand} accessibilityLabel="Moodi">
       <View style={styles.mark}><MoodiWave color="#C9B7FF" width={26} /></View>
       <Text style={styles.wordmark}>moodi<Text style={styles.dot}>.</Text></Text>
     </View>
-    <DemoResetButton />
+    {showDemoReset ? <DemoResetButton /> : null}
   </View>;
 }
 

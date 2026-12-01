@@ -19,10 +19,10 @@ export function ReviewSessionTodo() {
   const count = reviewableActionCandidates(recording.sessionInsights).length;
   const summaryReviewed = recording.sessionInsightsReview?.draft_id === recording.sessionInsights?.draft_id &&
     recording.sessionInsightsReview?.source_version === recording.sessionInsights?.source_version;
-  const description = summaryReviewed ? `${count} ${count === 1 ? 'action' : 'actions'} to confirm` :
+  const description = summaryReviewed ? 'Action review to finish' :
     count ? `Summary and ${count} ${count === 1 ? 'action' : 'actions'} to review` : 'Summary to review';
   return <TodoRow kind="session" title="Review session" subtitle={description}
-    onPress={() => router.push({ pathname: '/journey/session/[id]', params: { id: recording.id } })} />;
+    onPress={() => router.push({ pathname: '/session/[id]', params: { id: recording.id } })} />;
 }
 
 const styles = StyleSheet.create({

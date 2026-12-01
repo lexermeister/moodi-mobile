@@ -1,3 +1,4 @@
+import { ActionReviewButtons, actionSetupLight as light, type ActionSetupLayout } from './ActionSetupLayout';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -16,6 +17,7 @@ type Props = {
   draftId?: string;
   sourceVersion?: string;
   onSessionStateChange?: (status: RecordMoodSessionState) => void;
+  layout?: ActionSetupLayout;
   onResolved?: () => void;
 };
 
@@ -23,7 +25,7 @@ export function RecordMoodSetupCard(props: Props) {
   return <RecordMoodSetupForm key={`${props.recordingId}:${props.draftId}:${props.sourceVersion}:${props.candidate.id}`} {...props} />;
 }
 
-function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, onSessionStateChange, onResolved }: Props) {
+function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, onSessionStateChange, onResolved, layout }: Props) {
   const hasSource = Boolean(recordingId && draftId && sourceVersion);
   const [measurements, setMeasurements] = useState<MoodMeasurement[]>(candidate.what_to_record ?? ['mood']);
   const [cadence, setCadence] = useState<MoodCadence>(suggestedCadence(candidate.frequency));
@@ -81,48 +83,51 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
     }
   }
 
-  if (status === 'loading') return <ActivityIndicator accessibilityLabel="Loading Record mood" />;
+  if (status === 'loading') {
+    const indicator = <ActivityIndicator accessibilityLabel="Loading Record mood" />;
+    return layout ? layout(indicator) : indicator;
+  }
   const saved = status === 'active' || status === 'linked_existing';
   const rejected = status === 'not_added';
   const canSave = status !== 'error' &&
     Boolean(moodSettingsFromCandidate(candidate, measurements, { cadence, time: reminderTime, weeklyWeekday, timeZone }));
 
-  return <View style={styles.card}>
-    <Text style={styles.title}>Record mood</Text>
-    <Text style={styles.intro}>You agreed to check in about your mood. Does this plan look right?</Text>
+  const content = <View style={styles.card}>
+    <Text accessibilityRole="header" style={[styles.title, layout && light.title]}>Record mood</Text>
+    {!layout ? <Text style={styles.intro}>You agreed to check in about your mood. Does this plan look right?</Text> : null}
     {saved ? <>
-      <Text style={styles.success}>Action activated</Text>
-      <View style={styles.plan}>
-        <Text style={styles.planRow}>Frequency  ·  {existing?.settings.cadence ?? cadence}{existing?.settings.cadence === 'weekly' ? ` · ${WEEKDAYS[existing.settings.weekly_weekday ?? 0]}` : ''}</Text>
-        <Text style={styles.planRow}>Reminder time  ·  {existing?.settings.preferred_check_in_time ? formatClockTime(existing.settings.preferred_check_in_time) : 'Not set'}</Text>
-        <Text style={styles.planRow}>What to record  ·  {measurementLabels(existing?.settings.what_to_record ?? measurements)}</Text>
+      <Text style={[styles.success, layout && light.link]}>Action activated</Text>
+      <View style={[styles.plan, layout && light.card]}>
+        <Text style={[styles.planRow, layout && light.text]}>Frequency  ·  {existing?.settings.cadence ?? cadence}{existing?.settings.cadence === 'weekly' ? ` · ${WEEKDAYS[existing.settings.weekly_weekday ?? 0]}` : ''}</Text>
+        <Text style={[styles.planRow, layout && light.text]}>Reminder time  ·  {existing?.settings.preferred_check_in_time ? formatClockTime(existing.settings.preferred_check_in_time) : 'Not set'}</Text>
+        <Text style={[styles.planRow, layout && light.text]}>What to record  ·  {measurementLabels(existing?.settings.what_to_record ?? measurements)}</Text>
       </View>
-    </> : rejected ? <Text style={styles.body}>This action was not added.</Text> : <>
-      <View style={styles.plan}>
-        <View style={styles.planLine}><Text style={styles.planLabel}>Frequency</Text><Text style={styles.planValue}>{cadence === 'weekly' && weeklyWeekday !== null ? `Weekly · ${WEEKDAYS[weeklyWeekday]}` : cadence === 'weekdays' ? 'Weekdays' : cadence === 'weekly' ? 'Weekly · Choose day' : 'Daily'}</Text></View>
-        <View style={styles.planLine}><Text style={styles.planLabel}>Reminder time</Text><Text style={styles.planValue}>{EXACT_TIME.test(reminderTime) ? formatClockTime(reminderTime) : 'Choose exact time'}</Text></View>
-        <View style={styles.planLine}><Text style={styles.planLabel}>What to record</Text><Text style={styles.planValue}>{measurementLabels(measurements)}</Text></View>
+    </> : rejected ? <Text style={[styles.body, layout && light.muted]}>This action was not added.</Text> : <>
+      <View style={[styles.plan, layout && light.card]}>
+        <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Frequency</Text><Text style={[styles.planValue, layout && light.text]}>{cadence === 'weekly' && weeklyWeekday !== null ? `Weekly · ${WEEKDAYS[weeklyWeekday]}` : cadence === 'weekdays' ? 'Weekdays' : cadence === 'weekly' ? 'Weekly · Choose day' : 'Daily'}</Text></View>
+        <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Reminder time</Text><Text style={[styles.planValue, layout && light.text]}>{EXACT_TIME.test(reminderTime) ? formatClockTime(reminderTime) : 'Choose exact time'}</Text></View>
+        <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>What to record</Text><Text style={[styles.planValue, layout && light.text]}>{measurementLabels(measurements)}</Text></View>
         <Pressable accessibilityRole="button" onPress={() => setEditing(value => !value)} style={styles.editButton}>
-          <Text style={styles.editText}>{editing ? 'Done editing' : '✎  Edit'}</Text>
+          <Text style={[styles.editText, layout && light.link]}>{editing ? 'Done editing' : '✎  Edit'}</Text>
         </Pressable>
       </View>
       {editing ? <View style={styles.editor}>
-        <Text style={styles.editorLabel}>Frequency</Text>
+        <Text style={[styles.editorLabel, layout && light.muted]}>Frequency</Text>
         <View style={styles.choices}>{(['daily', 'weekdays', 'weekly'] as const).map(option =>
           <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: cadence === option }}
-            onPress={() => setCadence(option)} style={[styles.choice, cadence === option && styles.selected]}>
-            <Text style={styles.choiceText}>{option === 'daily' ? 'Daily' : option === 'weekdays' ? 'Weekdays' : 'Weekly'}</Text>
+            onPress={() => setCadence(option)} style={[styles.choice, cadence === option && styles.selected, layout && (cadence === option ? light.chosen : light.choice)]}>
+            <Text style={[styles.choiceText, layout && light.text]}>{option === 'daily' ? 'Daily' : option === 'weekdays' ? 'Weekdays' : 'Weekly'}</Text>
           </Pressable>)}</View>
-        {cadence === 'weekly' ? <><Text style={styles.editorLabel}>Day of the week</Text>
+        {cadence === 'weekly' ? <><Text style={[styles.editorLabel, layout && light.muted]}>Day of the week</Text>
           <View style={styles.choices}>{WEEKDAYS.map((day, index) => <Pressable key={day} accessibilityRole="button"
             accessibilityState={{ selected: weeklyWeekday === index }} onPress={() => setWeeklyWeekday(index)}
-            style={[styles.choice, weeklyWeekday === index && styles.selected]}><Text style={styles.choiceText}>{day}</Text></Pressable>)}</View></> : null}
-        <Text style={styles.editorLabel}>Reminder time · 24-hour format</Text>
+            style={[styles.choice, weeklyWeekday === index && styles.selected, layout && (weeklyWeekday === index ? light.chosen : light.choice)]}><Text style={[styles.choiceText, layout && light.text]}>{day}</Text></Pressable>)}</View></> : null}
+        <Text style={[styles.editorLabel, layout && light.muted]}>Reminder time · 24-hour format</Text>
         <TextInput accessibilityLabel="Reminder time" value={reminderTime} onChangeText={setReminderTime}
-          keyboardType="numbers-and-punctuation" placeholder="20:00" placeholderTextColor="#AFA8BC"
-          maxLength={5} autoCorrect={false} style={styles.timeInput} />
-        {reminderTime && !EXACT_TIME.test(reminderTime) ? <Text style={styles.hint}>Enter an exact time from 00:00 to 23:59.</Text> : null}
-        <Text style={styles.editorLabel}>What to record</Text>
+          keyboardType="numbers-and-punctuation" placeholder="20:00" placeholderTextColor={layout ? light.muted.color : '#AFA8BC'}
+          maxLength={5} autoCorrect={false} style={[styles.timeInput, layout && light.card, layout && light.text]} />
+        {reminderTime && !EXACT_TIME.test(reminderTime) ? <Text style={[styles.hint, layout && light.muted]}>Enter an exact time from 00:00 to 23:59.</Text> : null}
+        <Text style={[styles.editorLabel, layout && light.muted]}>What to record</Text>
         <View style={styles.choices}>
         {MOOD_MEASUREMENTS.map(item => {
           const checked = measurements.includes(item.id);
@@ -130,14 +135,14 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
             accessibilityState={{ checked, disabled: item.id === 'mood' || busy || status === 'error' }}
             disabled={item.id === 'mood' || busy || status === 'error'}
             onPress={() => setMeasurements(current => toggleMeasurement(current, item.id))}
-            style={[styles.choice, checked && styles.selected]}>
-            <Text style={[styles.choiceText, checked && styles.selectedText]}>{checked ? '✓ ' : ''}{item.label}{item.id === 'mood' ? ' · Required' : ''}</Text>
+            style={[styles.choice, checked && styles.selected, layout && (checked ? light.chosen : light.choice)]}>
+            <Text style={[styles.choiceText, checked && styles.selectedText, layout && light.text]}>{checked ? '✓ ' : ''}{item.label}{item.id === 'mood' ? ' · Required' : ''}</Text>
           </Pressable>;
         })}
         </View>
       </View> : null}
-      {!EXACT_TIME.test(reminderTime) || (cadence === 'weekly' && weeklyWeekday === null) ? <Text style={styles.hint}>Choose an exact reminder time{cadence === 'weekly' ? ' and weekday' : ''} to activate this action.</Text> : null}
-      {status !== 'error' ? <View style={styles.buttons}>
+      {!EXACT_TIME.test(reminderTime) || (cadence === 'weekly' && weeklyWeekday === null) ? <Text style={[styles.hint, layout && light.muted]}>Choose an exact reminder time{cadence === 'weekly' ? ' and weekday' : ''} to activate this action.</Text> : null}
+      {!layout && status !== 'error' ? <View style={styles.buttons}>
         <Pressable accessibilityRole="button" accessibilityLabel="Activate Record mood action"
           disabled={busy || !canSave} onPress={() => void submit('activate')}
           style={[styles.primary, (busy || !canSave) && styles.disabled]}>
@@ -150,15 +155,18 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
         </Pressable>
       </View> : null}
     </>}
-    {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+    {error ? <Text accessibilityRole="alert" style={[styles.error, layout && light.error]}>{error}</Text> : null}
     {status === 'error' && hasSource ? <Pressable accessibilityRole="button" onPress={() => {
       setStatus('loading');
       setError(null);
       setRetry(value => value + 1);
-    }} style={styles.secondary}>
-      <Text style={styles.choiceText}>Retry</Text>
+    }} style={[styles.secondary, layout && light.choice]}>
+      <Text style={[styles.choiceText, layout && light.text]}>Retry</Text>
     </Pressable> : null}
   </View>;
+  return layout ? layout(content, !saved && !rejected && status !== 'error'
+    ? <ActionReviewButtons busy={busy} canAdd={canSave} onAdd={() => void submit('activate')} onSkip={() => void submit('reject')} />
+    : undefined) : content;
 }
 
 const styles = StyleSheet.create({

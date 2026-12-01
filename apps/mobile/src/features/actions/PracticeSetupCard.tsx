@@ -1,5 +1,6 @@
+import { ActionReviewButtons, actionSetupLight as light, type ActionSetupLayout } from './ActionSetupLayout';
 import { practiceSettings, practiceTitle } from './practiceFlowDomain';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { getPracticeCandidateResolution, reviewPracticeCandidate } from './actionsApi';
 import type { PracticeCandidate } from './practiceTypes';
@@ -7,14 +8,16 @@ import type { PracticeCandidate } from './practiceTypes';
 export type PracticeReviewState = 'loading' | 'needs_setup' | 'active' | 'not_added' | 'error';
 type Props = { candidate: PracticeCandidate; recordingId?: string; draftId?: string;
   sourceVersion?: string; onStatusChange?: (state: PracticeReviewState) => void;
+  layout?: ActionSetupLayout;
   onResolved?: () => void; onViewSource?: () => void };
 
 
 export function PracticeSetupCard({ candidate, recordingId, draftId, sourceVersion,
-  onStatusChange, onResolved, onViewSource }: Props) {
+  onStatusChange, onResolved, onViewSource, layout }: Props) {
   const [status, setStatus] = useState<PracticeReviewState>(
     recordingId && draftId && sourceVersion ? 'loading' : 'error');
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const [error, setError] = useState<string | null>(
     recordingId && draftId && sourceVersion ? null : 'Refresh this session before reviewing the action.');
   const [retry, setRetry] = useState(0);
@@ -29,7 +32,8 @@ export function PracticeSetupCard({ candidate, recordingId, draftId, sourceVersi
   }, [recordingId, draftId, sourceVersion, candidate.id, retry]);
 
   async function submit(disposition: 'activate' | 'reject') {
-    if (!recordingId || !draftId || !sourceVersion || busy) return;
+    if (!recordingId || !draftId || !sourceVersion || submitting.current) return;
+    submitting.current = true;
     setBusy(true); setError(null);
     const settings = disposition === 'activate' ? practiceSettings(candidate) : null;
     try {
@@ -40,25 +44,30 @@ export function PracticeSetupCard({ candidate, recordingId, draftId, sourceVersi
       onStatusChange?.(nextStatus);
       onResolved?.();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not review the action.'); }
-    finally { setBusy(false); }
+    finally { submitting.current = false; setBusy(false); }
   }
 
-  if (status === 'loading') return <ActivityIndicator accessibilityLabel="Loading practice action" />;
-  return <View style={styles.card}>
-    <Text accessibilityRole="header" style={styles.title}>{practiceTitle(candidate)}</Text>
-    <Text style={styles.body}>Does this match what you agreed to?</Text>
-    <View style={styles.agreement}>
-      <Text style={styles.badge}>{status === 'active' ? 'Active' : status === 'not_added' ? 'Not added' : 'Agreed in session'}</Text>
-      <Text style={styles.agreementText}>{candidate.exact_task}</Text>
-      {candidate.technique ? <Text style={styles.body}>{candidate.technique}</Text> : null}
-      {candidate.duration_minutes !== null ? <Text style={styles.body}>Agreed duration · {candidate.duration_minutes} min</Text> : null}
-      {candidate.repetitions ? <Text style={styles.body}>{candidate.repetitions}</Text> : null}
-      {candidate.limits ? <Text style={styles.body}>{candidate.limits}</Text> : null}
+  if (status === 'loading') {
+    const indicator = <ActivityIndicator accessibilityLabel="Loading practice action" />;
+    return layout ? layout(indicator) : indicator;
+  }
+  const content = <View style={styles.card}>
+    <Text accessibilityRole="header" style={[styles.title, layout && light.title]}>{practiceTitle(candidate)}</Text>
+    {!layout ? <Text style={styles.body}>Does this match what you agreed to?</Text> : null}
+    <View style={[styles.agreement, layout && light.card]}>
+      <Text style={[styles.badge, layout && light.link]}>{status === 'active' ? 'Active' : status === 'not_added' ? 'Not added' : 'Agreed in session'}</Text>
+      <Text style={[styles.agreementText, layout && light.text]}>{candidate.exact_task}</Text>
+      {candidate.technique ? <Text style={[styles.body, layout && light.muted]}>{candidate.technique}</Text> : null}
+      {candidate.duration_minutes !== null ? <Text style={[styles.body, layout && light.muted]}>Agreed duration · {candidate.duration_minutes} min</Text> : null}
+      {candidate.repetitions ? <Text style={[styles.body, layout && light.muted]}>{candidate.repetitions}</Text> : null}
+      {candidate.limits ? <Text style={[styles.body, layout && light.muted]}>{candidate.limits}</Text> : null}
+      {layout && candidate.frequency ? <Text style={light.muted}>Frequency · {candidate.frequency}</Text> : null}
+      {layout && candidate.timing ? <Text style={light.muted}>When · {candidate.timing}</Text> : null}
       {onViewSource ? <Pressable accessibilityRole="button" onPress={onViewSource}>
-        <Text style={styles.source}>View transcript · {candidate.source_ids.join(', ')}</Text>
-      </Pressable> : <Text style={styles.source}>From transcript {candidate.source_ids.join(', ')}</Text>}
+        <Text style={[styles.source, layout && light.link]}>View transcript{layout ? '' : ' · ' + candidate.source_ids.join(', ')}</Text>
+      </Pressable> : <Text style={[styles.source, layout && light.link]}>From transcript {candidate.source_ids.join(', ')}</Text>}
     </View>
-    {status === 'needs_setup' ? <>
+    {status === 'needs_setup' && !layout ? <>
       <View style={styles.buttons}>
         <Pressable accessibilityRole="button" disabled={busy}
           onPress={() => void submit('activate')} style={styles.primary}>
@@ -68,11 +77,14 @@ export function PracticeSetupCard({ candidate, recordingId, draftId, sourceVersi
           <Text style={styles.secondaryText}>Reject</Text>
         </Pressable>
       </View>
-    </> : status === 'error' && recordingId && draftId && sourceVersion ? <Pressable accessibilityRole="button" onPress={() => { setStatus('loading'); setRetry(value => value + 1); }} style={styles.secondary}>
-      <Text style={styles.secondaryText}>Retry</Text>
+    </> : status === 'error' && recordingId && draftId && sourceVersion ? <Pressable accessibilityRole="button" onPress={() => { setError(null); setStatus('loading'); setRetry(value => value + 1); }} style={[styles.secondary, layout && light.choice]}>
+      <Text style={[styles.secondaryText, layout && light.link]}>Retry</Text>
     </Pressable> : null}
-    {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+    {error ? <Text accessibilityRole="alert" style={[styles.error, layout && light.error]}>{error}</Text> : null}
   </View>;
+  return layout ? layout(content, status === 'needs_setup'
+    ? <ActionReviewButtons busy={busy} onAdd={() => void submit('activate')} onSkip={() => void submit('reject')} />
+    : undefined) : content;
 }
 
 const styles = StyleSheet.create({
