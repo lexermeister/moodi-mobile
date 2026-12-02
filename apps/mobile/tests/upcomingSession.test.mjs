@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  calendarDateValue, clockTimeValue, isUpcomingSessionSchedule, localCalendarDate, localClockTime, parseUpcomingSessionSchedule,
+  calendarDateValue, clockTimeValue, isUpcomingSessionSchedule, localCalendarDate, localClockTime, parseSessionTime,
+  parseUpcomingSessionSchedule,
 } from '../src/features/journey/upcomingSessionDateTime.ts';
 
 test('requires a valid date and time to save, including midnight as a valid time', () => {
@@ -14,6 +15,19 @@ test('requires a valid date and time to save, including midnight as a valid time
   assert.equal(isUpcomingSessionSchedule({ date: '2028-02-29', time: '00:00' }), true);
   assert.throws(() => parseUpcomingSessionSchedule('{"date":"2026-02-29","time":null}'), /Invalid/);
   assert.throws(() => parseUpcomingSessionSchedule('{"date":"2026-12-07","time":"24:00"}'), /Invalid/);
+});
+
+test('normalizes typed times without relying on browser time picker segments', () => {
+  for (const input of ['14:30', '1430', '14.30', '2:30 PM', ' 2:30pm ']) {
+    assert.equal(parseSessionTime(input), '14:30', input);
+  }
+  assert.equal(parseSessionTime('930'), '09:30');
+  assert.equal(parseSessionTime('12 am'), '00:00');
+  assert.equal(parseSessionTime('12:30 PM'), '12:30');
+  assert.equal(parseSessionTime('00:00'), '00:00');
+  for (const input of ['', '14', '24:00', '12:60', '14:30 PM', '0am']) {
+    assert.equal(parseSessionTime(input), null, input);
+  }
 });
 
 test('keeps an existing date-only session editable, then persists the selected time', async () => {

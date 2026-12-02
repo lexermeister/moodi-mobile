@@ -1,6 +1,6 @@
 import { useImperativeHandle, useRef, type CSSProperties } from 'react';
 import { theme } from '@/ui/theme';
-import { calendarDateValue, type SessionDateTimeFieldsProps } from './upcomingSessionDateTime';
+import { calendarDateValue, parseSessionTime, type SessionDateTimeFieldsProps } from './upcomingSessionDateTime';
 
 export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateOnly, dateLabel = 'Date',
   maximumDate }: SessionDateTimeFieldsProps) {
@@ -10,7 +10,7 @@ export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateO
   function read() {
     return {
       date: dateInput.current?.value ?? schedule.date,
-      time: timeInput.current ? timeInput.current.value || null : schedule.time,
+      time: timeInput.current ? parseSessionTime(timeInput.current.value) : schedule.time,
     };
   }
 
@@ -28,7 +28,8 @@ export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateO
     </label>
     {dateOnly ? null : <label style={field}>
       <span>Time</span>
-      <input ref={timeInput} type="time" style={input} required value={schedule.time ?? ''} disabled={disabled}
+      <input ref={timeInput} type="text" style={timeStyle} required defaultValue={schedule.time ?? ''} disabled={disabled}
+        placeholder="14:30" aria-description="Enter a time, for example 14:30." autoComplete="off" spellCheck={false}
         onInput={reportChange} onChange={reportChange} />
     </label>}
   </div>;
@@ -45,3 +46,4 @@ const input: CSSProperties = {
   minHeight: 28, maxWidth: '100%', paddingBlock: 0, boxSizing: 'border-box', border: 0, background: 'transparent',
   color: theme.colors.accent, font: 'inherit', textAlign: 'right',
 };
+const timeStyle: CSSProperties = { ...input, width: '9ch' };
