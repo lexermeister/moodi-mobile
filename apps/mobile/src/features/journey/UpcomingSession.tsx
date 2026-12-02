@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, typography } from '@/ui/components';
@@ -7,8 +7,8 @@ import { JourneySessionCard } from './JourneySessionCard';
 import { SessionDateTimeFields } from './SessionDateTimeFields';
 import { sessionDateLabel } from './sessionPresentation';
 import {
-  isUpcomingSessionSchedule, localCalendarDate, sessionTimeLabel,
-  type UpcomingSessionDraft, type UpcomingSessionSchedule,
+  isCalendarDate, isUpcomingSessionSchedule, localCalendarDate, sessionTimeLabel,
+  type SessionDateTimeFieldsHandle, type UpcomingSessionDraft, type UpcomingSessionSchedule,
 } from './upcomingSessionDateTime';
 import { saveUpcomingSession } from './upcomingSessionStorage';
 import { useUpcomingSessionSchedule } from './useUpcomingSessionSchedule';
@@ -46,17 +46,25 @@ export function UpcomingSessionEditor({ schedule, onClose, onSave }: {
   onSave: (schedule: UpcomingSessionSchedule) => void;
 }) {
   const [draft, setDraft] = useState<UpcomingSessionDraft>(schedule ?? { date: '', time: null });
+  const fields = useRef<SessionDateTimeFieldsHandle>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
-  const valid = isUpcomingSessionSchedule(draft);
+  const [submitted, setSubmitted] = useState(false);
+  const validationMessage = submitted && !isUpcomingSessionSchedule(draft)
+    ? isCalendarDate(draft.date) ? 'Choose a time for your next session.' : 'Choose a date for your next session.'
+    : null;
 
   async function save() {
-    if (saving || !valid) return;
-    setSaving(true);
+    if (saving) return;
+    const selected = fields.current?.read() ?? draft;
+    setDraft(selected);
+    setSubmitted(true);
     setSaveError(false);
+    if (!isUpcomingSessionSchedule(selected)) return;
+    setSaving(true);
     try {
-      await saveUpcomingSession(draft);
-      onSave(draft);
+      await saveUpcomingSession(selected);
+      onSave(selected);
     } catch {
       setSaveError(true);
       setSaving(false);
@@ -72,12 +80,13 @@ export function UpcomingSessionEditor({ schedule, onClose, onSave }: {
       <View accessibilityViewIsModal style={styles.dialog}>
         <Text accessibilityRole="header" style={typography.heading}>Next session</Text>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.fields} keyboardShouldPersistTaps="handled">
-          <SessionDateTimeFields schedule={draft} onChange={setDraft} disabled={saving} />
+          <SessionDateTimeFields ref={fields} schedule={draft} onChange={setDraft} disabled={saving} />
+          {validationMessage ? <Text accessibilityRole="alert" style={typography.error}>{validationMessage}</Text> : null}
           {saveError ? <Text accessibilityRole="alert" style={typography.error}>Could not save the next session. Try again.</Text> : null}
         </ScrollView>
         <View style={styles.buttons}>
           <View style={styles.button}><Button secondary label="Cancel" onPress={cancel} disabled={saving} /></View>
-          <View style={styles.button}><Button label={saving ? 'Saving…' : 'Save'} onPress={save} disabled={saving || !valid} /></View>
+          <View style={styles.button}><Button label={saving ? 'Saving…' : 'Save'} onPress={save} disabled={saving} /></View>
         </View>
       </View>
     </SafeAreaView>
@@ -89,7 +98,7 @@ const styles = StyleSheet.create({
   dialog: { width: '100%', maxWidth: 360, maxHeight: '100%', gap: 16, padding: 16,
     borderRadius: theme.radius.card, borderWidth: 1, borderColor: theme.colors.lavender, backgroundColor: theme.colors.surface },
   scroll: { flexGrow: 0, flexShrink: 1, marginHorizontal: -16 },
-  fields: { paddingHorizontal: 16 },
+  fields: { paddingHorizontal: 16, gap: 8 },
   buttons: { flexDirection: 'row', gap: 8 },
   button: { flex: 1 },
 });

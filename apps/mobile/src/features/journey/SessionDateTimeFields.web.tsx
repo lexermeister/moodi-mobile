@@ -1,19 +1,35 @@
-import type { CSSProperties } from 'react';
+import { useImperativeHandle, useRef, type CSSProperties } from 'react';
 import { theme } from '@/ui/theme';
 import { calendarDateValue, type SessionDateTimeFieldsProps } from './upcomingSessionDateTime';
 
-export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, dateLabel = 'Date',
+export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateOnly, dateLabel = 'Date',
   maximumDate }: SessionDateTimeFieldsProps) {
+  const dateInput = useRef<HTMLInputElement>(null);
+  const timeInput = useRef<HTMLInputElement>(null);
+
+  function read() {
+    return {
+      date: dateInput.current?.value ?? schedule.date,
+      time: timeInput.current ? timeInput.current.value || null : schedule.time,
+    };
+  }
+
+  useImperativeHandle(ref, () => ({ read }));
+
+  function reportChange() {
+    onChange(read());
+  }
+
   return <div style={fields}>
     <label style={field}>
       <span>{dateLabel}</span>
-      <input type="date" style={input} required max={maximumDate ? calendarDateValue(maximumDate) : '9999-12-31'} value={schedule.date} disabled={disabled}
-        onInput={event => onChange({ ...schedule, date: event.currentTarget.value })} />
+      <input ref={dateInput} type="date" style={input} required max={maximumDate ? calendarDateValue(maximumDate) : '9999-12-31'} value={schedule.date} disabled={disabled}
+        onInput={reportChange} onChange={reportChange} />
     </label>
     {dateOnly ? null : <label style={field}>
       <span>Time</span>
-      <input type="time" style={input} required value={schedule.time ?? ''} disabled={disabled}
-        onInput={event => onChange({ ...schedule, time: event.currentTarget.value || null })} />
+      <input ref={timeInput} type="time" style={input} required value={schedule.time ?? ''} disabled={disabled}
+        onInput={reportChange} onChange={reportChange} />
     </label>}
   </div>;
 }

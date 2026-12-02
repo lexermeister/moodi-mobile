@@ -1,3 +1,5 @@
+import type { Ref } from 'react';
+
 export type UpcomingSessionDraft = {
   date: string;
   time: string | null;
@@ -5,7 +7,12 @@ export type UpcomingSessionDraft = {
 
 export type UpcomingSessionSchedule = UpcomingSessionDraft & { time: string };
 
+export type SessionDateTimeFieldsHandle = {
+  read: () => UpcomingSessionDraft;
+};
+
 export type SessionDateTimeFieldsProps = {
+  ref?: Ref<SessionDateTimeFieldsHandle>;
   schedule: UpcomingSessionDraft;
   onChange: (schedule: UpcomingSessionDraft) => void;
   disabled: boolean;
