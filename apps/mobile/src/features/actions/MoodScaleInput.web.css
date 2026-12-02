@@ -1,0 +1,22 @@
+.moodi-score-control {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.moodi-score-control[data-disabled='true'] { cursor: default; }
+.moodi-score-control:has(.moodi-score-input:focus-visible) { outline: 2px solid #9876d7; outline-offset: 2px; }
+
+.moodi-score-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}

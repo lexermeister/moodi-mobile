@@ -12,6 +12,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake, getRecordingPermissionsAsy
 import { exportRecording } from './shareRecording';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import { clearPreSessionNote } from '../journey/preSessionNoteStorage';
 
 import {
   generateSessionInsights,
@@ -462,6 +463,7 @@ export function useRecordingLibrary() {
       await stopPlayback();
       await restartDemoBackend();
       await clearPersistedRecordings();
+      await clearPreSessionNote();
       setRecordings([]);
       setPendingReviewId(null);
       setError(null);

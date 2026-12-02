@@ -57,6 +57,7 @@ export type ActivityOutcome = 'completed' | 'partly_completed' | 'skipped' | 'st
 
 export type ActivityAttemptData = {
   status: 'draft' | 'confirmed';
+  relevant_date?: string | null;
   selection: ActivitySelection;
   planned_minutes: number | null;
   outcome: ActivityOutcome | null;
@@ -97,6 +98,7 @@ export function isActivityAttempt(value: unknown): value is ActivityAttempt {
     typeof value.action_revision === 'number' && typeof value.revision === 'number' &&
     typeof value.created_at === 'string' && typeof value.updated_at === 'string' &&
     Array.isArray(value.history) &&
+    (value.relevant_date == null || typeof value.relevant_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.relevant_date)) &&
     (value.status === 'draft' || value.status === 'confirmed') &&
     ['agreed', 'session_mention', 'predefined', 'own_idea'].includes(selection.origin as string) &&
     typeof selection.label === 'string' && optionalText(selection.suggestion_id) &&

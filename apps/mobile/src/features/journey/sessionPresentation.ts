@@ -7,6 +7,12 @@ export function sessionDate(recording: RecordingMetadata) {
   // Date-only session dates represent local calendar days, not UTC midnight.
   return recording.sessionDate ? new Date(`${recording.sessionDate}T12:00:00`) : new Date(recording.createdAt);
 }
+export function sessionDateLabel(date: Date) {
+  return date.toLocaleDateString(undefined, {
+    weekday: 'short', month: 'short', day: 'numeric',
+    ...(date.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}),
+  });
+}
 export function sessionStatus(recording: RecordingMetadata) {
   if (isProcessing(recording)) return 'Processing';
   if (recording.processingStatus === 'failed') return 'Needs retry';

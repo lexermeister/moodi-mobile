@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SessionDateTimeFields } from '../journey/SessionDateTimeFields';
+import { calendarDateValue, isCalendarDate, localCalendarDate } from '../journey/upcomingSessionDateTime';
 import { getActivityAction, listActivityAttempts, listActivitySuggestions, saveActivityAttempt } from './actionsApi';
 import { activityAgreementText, activityChoices, formatElapsed, newActivityAttemptId, outcomeLabels, parseOptionalMinutes } from './activityFlowDomain';
 import type { ActivityAction, ActivityAttempt, ActivityAttemptData, ActivityOutcome,
@@ -48,6 +50,7 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
   const [plannedInput, setPlannedInput] = useState('');
   const [actualInput, setActualInput] = useState('');
   const [outcome, setOutcome] = useState<ActivityOutcome | null>(null);
+  const [activityDate, setActivityDate] = useState('');
   const [howItWent, setHowItWent] = useState('');
   const [feelingsAfter, setFeelingsAfter] = useState('');
   const [timerStartedAt, setTimerStartedAt] = useState<number | null>(null);
@@ -96,6 +99,9 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
   const predefinedChoices = choices.filter(item => item.origin === 'predefined');
   const plannedMinutes = parseOptionalMinutes(plannedInput);
   const actualMinutes = parseOptionalMinutes(actualInput);
+  const today = calendarDateValue(new Date());
+  const validDate = isCalendarDate(activityDate) && activityDate <= today;
+  const canSaveDate = validDate || (attempt?.status === 'confirmed' && !activityDate);
 
   function goBack() {
     setError(null);
@@ -147,7 +153,7 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
   }
 
   function report() {
-    stopTimer(); setStep('outcome'); setError(null);
+    stopTimer(); setActivityDate(current => current || today); setStep('outcome'); setError(null);
   }
 
   function edit(saved: ActivityAttempt) {
@@ -155,14 +161,16 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
     setPlannedInput(saved.planned_minutes?.toString() ?? '');
     setActualInput(saved.actual_minutes?.toString() ?? '');
     setOutcome(saved.outcome); setHowItWent(saved.how_it_went ?? '');
+    setActivityDate(saved.relevant_date ?? '');
     setFeelingsAfter(saved.feelings_after ?? ''); setStep('outcome'); setError(null);
   }
 
   async function saveOutcome() {
-    if (!action || !actionId || !selection || !outcome || !attempt || actualMinutes === undefined || busy) return;
+    if (!action || !actionId || !selection || !outcome || !attempt || !canSaveDate || actualMinutes === undefined || busy) return;
     setBusy(true); setError(null);
     const data: ActivityAttemptData = {
       status: 'confirmed', selection, planned_minutes: plannedMinutes ?? null,
+      relevant_date: activityDate || null,
       outcome, actual_minutes: actualMinutes, how_it_went: optional(howItWent),
       feelings_after: optional(feelingsAfter),
     };
@@ -177,7 +185,7 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
 
   function another() {
     setAttempt(null); setAttemptId(newActivityAttemptId()); setSelection(null);
-    setPlannedInput(''); setActualInput(''); setOutcome(null); setHowItWent('');
+    setPlannedInput(''); setActualInput(''); setOutcome(null); setHowItWent(''); setActivityDate('');
     setFeelingsAfter(''); setElapsedSeconds(0); setTimerStartedAt(null); setStep('agreement');
   }
 
@@ -270,6 +278,8 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
 
         {step === 'outcome' ? <>
           <Text style={styles.body}>You can tell me what happened and roughly how long it lasted.</Text>
+          <SessionDateTimeFields dateOnly dateLabel="Activity date" maximumDate={new Date()} disabled={busy}
+            schedule={{ date: activityDate, time: null }} onChange={({ date }) => setActivityDate(date)} />
           <Field label="What happened?" value={howItWent} onChangeText={setHowItWent}
             placeholder="e.g. I stopped after 5 minutes" multiline maxLength={2000} />
           <View style={styles.choices}>{outcomeOrder.map(value => <Pressable key={value} accessibilityRole="button"
@@ -279,7 +289,7 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
           <Field label="About how many minutes?" value={actualInput} onChangeText={setActualInput}
             placeholder="About how many minutes? · optional" numeric maxLength={4} />
           {actualInput.trim() && actualMinutes === undefined ? <Text style={styles.error}>Enter 1 to 1440 minutes, or leave it blank.</Text> : null}
-          <ActionButton label="Continue →" disabled={!outcome || actualMinutes === undefined}
+          <ActionButton label="Continue →" disabled={!outcome || !canSaveDate || actualMinutes === undefined}
             onPress={() => { Keyboard.dismiss(); setStep('feelings'); }} />
         </> : null}
 
@@ -296,13 +306,15 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
           <View style={styles.card}>
             <View style={styles.summaryRow}><Text style={styles.hint}>Activity</Text><Text style={styles.answer}>{selection?.label}</Text></View>
             <View style={styles.summaryRow}><Text style={styles.hint}>Outcome</Text><Text style={styles.answer}>{outcome ? outcomeLabels[outcome] : ''}</Text></View>
+            {validDate ? <View style={styles.summaryRow}><Text style={styles.hint}>Activity date</Text>
+              <Text style={styles.answer}>{localCalendarDate(activityDate).toLocaleDateString(undefined, { dateStyle: 'medium' })}</Text></View> : null}
             {plannedMinutes ? <View style={styles.summaryRow}><Text style={styles.hint}>Planned time</Text><Text style={styles.answer}>{plannedMinutes} min</Text></View> : null}
             {actualMinutes ? <View style={styles.summaryRow}><Text style={styles.hint}>Actual time</Text><Text style={styles.answer}>{actualMinutes} min</Text></View> : null}
             {howItWent.trim() ? <View style={styles.summaryRow}><Text style={styles.hint}>What happened</Text><Text style={styles.answer}>{howItWent.trim()}</Text></View> : null}
             {feelingsAfter.trim() ? <View style={styles.summaryRow}><Text style={styles.hint}>Afterward</Text><Text style={styles.answer}>{feelingsAfter.trim()}</Text></View> : null}
           </View>
           <ActionButton label="Change outcome" secondary onPress={() => setStep('outcome')} />
-          <ActionButton label={busy ? 'Saving…' : 'Save outcome ✓'} disabled={busy || !outcome || actualMinutes === undefined}
+          <ActionButton label={busy ? 'Saving…' : 'Save outcome ✓'} disabled={busy || !outcome || !canSaveDate || actualMinutes === undefined}
             onPress={() => void saveOutcome()} />
         </> : null}
 
