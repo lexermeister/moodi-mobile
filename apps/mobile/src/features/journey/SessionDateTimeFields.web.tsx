@@ -8,12 +8,12 @@ export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, 
     <label style={field}>
       <span>{dateLabel}</span>
       <input type="date" style={input} required max={maximumDate ? calendarDateValue(maximumDate) : '9999-12-31'} value={schedule.date} disabled={disabled}
-        onChange={event => onChange({ ...schedule, date: event.currentTarget.value })} />
+        onInput={event => onChange({ ...schedule, date: event.currentTarget.value })} />
     </label>
     {dateOnly ? null : <label style={field}>
       <span>Time</span>
       <input type="time" style={input} required value={schedule.time ?? ''} disabled={disabled}
-        onChange={event => onChange({ ...schedule, time: event.currentTarget.value || null })} />
+        onInput={event => onChange({ ...schedule, time: event.currentTarget.value || null })} />
     </label>}
   </div>;
 }
