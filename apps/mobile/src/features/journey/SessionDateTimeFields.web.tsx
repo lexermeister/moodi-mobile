@@ -1,6 +1,7 @@
 import { useImperativeHandle, useRef, type CSSProperties } from 'react';
 import { theme } from '@/ui/theme';
-import { calendarDateValue, parseSessionDate, parseSessionTime, type SessionDateTimeFieldsProps } from './upcomingSessionDateTime';
+import { SessionDatePicker } from './SessionDatePicker.web';
+import { calendarDateValue, parseSessionTime, type SessionDateTimeFieldsProps } from './upcomingSessionDateTime';
 
 export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateOnly, dateLabel = 'Date',
   maximumDate }: SessionDateTimeFieldsProps) {
@@ -8,9 +9,8 @@ export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateO
   const timeInput = useRef<HTMLInputElement>(null);
 
   function read() {
-    const date = dateInput.current?.value ?? schedule.date;
     return {
-      date: dateOnly ? date : parseSessionDate(date) ?? '',
+      date: dateInput.current?.value ?? schedule.date,
       time: timeInput.current ? parseSessionTime(timeInput.current.value) : schedule.time,
     };
   }
@@ -22,17 +22,13 @@ export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateO
   }
 
   return <div style={fields}>
-    <label style={field}>
+    {dateOnly ? <label style={field}>
       <span>{dateLabel}</span>
-      {dateOnly
-        ? <input ref={dateInput} type="date" style={input} required
-            max={maximumDate ? calendarDateValue(maximumDate) : '9999-12-31'}
-            value={schedule.date} disabled={disabled} onInput={reportChange} onChange={reportChange} />
-        : <input ref={dateInput} type="text" style={dateStyle} required
-            defaultValue={schedule.date.split('-').reverse().join('.')} disabled={disabled}
-            placeholder="DD.MM.YYYY" aria-description="Enter the day, month, and four-digit year, in that order."
-            autoComplete="off" spellCheck={false} onInput={reportChange} onChange={reportChange} />}
-    </label>
+      <input ref={dateInput} type="date" style={input} required
+        max={maximumDate ? calendarDateValue(maximumDate) : '9999-12-31'}
+        value={schedule.date} disabled={disabled} onInput={reportChange} onChange={reportChange} />
+    </label> : <SessionDatePicker label={dateLabel} value={schedule.date} disabled={disabled} fieldStyle={field}
+      onSelect={date => onChange({ ...read(), date })} />}
     {dateOnly ? null : <label style={field}>
       <span>Time</span>
       <input ref={timeInput} type="text" style={timeStyle} required defaultValue={schedule.time ?? ''} disabled={disabled}
@@ -53,5 +49,4 @@ const input: CSSProperties = {
   minHeight: 28, maxWidth: '100%', paddingBlock: 0, boxSizing: 'border-box', border: 0, background: 'transparent',
   color: theme.colors.accent, font: 'inherit', textAlign: 'right',
 };
-const dateStyle: CSSProperties = { ...input, width: '12ch' };
 const timeStyle: CSSProperties = { ...input, width: '9ch' };

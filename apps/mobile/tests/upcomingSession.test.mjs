@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  calendarDateValue, clockTimeValue, isUpcomingSessionSchedule, localCalendarDate, localClockTime, parseSessionDate, parseSessionTime,
+  calendarDateValue, clockTimeValue, isUpcomingSessionSchedule, localCalendarDate, localClockTime, parseSessionTime,
   parseUpcomingSessionSchedule,
 } from '../src/features/journey/upcomingSessionDateTime.ts';
 
@@ -15,16 +15,6 @@ test('requires a valid date and time to save, including midnight as a valid time
   assert.equal(isUpcomingSessionSchedule({ date: '2028-02-29', time: '00:00' }), true);
   assert.throws(() => parseUpcomingSessionSchedule('{"date":"2026-02-29","time":null}'), /Invalid/);
   assert.throws(() => parseUpcomingSessionSchedule('{"date":"2026-12-07","time":"24:00"}'), /Invalid/);
-});
-
-test('normalizes typed dates and rejects incomplete or impossible dates', () => {
-  for (const input of ['2026-12-09', '9.12.2026', '09.12.2026.', '09/12/2026', '09-12-2026', '09122026']) {
-    assert.equal(parseSessionDate(input), '2026-12-09', input);
-  }
-  assert.equal(parseSessionDate('29.02.2028'), '2028-02-29');
-  for (const input of ['', '09.12', '09.12.26', '29.02.2026', '31.04.2026', '19/13/2026']) {
-    assert.equal(parseSessionDate(input), null, input);
-  }
 });
 
 test('normalizes typed times without relying on browser time picker segments', () => {

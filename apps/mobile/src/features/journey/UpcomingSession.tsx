@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
@@ -50,11 +50,8 @@ export function UpcomingSessionEditor({ schedule, onClose, onSave }: {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const dateMessage = Platform.OS === 'web'
-    ? 'Enter a full date, for example 09.12.2026.'
-    : 'Choose a date for your next session.';
   const validationMessage = submitted && !isUpcomingSessionSchedule(draft)
-    ? isCalendarDate(draft.date) ? 'Choose a time for your next session.' : dateMessage
+    ? isCalendarDate(draft.date) ? 'Choose a time for your next session.' : 'Choose a date for your next session.'
     : null;
 
   async function save() {

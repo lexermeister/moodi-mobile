@@ -64,19 +64,6 @@ export function isCalendarDate(value: unknown): value is string {
     calendarDateValue(localCalendarDate(value)) === value;
 }
 
-export function parseSessionDate(text: string): string | null {
-  const input = text.trim();
-  const yearFirst = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(input);
-  const dayFirst = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})\.?$/.exec(input) ??
-    /^(\d{2})(\d{2})(\d{4})$/.exec(input);
-  const parts = yearFirst?.slice(1) ?? dayFirst?.slice(1).reverse();
-  if (!parts) return null;
-
-  const [year, month, day] = parts;
-  const date = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-  return isCalendarDate(date) ? date : null;
-}
-
 function isClockTime(value: unknown): value is string {
   return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
