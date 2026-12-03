@@ -29,7 +29,7 @@ export function SessionScreen() {
     <MoodiHeader showDemoReset={false} />
     {library.isLoading ? <ActivityIndicator color={theme.colors.accent} accessibilityLabel="Loading session" /> :
       recording ? <JourneySummary
-        key={`${recording.id}:${recording.sessionInsights?.draft_id ?? ''}:${recording.sessionInsights?.source_version ?? ''}`}
+        key={`${recording.id}:${recording.backendRecordingId ?? ''}:${recording.sessionInsights?.draft_id ?? ''}:${recording.sessionInsights?.source_version ?? ''}`}
         recording={recording}
         onClose={back}
         initialActivityCandidateId={activityCandidateId}

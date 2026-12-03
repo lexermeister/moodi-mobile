@@ -10,7 +10,7 @@ import { PracticeSetupCard } from '../actions/PracticeSetupCard';
 import { RecordMoodSetupCard, type RecordMoodSessionState } from '../actions/RecordMoodSetupCard';
 import {
   confirmActionReviews, getActionReviewConfirmation, getActivityCandidateResolution,
-  getPracticeCandidateResolution, getRatingCandidateResolution,
+  getPracticeCandidateResolution, getRatingCandidateResolution, isMissingRecordingForActionReview,
 } from '../actions/actionsApi';
 import { measurementLabels } from '../actions/moodSetup';
 import { practiceTitle } from '../actions/practiceFlowDomain';
@@ -57,7 +57,7 @@ export function JourneySummary({ recording, onClose, initialActivityCandidateId,
   const [sourceId, setSourceId] = useState<string>();
   const [states, setStates] = useState<Record<string, ActionState>>({});
   const [loaded, setLoaded] = useState(false);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState<'retry' | 'missing_recording' | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [confirmed, setConfirmed] = useState(false);
   const [confirmationError, setConfirmationError] = useState(false);
@@ -68,10 +68,13 @@ export function JourneySummary({ recording, onClose, initialActivityCandidateId,
   const pending = candidates.filter(candidate => !isActionResolved(states[candidate.id]));
   const selected = candidates.find(candidate => candidate.id === selectedId);
   const sourceOpen = selected !== undefined && selected.id === sourceId;
-  const shouldConfirm = Boolean(review && candidates.length && loaded && !pending.length && !confirmed && !confirmationError);
+  const actionsReady = Boolean(recordingId && draftId && loaded && !loadError);
+  const missingServerRecording = loadError === 'missing_recording';
+  const shouldConfirm = Boolean(review && candidates.length && actionsReady && !processing && !failed &&
+    !pending.length && !confirmed && !confirmationError);
 
   useEffect(() => {
-    if (!recordingId || !draftId || !candidates.length) return;
+    if (processing || failed || !recordingId || !draftId || !candidates.length) return;
     let current = true;
     void Promise.all([
       getActionReviewConfirmation(recordingId),
@@ -85,13 +88,16 @@ export function JourneySummary({ recording, onClose, initialActivityCandidateId,
       })),
     ]).then(([confirmation, resolutions]) => {
       if (!current) return;
+      setLoadError(null);
       setConfirmed(actionReviewComplete(insights, confirmation));
       setStates(previous => Object.fromEntries(resolutions.map(([id, state]) =>
         [id, isActionResolved(previous[id]) ? previous[id] : state])));
       setLoaded(true);
-    }).catch(() => { if (current) setLoadError(true); });
+    }).catch(error => {
+      if (current) setLoadError(isMissingRecordingForActionReview(error, recordingId) ? 'missing_recording' : 'retry');
+    });
     return () => { current = false; };
-  }, [candidates, draftId, insights, loadAttempt, recordingId]);
+  }, [candidates, draftId, failed, insights, loadAttempt, processing, recordingId]);
 
   useEffect(() => {
     if (!shouldConfirm || !recordingId || !draftId || !sourceVersion) return;
@@ -103,14 +109,14 @@ export function JourneySummary({ recording, onClose, initialActivityCandidateId,
   }, [draftId, recordingId, shouldConfirm, sourceVersion]);
 
   useEffect(() => {
-    if (!selected || Platform.OS !== 'android') return;
+    if (!selected || !actionsReady || processing || failed || Platform.OS !== 'android') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (sourceOpen) setSourceId(undefined);
       else setSelectedId(undefined);
       return true;
     });
     return () => subscription.remove();
-  }, [selected, sourceOpen]);
+  }, [actionsReady, failed, processing, selected, sourceOpen]);
 
   async function markReviewed() {
     if (!reviewRequest || savingReview.current || review) return;
@@ -128,7 +134,7 @@ export function JourneySummary({ recording, onClose, initialActivityCandidateId,
     }
   }
 
-  if (selected && !processing && !failed) {
+  if (selected && actionsReady && !processing && !failed) {
     const setup = {
       recordingId, draftId, sourceVersion,
       onResolved: () => {
@@ -173,8 +179,8 @@ export function JourneySummary({ recording, onClose, initialActivityCandidateId,
     key: section.key, heading: section.heading, bullets: section.bullets.map(item => item.text),
   })) ?? [];
   const visibleSections = sections.filter(section => section.bullets.length);
-  const actionsReady = Boolean(recordingId && draftId && loaded);
   const footer = processing || failed || !insights || limited ? undefined :
+    missingServerRecording ? <Button label="Done" onPress={onClose} /> :
     reviewError ? <Button label="Retry marking summary as reviewed" onPress={() => void markReviewed()} /> :
     confirmationError ? <Button label="Retry saving action review" onPress={() => setConfirmationError(false)} /> :
     !review && reviewRequest ? <Button label={saving ? 'Saving…' : 'Mark summary as reviewed'} disabled={saving}
@@ -204,11 +210,12 @@ export function JourneySummary({ recording, onClose, initialActivityCandidateId,
         onPress={() => library.generateInsights(recording)} /> : null}
     </View> : null}
 
-    {!processing && !failed && insights ? <>
-      {candidates.length ? <View style={styles.group}>
+    {insights ? <>
+      {!processing && !failed && candidates.length ? <View style={styles.group}>
         <View style={styles.heading}>
           <Text accessibilityRole="header" style={[typography.heading, styles.copy]}>
-            {actionsReady && !pending.length ? 'Actions reviewed' : 'Actions to review'}
+            {missingServerRecording ? 'Action reviews unavailable' :
+              actionsReady && !pending.length ? 'Actions reviewed' : 'Actions to review'}
           </Text>
           {actionsReady && pending.length ? <Text style={styles.meta}>{pending.length} pending</Text> : null}
         </View>
@@ -235,8 +242,15 @@ export function JourneySummary({ recording, onClose, initialActivityCandidateId,
           })}
         </Card>
         {!actionsReady && recordingId && draftId && !loadError ? <ActivityIndicator color={theme.colors.accent} accessibilityLabel="Loading action reviews" /> : null}
-        {loadError ? <Button secondary label="Retry loading action reviews" onPress={() => {
-          setLoadError(false);
+        {missingServerRecording ? <Card>
+          <Text accessibilityRole="alert" style={typography.body}>
+            This session’s server copy is missing. Reprocess the saved audio to create a new summary and action review.
+          </Text>
+          <Button secondary label="Reprocess saved recording" disabled={library.hasActiveSession || library.isBusy}
+            onPress={() => library.generateInsights(recording, { reupload: true })} />
+        </Card> : null}
+        {loadError === 'retry' ? <Button secondary label="Retry loading action reviews" onPress={() => {
+          setLoadError(null);
           setLoadAttempt(value => value + 1);
         }} /> : null}
       </View> : null}

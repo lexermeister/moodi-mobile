@@ -1,3 +1,4 @@
+import { SymbolView } from 'expo-symbols';
 import { Tabs } from 'expo-router';
 import { Image, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +16,8 @@ export default function TabLayout() {
       tabBarLabelStyle: { fontSize: 12, fontWeight: '600' } }}>
       <Tabs.Screen name="journey" options={{ title: 'Journey', tabBarIcon: ({ color }) => <Image source={require('../../../assets/images/tabIcons/journey.png')} style={[styles.icon, { tintColor: color }]} /> }} />
       <Tabs.Screen name="moodi" options={{ title: 'Moodi', tabBarIcon: ({ color }) => <Image source={require('../../../assets/images/tabIcons/moodi.png')} style={[styles.icon, { tintColor: color }]} /> }} />
+      <Tabs.Screen name="me" options={{ title: 'Me', tabBarIcon: ({ color }) =>
+        <SymbolView name={{ ios: 'person', android: 'person_outline', web: 'person_outline' }} size={23} tintColor={color} /> }} />
       <Tabs.Screen name="sessions" options={{ href: null }} />
       <Tabs.Screen name="actions" options={{ href: null }} />
     </Tabs>

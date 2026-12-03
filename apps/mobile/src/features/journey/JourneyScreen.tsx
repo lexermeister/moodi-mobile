@@ -1,4 +1,4 @@
-import { isPracticeAction } from '../actions/practiceTypes';
+import { loadRecordedActions } from '../actions/loadRecordedActions';
 import { PracticeIcon } from '@/ui/PracticeIcon';
 import { PracticeAttemptDetail } from './PracticeAttemptDetail';
 import { useRouter } from 'expo-router';
@@ -8,9 +8,6 @@ import { Button, Card, Page, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { useState } from 'react';
-import { listActions, listPracticeAttempts, listActivityAttempts, listRatingEntries } from '../actions/actionsApi';
-import { isRatingAction } from '../actions/actionTypes';
-import { isActivityAction } from '../actions/activityTypes';
 import { useFocusedActionData } from '../actions/useFocusedActionData';
 import { outcomeLabels } from '../actions/activityFlowDomain';
 import { MoodEntryDetail } from '../actions/MoodEntriesSection';
@@ -61,26 +58,6 @@ function RecordedActions({ period, entries, onSelect, initiallyOpen = false }: T
         })}</Text></View>
     </Pressable>) : <Text style={styles.emptyActions}>No recorded actions in this period.</Text>}
   </TimelineSection>;
-}
-
-function fulfilledRows<T>(results: PromiseSettledResult<T[]>[]) {
-  return results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
-}
-
-async function loadRecordedActions() {
-  const actions = await listActions();
-  const options = { reuseRecent: true };
-  const [ratingRows, activityRows, practiceRows] = await Promise.all([
-    Promise.allSettled(actions.filter(isRatingAction).map(action => listRatingEntries(action.id, options))),
-    Promise.allSettled(actions.filter(isActivityAction).map(action => listActivityAttempts(action.id, options))),
-    Promise.allSettled(actions.filter(isPracticeAction).map(action => listPracticeAttempts(action.id, options))),
-  ]);
-  return {
-    entries: fulfilledRows(ratingRows),
-    activityAttempts: fulfilledRows(activityRows),
-    practiceAttempts: fulfilledRows(practiceRows),
-    incomplete: [...ratingRows, ...activityRows, ...practiceRows].some(result => result.status === 'rejected'),
-  };
 }
 
 export function JourneyScreen() {

@@ -96,7 +96,8 @@ export function useRecordingLibrary() {
   const [phase, setPhase] = useState<RecordingPhase>('idle');
   const [session] = useState(() => new RecordingSession(setPhase));
   const [recordings, setRecordings] = useState<RecordingMetadata[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loadStatus, setLoadStatus] = useState<'loading' | 'loaded' | 'failed'>('loading');
+  const isLoading = loadStatus === 'loading';
   const [isRestartingDemo, setIsRestartingDemo] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -174,21 +175,22 @@ export function useRecordingLibrary() {
   );
 
   const processRecording = useCallback(
-    async (recording: RecordingMetadata) => {
+    async (recording: RecordingMetadata, reupload = false) => {
       if (resettingDemoRef.current || processingIdsRef.current.has(recording.id)) {
         return;
       }
 
       processingIdsRef.current.add(recording.id);
       let current = recording;
-      let failedStage: RecordingFailedStage = current.backendRecordingId
+      let failedStage: RecordingFailedStage = current.backendRecordingId && !reupload
         ? 'transcription'
         : 'upload';
 
       try {
-        let backendRecordingId = current.backendRecordingId;
+        let backendRecordingId = reupload ? undefined : current.backendRecordingId;
         if (!backendRecordingId) {
           current = await saveRecordingUpdate(current, {
+            backendRecordingId: undefined,
             processingError: undefined,
             processingStatus: 'uploading',
           });
@@ -229,7 +231,9 @@ export function useRecordingLibrary() {
           processingStatus: 'completed',
           sessionInsights: insights,
           sessionInsightsReview:
-            current.sessionInsightsReview?.draft_id === insights.draft_id
+            current.sessionInsightsReview?.recording_id === backendRecordingId &&
+              current.sessionInsightsReview.draft_id === insights.draft_id &&
+              current.sessionInsightsReview.source_version === insights.source_version
               ? current.sessionInsightsReview
               : undefined,
         });
@@ -465,6 +469,7 @@ export function useRecordingLibrary() {
       await clearPersistedRecordings();
       await clearPreSessionNote();
       setRecordings([]);
+      setLoadStatus('loaded');
       setPendingReviewId(null);
       setError(null);
       setNotice(null);
@@ -475,8 +480,8 @@ export function useRecordingLibrary() {
   }, [isLoading, session, stopPlayback]);
 
   const generateInsights = useCallback(
-    (recording: RecordingMetadata) => {
-      void processRecording(recording);
+    (recording: RecordingMetadata, options?: { reupload: boolean }) => {
+      void processRecording(recording, options?.reupload);
     },
     [processRecording],
   );
@@ -541,6 +546,7 @@ export function useRecordingLibrary() {
 
         if (active) {
           setRecordings(recoveredRecordings);
+          setLoadStatus('loaded');
           setPermission({
             granted: microphonePermission.granted,
             canAskAgain: microphonePermission.canAskAgain,
@@ -550,12 +556,8 @@ export function useRecordingLibrary() {
       })
       .catch((loadError) => {
         if (active) {
+          setLoadStatus('failed');
           setError(messageFrom(loadError, 'Saved recordings could not be loaded.'));
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setIsLoading(false);
         }
       });
 
@@ -630,6 +632,7 @@ export function useRecordingLibrary() {
     isPaused: phase === 'paused' || phase === 'resuming',
     isTransitioning: phase === 'pausing' || phase === 'resuming',
     isLoading,
+    recordingsLoadFailed: loadStatus === 'failed',
     isRecording: phase === 'recording',
     isRestartingDemo,
     isStarting: phase === 'starting',

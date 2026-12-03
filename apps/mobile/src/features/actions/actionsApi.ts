@@ -26,6 +26,11 @@ class ActionsApiError extends Error {
   }
 }
 
+export function isMissingRecordingForActionReview(error: unknown, recordingId: string) {
+  return error instanceof ActionsApiError && error.status === 404 &&
+    error.message === `Recording ${recordingId} was not found`;
+}
+
 function getApiUrl() {
   const value = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
   if (!value) {
