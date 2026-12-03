@@ -1,9 +1,8 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { theme } from '@/ui/theme';
-import { calendarDateValue, localCalendarDate } from './upcomingSessionDateTime';
+import { appointmentDateLabel, calendarDateValue, localCalendarDate } from './upcomingSessionDateTime';
 
 const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
-const shortDateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const fullDateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
 const weekdayLabel = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 const weekdays = Array.from({ length: 7 }, (_, day) => weekdayLabel.format(new Date(2024, 0, day + 1)));
@@ -78,7 +77,7 @@ export function SessionDatePicker({ label, value, disabled, onSelect, fieldStyle
       style={{ ...fieldStyle, width: '100%', textAlign: 'left', cursor: disabled ? 'default' : 'pointer' }}
       onClick={toggle}>
       <span>{label}</span>
-      <span style={{ color: theme.colors.accent }}>{selected ? shortDateLabel.format(selected) : 'Pick a date'} <span aria-hidden="true">▾</span></span>
+      <span style={{ color: theme.colors.accent }}>{selected ? appointmentDateLabel(selected, { raisedOrdinal: true }) : 'Pick a date'} <span aria-hidden="true">▾</span></span>
     </button>
     {activeDate ? <div id={calendarId} role="group" aria-label="Calendar" style={styles.calendar}
       onKeyDown={event => {

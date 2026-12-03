@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { theme } from '@/ui/theme';
 import {
-  calendarDateValue, clockTimeValue, localCalendarDate, localClockTime, sessionTimeLabel,
+  appointmentDateLabel, calendarDateValue, clockTimeValue, localCalendarDate, localClockTime, sessionTimeLabel,
   type SessionDateTimeFieldsProps,
 } from './upcomingSessionDateTime';
 
@@ -14,6 +14,9 @@ export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, 
   const [picker, setPicker] = useState<{ mode: PickerMode; initialValue: Date } | null>(null);
   const selectedDate = schedule.date ? localCalendarDate(schedule.date) : null;
   const selectedTime = schedule.time ? localClockTime(schedule.time) : null;
+  const dateValue = selectedDate && (dateOnly
+    ? selectedDate.toLocaleDateString(undefined, { dateStyle: 'medium' })
+    : appointmentDateLabel(selectedDate, { raisedOrdinal: true }));
 
   function update(mode: PickerMode, value?: Date) {
     if (!value) return;
@@ -36,6 +39,7 @@ export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, 
     const pickerValue = activePicker ? value ?? activePicker.initialValue : null;
     return <View>
       <Pressable accessibilityRole="button" disabled={disabled} accessibilityState={{ disabled, expanded: !!activePicker }}
+        accessibilityLabel={mode === 'date' && value && !dateOnly ? `${label}, ${appointmentDateLabel(value)}` : undefined}
         onPress={() => togglePicker(mode, value)} style={styles.field}>
         <Text style={[styles.fieldText, styles.label]}>{label}</Text>
         <Text style={[styles.fieldText, styles.value, styles.fieldValue]}>{displayValue}</Text>
@@ -53,7 +57,7 @@ export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, 
   }
 
   return <View style={styles.fields}>
-    {renderField('date', dateLabel, selectedDate?.toLocaleDateString(undefined, { dateStyle: 'medium' }) ?? 'Set date', selectedDate)}
+    {renderField('date', dateLabel, dateValue ?? 'Set date', selectedDate)}
     {dateOnly ? null : renderField('time', 'Time', schedule.time ? sessionTimeLabel(schedule.time) : 'Set time', selectedTime)}
   </View>;
 }

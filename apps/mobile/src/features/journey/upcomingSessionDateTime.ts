@@ -25,6 +25,18 @@ export function localCalendarDate(value: string) {
   return new Date(`${value}T12:00:00`);
 }
 
+const appointmentMonth = new Intl.DateTimeFormat('en-US', { month: 'long', calendar: 'gregory' });
+const ordinalSuffixes = ['th', 'st', 'nd', 'rd'];
+const raisedOrdinalSuffixes = ['ᵗʰ', 'ˢᵗ', 'ⁿᵈ', 'ʳᵈ'];
+
+export function appointmentDateLabel(date: Date, { includeYear = true, raisedOrdinal = false } = {}) {
+  const day = date.getDate();
+  const suffixes = raisedOrdinal ? raisedOrdinalSuffixes : ordinalSuffixes;
+  const suffix = day >= 11 && day <= 13 ? suffixes[0] : suffixes[day % 10] ?? suffixes[0];
+  const label = `${appointmentMonth.format(date)} ${day}${suffix}`;
+  return includeYear ? `${label}, ${date.getFullYear()}` : label;
+}
+
 export function localClockTime(value: string) {
   return new Date(`2000-01-01T${value}:00`);
 }

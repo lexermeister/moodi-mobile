@@ -5,9 +5,8 @@ import { Button, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { JourneySessionCard } from './JourneySessionCard';
 import { SessionDateTimeFields } from './SessionDateTimeFields';
-import { sessionDateLabel } from './sessionPresentation';
 import {
-  isCalendarDate, isUpcomingSessionSchedule, localCalendarDate, sessionTimeLabel,
+  appointmentDateLabel, isCalendarDate, isUpcomingSessionSchedule, localCalendarDate, sessionTimeLabel,
   type SessionDateTimeFieldsHandle, type UpcomingSessionDraft, type UpcomingSessionSchedule,
 } from './upcomingSessionDateTime';
 import { saveUpcomingSession } from './upcomingSessionStorage';
@@ -21,7 +20,8 @@ export function UpcomingSession({ onPrepare }: { onPrepare: () => void }) {
   const time = schedule?.time ? sessionTimeLabel(schedule.time) : date ? 'Set time' : undefined;
   const ready = !loadError && isUpcomingSessionSchedule(schedule);
   const loading = schedule === undefined && !loadError;
-  const title = loadError ? 'Retry loading date' : date ? sessionDateLabel(date) : loading ? 'Loading date…' : 'Set date';
+  const title = loadError ? 'Retry loading date' : date ? appointmentDateLabel(date, { raisedOrdinal: true }) :
+    loading ? 'Loading date…' : 'Set date';
   const accessibilityLabel = date && !loadError
     ? `${ready ? 'Open pre-session insights' : 'Edit next session'}, ${date.toLocaleDateString(undefined, { dateStyle: 'full' })}${time ? `, ${time}` : ''}`
     : `${title}, next session`;
