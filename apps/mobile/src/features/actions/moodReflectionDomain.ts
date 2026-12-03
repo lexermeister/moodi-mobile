@@ -1,5 +1,7 @@
 import type { RatingEntryValues } from './actionTypes';
 
+export const MAX_REFLECTION_QUESTIONS = 5;
+
 export type MoodReflectionAnswer = {
   question_id: string | null;
   question: string | null;
@@ -36,9 +38,15 @@ export function isMoodReflection(value: unknown): value is MoodReflection {
     (reply.kind === 'question' || reply.kind === 'note') && typeof reply.text === 'string' && reply.text.trim().length > 0;
 }
 
+export function hasMoodSummaryContent(values: RatingEntryValues) {
+  return Boolean(values.reflection_answers?.length || values.feelings?.length ||
+    values.custom_feeling?.trim() || values.context?.trim() || values.thoughts?.trim() ||
+    values.actions_taken?.trim());
+}
+
 export function moodReflectionKey(values: RatingEntryValues) {
   return JSON.stringify([
-    values.relevant_date, values.mood_value, values.energy_value, values.sleep_quality_value,
+    values.relevant_date, values.mood_value, values.mood_label, values.context, values.energy_value, values.sleep_quality_value,
     values.motivation_value, values.reflection_answers ?? [],
   ]);
 }
@@ -47,7 +55,7 @@ export function captureReflectionDraft(values: RatingEntryValues, reflection?: M
   const answer = values.reflection_draft?.trim();
   const next = { ...values, reflection_draft: null };
   const previous = values.reflection_answers ?? [];
-  if (!answer || previous.length >= 2) return next;
+  if (!answer || previous.length >= MAX_REFLECTION_QUESTIONS) return next;
   const question = reflection?.reply?.kind === 'question' ? reflection.reply.text : null;
   return { ...next, reflection_answers: [...previous, {
     question_id: question ? reflection!.generation_id : null,

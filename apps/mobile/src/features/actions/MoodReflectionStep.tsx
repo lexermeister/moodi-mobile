@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { prepareMoodReflection } from './actionsApi';
 import type { RatingEntryValues } from './actionTypes';
-import { formatMoodOpening } from './moodPreparationDomain';
+import { MoodOpeningCard } from './MoodOpeningCard';
+import { formatMoodOpening, type MoodPreparation } from './moodPreparationDomain';
 import { MoodResponseDots } from './MoodPreparationCloud';
 import { captureReflectionDraft, type MoodReflection } from './moodReflectionDomain';
 import { MEASUREMENTS, type MoodDraftWriter } from './moodWizardDomain';
@@ -29,6 +30,8 @@ type Props = {
   values: RatingEntryValues;
   initial?: MoodReflection | null;
   timeZone: string;
+  ratingPrompt: string;
+  preparation: MoodPreparation | null | undefined;
   manual: boolean;
   busy: boolean;
   locked: boolean;
@@ -39,12 +42,14 @@ type Props = {
 };
 
 export function MoodReflectionStep({
-  actionId, entryId, writer, values, initial, timeZone, manual, busy, locked, error, update, onBack, onReview,
+  actionId, entryId, writer, values, initial, timeZone, preparation, ratingPrompt, manual, busy, locked, error, update, onBack, onReview,
 }: Props) {
   const [cached] = useState(initial);
   const [reflection, setReflection] = useState<MoodReflection | null | undefined>(cached ?? undefined);
   const [retryCount, setRetryCount] = useState(0);
   const [editingNote, setEditingNote] = useState(false);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const followReply = useRef(true);
   const latest = useRef(values);
   useEffect(() => { latest.current = values; }, [values]);
 
@@ -97,7 +102,7 @@ export function MoodReflectionStep({
     ((manual || unavailable) ? (values.reflection_draft?.trim() || lastAnswer) : null);
   const marked = Boolean(values.session_note);
   const ratings = [
-    ['Mood', values.mood_value],
+    ['Mood', values.mood_label ?? values.mood_value],
     ...MEASUREMENTS.map(item => [item.label, values[item.field]] as const),
   ] as const;
 
@@ -113,15 +118,27 @@ export function MoodReflectionStep({
   }
 
   return <>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}
+      onScroll={({ nativeEvent: { contentOffset, layoutMeasurement, contentSize } }) => {
+        followReply.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 64;
+      }}
+      scrollEventThrottle={100}
+      onContentSizeChange={() => { if (followReply.current) scroll.current?.scrollToEnd({ animated: false }); }}>
       <Pressable accessibilityRole="button" disabled={locked} onPress={onBack} style={styles.link}>
         <Text style={styles.linkText}>‹ Back to ratings</Text>
       </Pressable>
+      <MoodOpeningCard preparation={preparation} timeZone={timeZone} compact />
+      <Text style={styles.question}>{ratingPrompt}</Text>
       <View style={styles.ratings}>
         {ratings.map(([label, score]) => score == null ? null :
           <View key={label} style={styles.rating}><Text style={styles.ratingText}>{label} <Text style={styles.ratingScore}>{score}</Text></Text></View>)}
       </View>
-      {lastAnswer ? <View style={styles.answer}><Text style={styles.answerText}>{lastAnswer}</Text></View> : null}
+      {values.context ? <View style={styles.answer}><Text style={styles.answerText}>{values.context}</Text></View> : null}
+      {answers.map((turn, index) => <View key={turn.question_id ?? index} style={styles.turn}>
+        {turn.question ? <Text accessibilityLabel={`Moodi. ${formatMoodOpening(turn.question, timeZone)}`}
+          style={styles.question}>{formatMoodOpening(turn.question, timeZone)}</Text> : null}
+        <View style={styles.answer}><Text accessibilityLabel={`You. ${turn.answer}`} style={styles.answerText}>{turn.answer}</Text></View>
+      </View>)}
       {pending ? <ReflectionWait key={retryCount} startedAt={reflection?.started_at} /> : null}
       {unavailable ? <View style={styles.failure}>
         <Text accessibilityLiveRegion="polite" style={styles.secondaryText}>Moodi couldn’t prepare a reply. You can try again or review your check-in.</Text>
@@ -133,7 +150,7 @@ export function MoodReflectionStep({
       {complete ? <Text accessibilityLiveRegion="polite" style={styles.closing}>
         Thanks for sharing. We can leave it there.
       </Text> : null}
-      {question ? <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.question}>
+      {question ? <Text accessibilityLiveRegion="polite" style={styles.question}>
         {question}
       </Text> : null}
       {question || canAddNote ? <View style={styles.inputRow}>
@@ -193,7 +210,8 @@ const styles = StyleSheet.create({
   wait: { minHeight: 36, gap: 6 },
   failure: { gap: 1 },
   secondaryText: { color: '#C7C0D3', fontSize: 13, lineHeight: 20 },
-  question: { color: '#FAF9FF', fontSize: 22, fontWeight: '800', letterSpacing: -0.45, lineHeight: 28 },
+  turn: { gap: 8 },
+  question: { alignSelf: 'flex-start', maxWidth: '94%', color: '#FAF9FF', fontSize: 16, lineHeight: 23 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   input: { flex: 1, color: '#FFF', fontSize: 15, minHeight: 50, maxHeight: 146, padding: 12,
     textAlignVertical: 'top', borderRadius: 12, borderWidth: 1, borderColor: '#55515F' },

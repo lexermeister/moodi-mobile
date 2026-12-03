@@ -11,7 +11,7 @@ export const MEASUREMENTS = [
 
 export function cleanMoodValues(values: RatingEntryValues): RatingEntryValues {
   const custom = values.custom_feeling?.trim() || null;
-  return { ...values, custom_feeling: custom, context: values.context?.trim() || null,
+  return { ...values, mood_label: values.mood_label?.trim() || null, custom_feeling: custom, context: values.context?.trim() || null,
     thoughts: values.thoughts?.trim() || null, actions_taken: values.actions_taken?.trim() || null,
     feeling_intensity: values.feelings?.length || custom ? values.feeling_intensity ?? null : null };
 }

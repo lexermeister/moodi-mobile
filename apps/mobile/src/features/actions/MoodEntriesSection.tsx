@@ -1,11 +1,11 @@
-import { MoodOpeningCard } from './MoodOpeningCard';
-import { formatMoodOpening } from './moodPreparationDomain';
 import { useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { loadMoodEntries } from './loadMoodEntries';
+import { MoodConversationSummary } from './MoodConversationSummary';
+import { hasMoodSummaryContent } from './moodReflectionDomain';
 import { useFocusedActionData } from './useFocusedActionData';
 import { currentDayKey } from './actionStatus';
 import type { RatingEntry } from './actionTypes';
@@ -21,40 +21,30 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 
 export function MoodEntryDetail({ entry, onClose }: { entry: RatingEntry; onClose: () => void }) {
   const values = entry.values;
-  const feeling = entryFeeling(entry);
-  const replies = (values.reflection_answers ?? []).filter(answer =>
-    answer.question !== null || answer.answer.trim() !== values.session_note?.trim());
-  const zone = entry.check_in_time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
     <SafeAreaView style={styles.overlay}>
       <View style={styles.sheet}>
         <Text style={styles.brand}>Moodi</Text>
         <Text accessibilityRole="header" style={styles.sheetTitle}>Mood entry saved</Text>
-        <Text style={styles.sheetSubtitle}>Your saved check-in</Text>
         <ScrollView contentContainerStyle={styles.sheetScroll} showsVerticalScrollIndicator>
           <View style={styles.detailCard}>
-            {!entry.adaptive && entry.ai_preparation?.status === 'ready' ? <MoodOpeningCard preparation={entry.ai_preparation}
-              timeZone={zone} /> : null}
             <View style={styles.moodHeader}><View style={styles.moodIcon}><MoodiWave width={22} /></View>
-              <Text style={styles.moodTitle}>Whole-day mood</Text><Score value={values.mood_value ?? 0} /></View>
+              <Text style={styles.moodTitle}>Whole-day mood</Text>
+              {values.mood_value !== null ? <Score value={values.mood_value} />
+                : values.mood_label ? <Text style={styles.moodLabel}>{values.mood_label}</Text> : null}
+            </View>
             <View style={styles.dateRow}><Text style={styles.dateText}>{entryTimeLabel(entry)}</Text>
               <Text style={styles.zoneText}>{entryOffsetLabel(entry)}</Text></View>
             {values.energy_value != null ? <DetailRow label="Energy" value={`${values.energy_value} / 10`} /> : null}
             {values.motivation_value != null ? <DetailRow label="Motivation" value={`${values.motivation_value} / 10`} /> : null}
             {values.sleep_quality_value != null ? <DetailRow label="Sleep quality" value={`${values.sleep_quality_value} / 10`} /> : null}
+            {values.feeling_intensity != null ? <DetailRow label="Feeling intensity" value={`${values.feeling_intensity} / 10`} /> : null}
+            {hasMoodSummaryContent(values) ? <MoodConversationSummary
+              key={`${entry.id}:${entry.revision}`} entry={entry} /> : null}
             {values.session_note ? <View style={styles.reflectionRow}>
-              <Text style={styles.detailLabel}>Mood note</Text>
+              <Text style={styles.detailLabel}>For your next session</Text>
               <Text style={styles.reflectionText}>{values.session_note}</Text>
             </View> : null}
-            {replies.map((answer, index) => <View key={answer.question_id ?? index} style={styles.reflectionRow}>
-              <Text style={styles.detailLabel}>{answer.question ? formatMoodOpening(answer.question, zone) : 'Your note'}</Text>
-              <Text style={styles.reflectionText}>{answer.answer}</Text>
-            </View>)}
-            {feeling ? <DetailRow label="Feeling" value={feeling} /> : null}
-            {values.feeling_intensity != null ? <DetailRow label="Feeling intensity" value={`${values.feeling_intensity} / 10`} /> : null}
-            {values.context?.trim() ? <DetailRow label="What happened" value={values.context.trim()} /> : null}
-            {values.thoughts?.trim() ? <DetailRow label="What went through your mind?" value={values.thoughts.trim()} /> : null}
-            {values.actions_taken?.trim() ? <DetailRow label="What did you do?" value={values.actions_taken.trim()} /> : null}
           </View>
         </ScrollView>
         <Pressable accessibilityRole="button" accessibilityLabel="Done viewing mood entry" onPress={onClose} style={styles.done}>
@@ -99,11 +89,12 @@ const styles = StyleSheet.create({
   sheet: { alignSelf: 'center', width: '100%', maxWidth: 420, maxHeight: '92%', minHeight: 380, backgroundColor: theme.colors.panel, borderRadius: 22, padding: 16, gap: 12 },
   brand: { fontSize: 13, fontWeight: '800', color: theme.colors.panelText },
   sheetTitle: { fontSize: 26, fontWeight: '800', letterSpacing: -0.7, color: theme.colors.panelText },
-  sheetSubtitle: { color: theme.colors.panelMuted, fontSize: 14 }, sheetScroll: { paddingBottom: 4 },
+  sheetScroll: { paddingBottom: 4 },
   detailCard: { padding: 14, borderRadius: 16, borderWidth: 1, borderColor: '#4A4655', backgroundColor: '#2E2B36' },
   moodHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingBottom: 14 },
   moodIcon: { width: 40, height: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: '#403954' },
   moodTitle: { flex: 1, fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
+  moodLabel: { flexShrink: 1, color: '#E0D2FF', fontSize: 16, fontWeight: '700', textAlign: 'right' },
   dateRow: { borderTopWidth: 1, borderTopColor: '#514D5A', paddingVertical: 12, gap: 4 },
   dateText: { color: '#DDD9E5', fontSize: 13, fontWeight: '700' }, zoneText: { color: '#C7C2D0', fontSize: 12 },
   detailRow: { borderTopWidth: 1, borderTopColor: '#514D5A', flexDirection: 'row', gap: 12, paddingVertical: 11 },

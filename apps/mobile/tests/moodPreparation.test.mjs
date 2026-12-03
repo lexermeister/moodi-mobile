@@ -115,3 +115,16 @@ test('finishing with text still in the reply box keeps the original answer and i
     { question_id: 'question-1', question: 'What stood out?', answer: 'I stepped outside.' },
   ]);
 });
+
+test('five submitted turns retain their questions and answers in order', async () => {
+  const { captureReflectionDraft } = await import('../src/features/actions/moodReflectionDomain.ts');
+  let values = { reflection_answers: [] };
+  for (let i = 1; i <= 5; i++) {
+    const reflection = { generation_id: `id-${i}`, reply: { kind: 'question', text: `Question ${i}?` } };
+    values = captureReflectionDraft({ ...values, reflection_draft: `Reply ${i}` }, reflection);
+  }
+  assert.deepEqual(values.reflection_answers.map(({ question, answer }) => [question, answer]),
+    [1, 2, 3, 4, 5].map(i => [`Question ${i}?`, `Reply ${i}`]));
+  assert.deepEqual(captureReflectionDraft({ ...values, reflection_draft: 'Sixth reply' }).reflection_answers,
+    values.reflection_answers);
+});

@@ -1,4 +1,4 @@
-import { isMoodReflection, isMoodReflectionAnswer, type MoodReflection, type MoodReflectionAnswer } from './moodReflectionDomain.ts';
+import { MAX_REFLECTION_QUESTIONS, isMoodReflection, isMoodReflectionAnswer, type MoodReflection, type MoodReflectionAnswer } from './moodReflectionDomain.ts';
 import { isMoodPreparation, type MoodPreparation } from './moodPreparationDomain.ts';
 
 export type RatingMetric = 'mood' | 'motivation' | 'sleep_quality';
@@ -140,11 +140,16 @@ export type RatingEntryRevision = {
 };
 
 
+export type MoodSummary =
+  | { status: 'pending' | 'unavailable'; text: null }
+  | { status: 'ready'; text: string };
+
 export type RatingEntry = {
   ai_preparation?: MoodPreparation | null;
   adaptive?: boolean;
   prepared_only?: boolean;
   ai_reflection?: MoodReflection | null;
+  ai_summary?: MoodSummary | null;
   check_in_time_zone?: string | null;
   id: string;
   action_id: string;
@@ -341,9 +346,16 @@ function isRatingEntryValues(value: unknown): value is RatingEntryValues {
     (value.session_note == null || typeof value.session_note === 'string') &&
     (value.session_note_draft == null || typeof value.session_note_draft === 'string') &&
     (value.reflection_answers === undefined ||
-      (Array.isArray(value.reflection_answers) && value.reflection_answers.length <= 2 &&
+      (Array.isArray(value.reflection_answers) && value.reflection_answers.length <= MAX_REFLECTION_QUESTIONS &&
         value.reflection_answers.every(isMoodReflectionAnswer)))
   );
+}
+
+function isMoodSummary(value: unknown): value is MoodSummary {
+  if (!isObject(value)) return false;
+  return value.status === 'ready'
+    ? typeof value.text === 'string' && value.text.trim().length > 0
+    : (value.status === 'pending' || value.status === 'unavailable') && value.text === null;
 }
 
 export function isRatingEntry(value: unknown): value is RatingEntry {
@@ -363,6 +375,7 @@ export function isRatingEntry(value: unknown): value is RatingEntry {
     (value.adaptive === undefined || typeof value.adaptive === 'boolean') &&
     (value.prepared_only === undefined || typeof value.prepared_only === 'boolean') &&
     (value.ai_reflection == null || isMoodReflection(value.ai_reflection)) &&
+    (value.ai_summary == null || isMoodSummary(value.ai_summary)) &&
     (value.check_in_time_zone == null || typeof value.check_in_time_zone === 'string')
   );
 }

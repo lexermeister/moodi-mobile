@@ -262,7 +262,7 @@ function DailyMoodComposer(props: Omit<ComposerProps, 'entry'>) {
     <Pressable onPress={() => setRetry(value => value + 1)} accessibilityRole="button"><Text>Try again</Text></Pressable></View>;
   if (!entry) return <ActivityIndicator accessibilityLabel="Opening your check-in" />;
   if (entry.status === 'confirmed') return <Text style={styles.supportingText}>Your check-in is already saved.</Text>;
-  if (props.action.settings.configuration.input_kind === 'numeric_0_10') return <View style={styles.wizardFrame}>
+  if (entry.adaptive || props.action.settings.configuration.input_kind === 'numeric_0_10') return <View style={styles.wizardFrame}>
     <MoodEntryWizard action={props.action} draft={entry} onClose={props.onSaved} /></View>;
   return <RatingEntryComposer {...props} entry={entry} />;
 }

@@ -35,17 +35,16 @@ export function useMoodPreparation(actionId: string, entry?: RatingEntry, enable
   return { preparation, retryPreparation };
 }
 
-export function MoodOpeningCard({ preparation, timeZone, allowGenerated = true, light = false, contextualOnly = false }: {
-  preparation: MoodPreparation | null | undefined; timeZone: string; allowGenerated?: boolean; light?: boolean; contextualOnly?: boolean;
+export function MoodOpeningCard({ preparation, timeZone, allowGenerated = true, light = false, compact = false }: {
+  preparation: MoodPreparation | null | undefined; timeZone: string; allowGenerated?: boolean; light?: boolean; compact?: boolean;
 }) {
-  const loading = allowGenerated && (preparation === undefined || preparation?.status === 'pending');
+  const loading = !compact && allowGenerated && (preparation === undefined || preparation?.status === 'pending');
   const introduction = allowGenerated && preparation?.status === 'ready' ? preparation.opening?.introduction : null;
-  if (contextualOnly && !preparation?.opening?.source_ids.length) return null;
-  return <View style={contextualOnly ? styles.compactCard : styles.card}>
+  return <View style={compact ? styles.compactCard : styles.card}>
     {loading ? <View style={styles.row}><ActivityIndicator size="small" color={light ? '#68716b' : '#C9B7FF'} />
       <Text accessibilityLiveRegion="polite" style={[styles.text, light && styles.light]}>Preparing your check-in…</Text></View>
       : <Text style={[styles.text, light && styles.light]}>
-        {introduction ? formatMoodOpening(introduction, timeZone) : 'Take a moment to reflect on how the day felt overall.'}
+        {introduction ? formatMoodOpening(introduction, timeZone) : 'Take a moment to think back over your day.'}
       </Text>}
   </View>;
 }
