@@ -28,7 +28,7 @@ export function isProcessing(recording: RecordingMetadata) {
 }
 export function sessionProcessingMessage(recording: RecordingMetadata) {
   switch (recording.processingStatus ?? 'local') {
-    case 'local': return 'Saving your recording…';
+    case 'local': return 'Preparing to upload your recording…';
     case 'uploading': return 'Uploading your recording…';
     case 'transcribing': return 'Preparing the transcript…';
     case 'ready_for_insights': return 'Transcript ready. Preparing the session summary…';
@@ -36,6 +36,18 @@ export function sessionProcessingMessage(recording: RecordingMetadata) {
     case 'failed': return recording.processingError ?? 'Processing stopped before the session was ready.';
     default: return null;
   }
+}
+
+export function recordingHandoffState(recording: RecordingMetadata) {
+  if (recording.processingStatus === 'failed') return 'failed';
+  if (recording.processingStatus !== 'completed') return 'processing';
+  const result = recording.sessionInsights?.result;
+  return result?.status === 'draft' && result.sections.some(section => section.bullets.length > 0)
+    ? 'ready' : 'limited';
+}
+
+export function hasSessionTranscript(recording: RecordingMetadata) {
+  return Boolean(recording.transcriptTurns?.length || recording.transcript?.trim());
 }
 export function sortedSessions(recordings: RecordingMetadata[]) {
   return [...recordings].sort((a, b) => sessionDate(b).getTime() - sessionDate(a).getTime() || b.createdAt.localeCompare(a.createdAt));

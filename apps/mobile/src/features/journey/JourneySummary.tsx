@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { AccessibilityInfo, ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View, type ScrollView } from 'react-native';
+import { usePreventRemove } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Button, Card, typography } from '@/ui/components';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { PracticeIcon } from '@/ui/PracticeIcon';
 import { theme } from '@/ui/theme';
+import { Alert } from '@/ui/alert';
 import { ActivitySetupCard } from '../actions/ActivitySetupCard';
 import { PracticeSetupCard } from '../actions/PracticeSetupCard';
 import { RecordMoodSetupCard, type RecordMoodSessionState } from '../actions/RecordMoodSetupCard';
@@ -16,9 +18,10 @@ import { measurementLabels } from '../actions/moodSetup';
 import { practiceTitle } from '../actions/practiceFlowDomain';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { recordingRecovery } from '../recordings/recordingRecovery';
+import { SessionInsightsEditor } from '../recordings/SessionInsightsEditor';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
 import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
-import { formatDuration, isProcessing, sessionDate, sessionProcessingMessage } from './sessionPresentation';
+import { formatDuration, hasSessionTranscript, isProcessing, sessionDate, sessionProcessingMessage } from './sessionPresentation';
 import { actionReviewComplete, activityCandidates, isActionResolved, reviewableActionCandidates, summaryReviewRequest } from './sessionReviewDomain';
 
 type Candidate = ReturnType<typeof reviewableActionCandidates>[number];
@@ -30,11 +33,11 @@ function actionTitle(candidate: Candidate) {
   return candidate.agreed_activity || 'Do an enjoyable activity';
 }
 
-export function JourneySummary({ recording, onClose, onRecordAgain, justRecorded, initialActivityCandidateId, recordingDetails, transcript }: {
+export function JourneySummary({ recording, onClose, onRecordAgain, initialTranscriptOpen, initialActivityCandidateId, recordingDetails, transcript }: {
   recording: RecordingMetadata;
   onClose: () => void;
   onRecordAgain: () => void;
-  justRecorded: boolean;
+  initialTranscriptOpen: boolean;
   initialActivityCandidateId?: string;
   recordingDetails: ReactNode;
   transcript: ReactNode;
@@ -60,6 +63,9 @@ export function JourneySummary({ recording, onClose, onRecordAgain, justRecorded
       candidate.id === initialActivityCandidateId && candidate.type === 'do_enjoyable_or_meaningful_activity')
       ? activityCandidates(insights)[0]?.id : undefined);
   const [sourceId, setSourceId] = useState<string>();
+  const [transcriptOpen, setTranscriptOpen] = useState(initialTranscriptOpen);
+  const [editing, setEditing] = useState(false);
+  const [editorDirty, setEditorDirty] = useState(false);
   const [states, setStates] = useState<Record<string, ActionState>>({});
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<'retry' | 'missing_recording' | null>(null);
@@ -69,14 +75,48 @@ export function JourneySummary({ recording, onClose, onRecordAgain, justRecorded
   const [reviewError, setReviewError] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingReview = useRef(false);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const actionsAnchor = useRef<ComponentRef<typeof View>>(null);
+  const actionsOffset = useRef(0);
+  const returnToActions = useRef(false);
 
   const pending = candidates.filter(candidate => !isActionResolved(states[candidate.id]));
   const selected = candidates.find(candidate => candidate.id === selectedId);
   const sourceOpen = selected !== undefined && selected.id === sourceId;
   const actionsReady = Boolean(recordingId && draftId && loaded && !loadError);
   const missingServerRecording = loadError === 'missing_recording';
-  const shouldConfirm = Boolean(review && candidates.length && actionsReady && !processing && !failed &&
+  const showActions = !processing && !failed && candidates.length > 0;
+  const shouldConfirm = Boolean(showActions && actionsReady &&
     !pending.length && !confirmed && !confirmationError);
+
+  usePreventRemove(editing && editorDirty, ({ repeat }) => {
+    Alert.alert('Discard changes?', 'Your unsaved summary edits will be lost.', [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Discard', onPress: () => { setEditorDirty(false); repeat(); } },
+    ]);
+  });
+
+  function jumpToActions() {
+    const anchor = actionsAnchor.current;
+    if (Platform.OS === 'web' && anchor instanceof HTMLElement) {
+      anchor.scrollIntoView({ block: 'start', inline: 'nearest' });
+      anchor.focus({ preventScroll: true });
+      return;
+    }
+    scroll.current?.scrollTo({ y: actionsOffset.current, animated: false });
+    if (anchor) AccessibilityInfo.sendAccessibilityEvent(anchor, 'focus');
+  }
+
+  function closeAction() {
+    returnToActions.current = true;
+    setSourceId(undefined);
+    setSelectedId(undefined);
+  }
+
+  function closeEditor() {
+    setEditorDirty(false);
+    setEditing(false);
+  }
 
   useEffect(() => {
     if (processing || failed || !recordingId || !draftId || !candidates.length) return;
@@ -114,14 +154,15 @@ export function JourneySummary({ recording, onClose, onRecordAgain, justRecorded
   }, [draftId, recordingId, shouldConfirm, sourceVersion]);
 
   useEffect(() => {
-    if (!selected || !actionsReady || processing || failed || Platform.OS !== 'android') return;
+    if (Platform.OS !== 'android' || (!selected && (!transcriptOpen || initialTranscriptOpen))) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (sourceOpen) setSourceId(undefined);
-      else setSelectedId(undefined);
+      else if (selected) { returnToActions.current = true; setSelectedId(undefined); }
+      else setTranscriptOpen(false);
       return true;
     });
     return () => subscription.remove();
-  }, [actionsReady, failed, processing, selected, sourceOpen]);
+  }, [initialTranscriptOpen, selected, sourceOpen, transcriptOpen]);
 
   async function markReviewed() {
     if (!reviewRequest || savingReview.current || review) return;
@@ -130,7 +171,6 @@ export function JourneySummary({ recording, onClose, onRecordAgain, justRecorded
     setReviewError(false);
     try {
       await library.saveInsightsReview(recording, reviewRequest);
-      if (loaded) setSelectedId(current => current ?? pending[0]?.id);
     } catch {
       setReviewError(true);
     } finally {
@@ -139,18 +179,33 @@ export function JourneySummary({ recording, onClose, onRecordAgain, justRecorded
     }
   }
 
+  if (transcriptOpen) {
+    return <SessionReviewLayout>
+      {!initialTranscriptOpen ? <SessionBack label="Session review" onPress={() => setTranscriptOpen(false)} /> : null}
+      <Text accessibilityRole="header" style={styles.title}>Transcript</Text>
+      {transcript}
+    </SessionReviewLayout>;
+  }
+
+  if (editing && insights && draftId && reviewRequest && !processing && !failed) {
+    return <SessionInsightsEditor insights={{ ...insights, draft_id: draftId }} review={review}
+      layout={(content, footer) => <SessionReviewLayout avoidKeyboard footer={footer}>{content}</SessionReviewLayout>}
+      onCancel={closeEditor} onDirtyChange={setEditorDirty} saveLabel={review ? 'Save summary changes' : 'Mark summary reviewed'}
+      onSave={async request => {
+        await library.saveInsightsReview(recording, request);
+        setReviewError(false);
+        closeEditor();
+      }} />;
+  }
+
   if (selected && actionsReady && !processing && !failed) {
     const setup = {
       recordingId, draftId, sourceVersion,
-      onResolved: () => {
-        setSourceId(current => current === selected.id ? undefined : current);
-        setSelectedId(current => current === selected.id
-          ? pending.find(candidate => candidate.id !== selected.id)?.id : current);
-      },
+      onResolved: closeAction,
       layout: (content: ReactNode, footer?: ReactNode) => <>
         <View style={sourceOpen ? styles.hidden : styles.fill}>
           <SessionReviewLayout footer={footer}>
-            <SessionBack label="Session review" onPress={() => setSelectedId(undefined)} />
+            <SessionBack label="Session review" onPress={closeAction} />
             <Text style={styles.meta}>Action {candidates.indexOf(selected) + 1} of {candidates.length}</Text>
             {content}
           </SessionReviewLayout>
@@ -186,23 +241,22 @@ export function JourneySummary({ recording, onClose, onRecordAgain, justRecorded
   const visibleSections = sections.filter(section => section.bullets.length);
   const footer = processing || failed || !insights || limited ? undefined :
     missingServerRecording ? <Button label="Done" onPress={onClose} /> :
-    reviewError ? <Button label="Retry marking summary as reviewed" onPress={() => void markReviewed()} /> :
-    confirmationError ? <Button label="Retry saving action review" onPress={() => setConfirmationError(false)} /> :
-    !review && reviewRequest ? <Button label={saving ? 'Saving…' : 'Mark summary as reviewed'} disabled={saving}
+    !review && reviewRequest ? <Button label={saving ? 'Saving…' : 'Mark summary reviewed'} disabled={saving}
       onPress={() => void markReviewed()} /> :
-    pending.length && actionsReady ? <Button label={pending.length === 1 ? 'Review remaining action' : 'Review next action'}
-      onPress={() => setSelectedId(pending[0]?.id)} /> :
-    shouldConfirm ? <Button label="Saving action review…" disabled onPress={onClose} /> :
     !candidates.length || confirmed ? <Button label="Done" onPress={onClose} /> : undefined;
 
-  return <SessionReviewLayout footer={footer}>
+  return <SessionReviewLayout footer={footer} scrollRef={scroll}>
     <View style={styles.header}>
-      <SessionBack label="Timeline" onPress={onClose} />
       <Text style={styles.meta}>{date}</Text>
       <Text accessibilityRole="header" style={styles.title}>Session review</Text>
       <Text style={styles.meta}>{time} · {formatDuration(recording.durationMs)}</Text>
-      {justRecorded ? <Text aria-live="polite" style={styles.label}>Recording saved on this device.</Text> : null}
     </View>
+    {showActions || hasSessionTranscript(recording) || reviewRequest ? <View style={styles.tools}>
+      {showActions ? <ReviewTool label="Review actions" onPress={jumpToActions} /> : null}
+      {hasSessionTranscript(recording) ? <ReviewTool label="View transcript" onPress={() => setTranscriptOpen(true)} /> : null}
+      {!processing && !failed && reviewRequest ? <ReviewTool label="Edit summary" disabled={saving}
+        onPress={() => setEditing(true)} /> : null}
+    </View> : null}
 
     {processing || failed ? <View style={styles.status} accessibilityLiveRegion="polite">
       <View style={styles.row}>
@@ -219,8 +273,31 @@ export function JourneySummary({ recording, onClose, onRecordAgain, justRecorded
     </View> : null}
 
     {insights ? <>
-      {!processing && !failed && candidates.length ? <View style={styles.group}>
+      <View style={styles.group}>
         <View style={styles.heading}>
+          <Text accessibilityRole="header" style={[typography.heading, styles.copy]}>Session summary</Text>
+          <Text style={styles.badge}>{review ? 'Reviewed' : limited ? 'Limited summary' : 'Draft'}</Text>
+        </View>
+        <Card>
+          {insights.result.coverage_note ? <Text style={[styles.meta, styles.coverage]}>{insights.result.coverage_note}</Text> : null}
+          {limited ? <Text style={typography.body}>There wasn’t enough recorded information for a reliable summary.</Text> :
+            visibleSections.map((section, index) => <View key={section.key} style={[styles.section, index > 0 && styles.divider]}>
+              <Text accessibilityRole="header" style={styles.label}>{section.heading}</Text>
+              {section.bullets.map((bullet, bulletIndex) => <View key={bulletIndex} style={styles.bullet}>
+                <Text style={styles.actionStatus}>•</Text><Text selectable style={styles.bulletText}>{bullet}</Text>
+              </View>)}
+            </View>)}
+          {!limited && !visibleSections.length ? <Text style={typography.body}>No summary points are available.</Text> : null}
+        </Card>
+      </View>
+      {showActions ? <View style={styles.group} onLayout={event => {
+        actionsOffset.current = event.nativeEvent.layout.y;
+        if (returnToActions.current) {
+          returnToActions.current = false;
+          jumpToActions();
+        }
+      }}>
+        <View ref={actionsAnchor} tabIndex={-1} style={styles.heading}>
           <Text accessibilityRole="header" style={[typography.heading, styles.copy]}>
             {missingServerRecording ? 'Action reviews unavailable' :
               actionsReady && !pending.length ? 'Actions reviewed' : 'Actions to review'}
@@ -246,7 +323,8 @@ export function JourneySummary({ recording, onClose, onRecordAgain, justRecorded
               {actionsReady ? <Text style={styles.actionStatus}>{label}</Text> : null}
             </View>;
             return !actionsReady || resolved ? <View key={candidate.id}>{row}</View> :
-              <Pressable key={candidate.id} accessibilityRole="button" onPress={() => setSelectedId(candidate.id)}>{row}</Pressable>;
+              <Pressable key={candidate.id} accessibilityRole="button" accessibilityLabel={`Review ${actionTitle(candidate)}`}
+                onPress={() => setSelectedId(candidate.id)}>{row}</Pressable>;
           })}
         </Card>
         {!actionsReady && recordingId && draftId && !loadError ? <ActivityIndicator color={theme.colors.accent} accessibilityLabel="Loading action reviews" /> : null}
@@ -261,33 +339,26 @@ export function JourneySummary({ recording, onClose, onRecordAgain, justRecorded
           setLoadError(null);
           setLoadAttempt(value => value + 1);
         }} /> : null}
+        {confirmationError ? <>
+          <Text accessibilityRole="alert" style={typography.error}>Couldn’t finish saving the action review.</Text>
+          <Button secondary label="Retry saving action review" onPress={() => setConfirmationError(false)} />
+        </> : null}
       </View> : null}
 
-      <View style={styles.group}>
-        <View style={styles.heading}>
-          <Text accessibilityRole="header" style={[typography.heading, styles.copy]}>Session summary</Text>
-          <Text style={styles.badge}>{review ? '✓ Reviewed' : limited ? 'Limited summary' : reviewRequest ? 'Ready to review' : 'Draft'}</Text>
-        </View>
-        <Card>
-          {insights.result.coverage_note ? <Text style={styles.meta}>{insights.result.coverage_note}</Text> : null}
-          {limited ? <Text style={typography.body}>There wasn’t enough recorded information for a reliable summary.</Text> :
-            visibleSections.map((section, index) => <View key={section.key} style={[styles.section, index > 0 && styles.divider]}>
-              <Text accessibilityRole="header" style={styles.label}>{section.heading}</Text>
-              {section.bullets.map((bullet, bulletIndex) => <View key={bulletIndex} style={styles.bullet}>
-                <Text style={styles.actionStatus}>•</Text><Text selectable style={styles.bulletText}>{bullet}</Text>
-              </View>)}
-            </View>)}
-          {!limited && !visibleSections.length ? <Text style={typography.body}>No summary points are available.</Text> : null}
-        </Card>
-      </View>
       {insights.result.review_flags.some(flag => flag.code === 'missing_action_detail' &&
         flag.detail.startsWith('An activity action was omitted')) ?
         <Text style={typography.body}>An activity couldn’t be verified. Check the transcript if you expected it here.</Text> : null}
       {reviewError ? <Text accessibilityRole="alert" style={typography.error}>Couldn’t mark the summary as reviewed.</Text> : null}
-      {confirmationError ? <Text accessibilityRole="alert" style={typography.error}>Couldn’t finish saving the action review.</Text> : null}
     </> : null}
     {recordingDetails}
   </SessionReviewLayout>;
+}
+
+function ReviewTool({ label, disabled = false, onPress }: { label: string; disabled?: boolean; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [styles.tool, (pressed || disabled) && styles.dim]}>
+    <Text style={styles.actionStatus}>{label}</Text>
+  </Pressable>;
 }
 
 const styles = StyleSheet.create({
@@ -299,6 +370,10 @@ const styles = StyleSheet.create({
   label: { color: theme.colors.ink, fontSize: 15, fontWeight: '700' },
   copy: { flex: 1 },
   group: { gap: 10 },
+  tools: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tool: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: theme.colors.line, borderRadius: 12 },
+  dim: { opacity: 0.65 },
+  coverage: { backgroundColor: theme.colors.soft, borderLeftWidth: 2, borderLeftColor: theme.colors.accent, padding: 10 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   actionRow: { minHeight: 44 },

@@ -1,21 +1,27 @@
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { ComponentRef, ReactNode, Ref } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { theme } from '@/ui/theme';
 
-export function SessionReviewLayout({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
-  return <View style={styles.page}>
+export function SessionReviewLayout({ children, footer, scrollRef, avoidKeyboard = false }: {
+  children: ReactNode; footer?: ReactNode; scrollRef?: Ref<ComponentRef<typeof ScrollView>>; avoidKeyboard?: boolean;
+}) {
+  const content = <>
     <ScrollView
+      ref={scrollRef}
       style={styles.page}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled">
       {children}
     </ScrollView>
     {footer ? <View style={styles.footer}>{footer}</View> : null}
-  </View>;
+  </>;
+  return avoidKeyboard && Platform.OS === 'ios'
+    ? <KeyboardAvoidingView behavior="padding" style={styles.page}>{content}</KeyboardAvoidingView>
+    : <View style={styles.page}>{content}</View>;
 }
 
 export function SessionBack({ label, onPress }: { label: string; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" onPress={onPress} style={styles.back}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.back}>
     <Text style={styles.backText}>‹  {label}</Text>
   </Pressable>;
 }

@@ -22,7 +22,7 @@ export function ReviewSessionTodo() {
   const description = summaryReviewed ? 'Action review to finish' :
     count ? `Summary and ${count} ${count === 1 ? 'action' : 'actions'} to review` : 'Summary to review';
   return <TodoRow kind="session" title="Review session" subtitle={description}
-    onPress={() => router.push({ pathname: '/session/[id]', params: { id: recording.id } })} />;
+    onPress={() => router.push({ pathname: '/session/[id]', params: { id: recording.id, fromToday: '1' } })} />;
 }
 
 const styles = StyleSheet.create({

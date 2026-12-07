@@ -8,46 +8,60 @@ import { Button, Card, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
-import { MoodiHeader } from '../shell/MoodiHeader';
 import { useMoodiPanel } from '../shell/MoodiPanel';
 import { JourneySummary } from './JourneySummary';
 import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
 import { formatDuration, isProcessing } from './sessionPresentation';
 
 export function SessionScreen() {
-  const { id, activityCandidateId, justRecorded } = useLocalSearchParams<{ id: string; activityCandidateId?: string; justRecorded?: string }>();
+  const { id, activityCandidateId, fromMoodi, fromToday, view } = useLocalSearchParams<{
+    id: string; activityCandidateId?: string; fromMoodi?: string; fromToday?: string; view?: string;
+  }>();
   const library = useSharedRecordingLibrary();
   const { generateInsights } = library;
   const { openRecordingPrompt } = useMoodiPanel();
   const router = useRouter();
   const recording = library.recordings.find(item => item.id === id);
-  const back = () => router.dismissTo('/journey');
+  const returnsToMoodi = fromMoodi === '1';
+  const returnsToToday = fromToday === '1';
+  const back = () => {
+    if (returnsToMoodi && recording) {
+      library.showRecordingHandoff(recording.id);
+      openRecordingPrompt();
+    }
+    if ((returnsToMoodi || returnsToToday) && router.canGoBack()) router.back();
+    else router.dismissTo(returnsToMoodi || returnsToToday ? '/moodi' : '/journey');
+  };
 
   useEffect(() => {
     if (recording?.processingStatus === 'local') generateInsights(recording);
   }, [generateInsights, recording]);
 
   return <SafeAreaView style={styles.page}>
-    <MoodiHeader showDemoReset={false} />
+    <View style={styles.navigation}>
+      <SessionBack label={returnsToMoodi ? 'Back to Moodi' : returnsToToday ? 'Back to Today' : 'Timeline'} onPress={back} />
+    </View>
     {library.isLoading ? <ActivityIndicator color={theme.colors.accent} accessibilityLabel="Loading session" /> :
       recording ? <JourneySummary
         key={`${recording.id}:${recording.backendRecordingId ?? ''}:${recording.sessionInsights?.draft_id ?? ''}:${recording.sessionInsights?.source_version ?? ''}`}
         recording={recording}
         onClose={back}
-        onRecordAgain={() => { back(); openRecordingPrompt(); }}
-        justRecorded={justRecorded === '1'}
+        onRecordAgain={() => {
+          back();
+          library.clearRecordingHandoff();
+          openRecordingPrompt();
+        }}
+        initialTranscriptOpen={view === 'transcript'}
         initialActivityCandidateId={activityCandidateId}
         recordingDetails={<RecordingDetails recording={recording} />}
         transcript={<Transcript recording={recording} />}
       /> : <SessionReviewLayout>
-        <SessionBack label="Timeline" onPress={back} />
         <Text accessibilityRole="header" style={typography.title}>Session unavailable</Text>
       </SessionReviewLayout>}
   </SafeAreaView>;
 }
 
 function RecordingDetails({ recording }: { recording: RecordingMetadata }) {
-  const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const library = useSharedRecordingLibrary();
   const busy = library.hasActiveSession || library.isBusy;
@@ -69,15 +83,6 @@ function RecordingDetails({ recording }: { recording: RecordingMetadata }) {
         <View style={styles.copy}><Text style={styles.label}>Session audio</Text>
           <Text style={styles.meta}>{formatDuration(recording.durationMs)} · {playing ? 'Playing' : 'Saved'}</Text></View>
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: transcriptOpen }}
-        style={[styles.row, styles.divider]} onPress={() => setTranscriptOpen(value => !value)}>
-        <View style={styles.icon}>
-          <SymbolView name={{ ios: 'doc.text', android: 'description', web: 'description' }} size={18} tintColor={theme.colors.accent} />
-        </View>
-        <Text style={[styles.label, styles.copy]}>Transcript</Text>
-        <Text style={styles.meta}>{transcriptOpen ? '⌄' : '›'}</Text>
-      </Pressable>
-      {transcriptOpen ? <Transcript recording={recording} /> : null}
     </Card>
     {library.error ? <Text accessibilityRole="alert" style={typography.error}>{library.error}</Text> : null}
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: optionsOpen }}
@@ -106,10 +111,10 @@ function Transcript({ recording }: { recording: RecordingMetadata }) {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: theme.colors.background },
+  page: { flex: 1, backgroundColor: theme.colors.surface },
+  navigation: { paddingHorizontal: theme.spacing.large, borderBottomWidth: 1, borderBottomColor: theme.colors.line },
   recording: { gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
-  divider: { borderTopWidth: 1, borderTopColor: theme.colors.line, paddingTop: 12 },
   icon: {
     width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
     backgroundColor: theme.colors.soft,

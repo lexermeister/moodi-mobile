@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isProcessing, sessionDate, sessionProcessingMessage, sessionStatus, sortedSessions } from '../src/features/journey/sessionPresentation.ts';
+import { hasSessionTranscript, isProcessing, recordingHandoffState, sessionDate, sessionProcessingMessage, sessionStatus, sortedSessions } from '../src/features/journey/sessionPresentation.ts';
 const recording = (id, overrides = {}) => ({ id, createdAt: '2026-11-13T15:00:00Z', durationMs: 60000, sizeBytes: 100, fileName: `${id}.m4a`, ...overrides });
 test('sorts by session calendar day, breaks ties by capture time, and preserves the library order', () => {
   const records = [recording('older', { sessionDate: '2026-11-01' }), recording('later'), recording('earlier', { createdAt: '2026-11-13T12:00:00Z' })];
@@ -21,11 +21,23 @@ test('handles legacy local sessions and insufficient source without implying a c
   assert.equal(sessionStatus(recording('partial', { sessionInsights: { result: { status: 'insufficient_source' } } })), 'Limited summary');
 });
 test('describes each automatic processing stage and treats the transcript handoff as busy', () => {
-  assert.equal(sessionProcessingMessage(recording('saved')), 'Saving your recording…');
+  assert.equal(sessionProcessingMessage(recording('saved')), 'Preparing to upload your recording…');
   assert.equal(sessionProcessingMessage(recording('upload', { processingStatus: 'uploading' })), 'Uploading your recording…');
   assert.equal(sessionProcessingMessage(recording('transcript', { processingStatus: 'transcribing' })), 'Preparing the transcript…');
   assert.equal(sessionProcessingMessage(recording('summary', { processingStatus: 'generating_insights' })), 'Generating the session summary…');
   assert.equal(isProcessing(recording('handoff', { processingStatus: 'ready_for_insights' })), true);
   assert.equal(sessionProcessingMessage(recording('failure', { processingStatus: 'failed', processingError: 'Network unavailable' })), 'Network unavailable');
   assert.equal(sessionProcessingMessage(recording('ready', { processingStatus: 'completed' })), null);
+});
+
+test('only a completed recording with summary text gets the review handoff', () => {
+  const insights = { result: { status: 'draft', sections: [{ bullets: [{ text: 'A summary point' }] }] } };
+  const item = recording('handoff', { processingStatus: 'completed', sessionInsights: insights });
+  assert.equal(recordingHandoffState(item), 'ready');
+  assert.equal(recordingHandoffState({ ...item, processingStatus: 'generating_insights' }), 'processing');
+  assert.equal(recordingHandoffState({ ...item, processingStatus: 'failed' }), 'failed');
+  assert.equal(recordingHandoffState({ ...item, sessionInsights: { result: { status: 'insufficient_source', sections: [] } } }), 'limited');
+  assert.equal(recordingHandoffState({ ...item, sessionInsights: { result: { status: 'draft', sections: [] } } }), 'limited');
+  assert.equal(hasSessionTranscript({ ...item, transcript: '   ' }), false);
+  assert.equal(hasSessionTranscript({ ...item, transcriptTurns: [{ role: 'client', text: 'Synthetic transcript' }] }), true);
 });

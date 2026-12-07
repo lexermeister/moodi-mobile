@@ -1,8 +1,7 @@
 import { PracticeActionFlow, type PracticeFlowStep } from '../actions/PracticeActionFlow';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
-import { Animated, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
 import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { MoodEntryWizard } from '../actions/MoodEntryWizard';
@@ -12,7 +11,9 @@ import { openDailyMoodEntry, openMoodReminder } from '../actions/actionsApi';
 import type { MoodReminder } from '../actions/moodReminderDomain';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { RecordingConsentPrompt } from '../recordings/RecordingConsentPrompt';
+import { recordingRecovery } from '../recordings/recordingRecovery';
 import { formatDuration } from '../journey/sessionPresentation';
+import { RecordingHandoff } from './RecordingHandoff';
 import { RecordingWaveform } from './RecordingWaveform';
 import { maxMoodiPanelWidth, moodiLauncherWidth, useMoodiRecordingMotion } from './useMoodiRecordingMotion';
 
@@ -100,20 +101,24 @@ export function MoodiPanel() {
   const { practiceSession, practiceStep, setPracticeStep, closePracticeCheckIn, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityStep, setActivityStep, closeMoodCheckIn,
     closeActivityCheckIn, moodOpening, moodOpenError } = useMoodiPanel();
   const library = useSharedRecordingLibrary();
-  const { consumePendingReview, pendingReviewId, recordingSaveFailed } = library;
+  const { finishedRecordingId, recordingSaveFailed } = library;
   const insets = useSafeAreaInsets();
-  const router = useRouter();
-  const [appState, setAppState] = useState(AppState.currentState);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [waveformProgress] = useState(() => new Animated.Value(0));
+  const [newRecordingForId, setNewRecordingForId] = useState<string | null>(null);
   const active = library.hasActiveSession || library.isBusy;
   const showRecordingControls = library.hasActiveSession && !library.isStarting;
+  const finishedRecording = library.recordings.find(recording => recording.id === finishedRecordingId);
+  const showHandoff = library.isStopping || (!active && Boolean(finishedRecording) && newRecordingForId !== finishedRecordingId);
+  const canStartAnother = showHandoff && !active && finishedRecording && recordingRecovery(finishedRecording)?.action !== 'record';
+  const startAnother = () => setNewRecordingForId(finishedRecordingId);
   const recordingStatus = library.isStopping ? 'Saving your recording…'
     : library.isTransitioning ? (library.isPaused ? 'Resuming recording…' : 'Pausing recording…')
       : library.isPaused ? 'Recording paused' : 'Recording in progress';
   const recordedDuration = formatDuration(library.durationMs).padStart(5, '0');
   const launcherLabel = open ? 'Minimize Moodi'
-    : showRecordingControls ? `Open recording controls, ${recordingStatus}`
+    : showHandoff ? 'Open recording update in Moodi'
+      : showRecordingControls ? `Open recording controls, ${recordingStatus}`
       : active ? 'Open recording controls' : 'Ask Moodi';
   const errorMessage = library.error ? <Text accessibilityRole="alert" aria-live="assertive" style={styles.copy}>{library.error}</Text> : null;
   const recordingPanelOpen = open && !practiceSession && !moodSession && !activityActionId;
@@ -121,25 +126,15 @@ export function MoodiPanel() {
   const launcher = useRef<ComponentRef<typeof Pressable>>(null);
   const closePanel = () => {
     Keyboard.dismiss();
+    setNewRecordingForId(null);
     setOpen(false);
     if (Platform.OS === 'web') launcher.current?.focus();
   };
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', setAppState);
-    return () => subscription.remove();
-  }, []);
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', event => setKeyboardHeight(event.endCoordinates.height));
     const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
     return () => { show.remove(); hide.remove(); };
   }, []);
-  useEffect(() => {
-    if (!pendingReviewId || appState !== 'active' || AppState.currentState !== 'active') return;
-    const recordingId = pendingReviewId;
-    consumePendingReview();
-    setOpen(false);
-    router.push({ pathname: '/session/[id]', params: { id: recordingId, justRecorded: '1' } });
-  }, [appState, consumePendingReview, pendingReviewId, router, setOpen]);
   useEffect(() => {
     if (recordingSaveFailed) openRecordingPrompt();
   }, [openRecordingPrompt, recordingSaveFailed]);
@@ -164,6 +159,9 @@ export function MoodiPanel() {
       style={[styles.panelReveal, motion.revealing && { width: motion.revealWidth, overflow: 'hidden' }]}>
       <View style={[styles.panel, motion.panelWidth > 0 && { width: motion.panelWidth }]}>
         <View style={styles.header}>
+          {canStartAnother ? <Pressable accessibilityRole="button" onPress={startAnother} style={styles.newRecording}>
+            <Text style={styles.copy}>New recording</Text>
+          </Pressable> : null}
           <Pressable accessibilityRole="button" accessibilityLabel="Minimize Moodi" onPress={closePanel} style={styles.close}>
             <Text style={styles.copy}>−</Text>
           </Pressable>
@@ -172,7 +170,7 @@ export function MoodiPanel() {
           {moodOpening ? <Text accessibilityLiveRegion="polite" style={styles.copy}>Opening your check-in…</Text> : null}
           {moodOpenError ? <Text accessibilityRole="alert" style={styles.copy}>{moodOpenError}</Text> : null}
           {recordingSaveFailed ? errorMessage : null}
-          {showRecordingControls ? <>
+          {showHandoff ? <RecordingHandoff recording={finishedRecording} onRecordAgain={startAnother} /> : showRecordingControls ? <>
             <Text accessibilityRole="header" aria-live="polite" style={styles.recordingStatus}>{recordingStatus}</Text>
             <View style={styles.callCard}>
               <RecordingWaveform progress={waveformProgress} animating={library.isRecording && !motion.reduceMotion} />
@@ -235,6 +233,7 @@ const styles = StyleSheet.create({
     shadowRadius: 18, elevation: 10 },
   hidden: { display: 'none' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
+  newRecording: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
   close: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
   panelContent: { gap: 16, paddingBottom: 4, paddingTop: 8 },
   recordingStatus: {

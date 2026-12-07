@@ -112,7 +112,7 @@ export function useRecordingLibrary() {
     known: false,
   });
   const [recordingEvent, setRecordingEvent] = useState<RecordingStatus | null>(null);
-  const [pendingReviewId, setPendingReviewId] = useState<string | null>(null);
+  const [finishedRecordingId, setFinishedRecordingId] = useState<string | null>(null);
 
   const busyRef = useRef(false);
   const playbackBusyRef = useRef(false);
@@ -285,7 +285,7 @@ export function useRecordingLibrary() {
                 : 'Saved. Preparing your session review.',
           );
           setError(null);
-          setPendingReviewId(recording.id);
+          setFinishedRecordingId(recording.id);
           void processRecording(recording);
           return recording;
         }, resetAudioSession, event);
@@ -320,6 +320,7 @@ export function useRecordingLibrary() {
     setRecordingEvent(null);
     setError(null);
     setRecordingSaveFailed(false);
+    setFinishedRecordingId(null);
     setNotice(null);
     setMicrophoneDenied(false);
 
@@ -411,7 +412,7 @@ export function useRecordingLibrary() {
     void finishRecording('button');
   }, [finishRecording]);
 
-  const consumePendingReview = useCallback(() => setPendingReviewId(null), []);
+  const clearRecordingHandoff = useCallback(() => setFinishedRecordingId(null), []);
 
   const togglePlayback = useCallback(
     async (recording: RecordingMetadata) => {
@@ -465,6 +466,7 @@ export function useRecordingLibrary() {
         }
         await deletePersistedRecording(recording);
         setRecordings((current) => current.filter((item) => item.id !== recording.id));
+        setFinishedRecordingId(current => current === recording.id ? null : current);
         setNotice('Recording deleted');
         setError(null);
       } catch (deleteError) {
@@ -487,7 +489,7 @@ export function useRecordingLibrary() {
       await clearPreSessionNote();
       setRecordings([]);
       setLoadStatus('loaded');
-      setPendingReviewId(null);
+      setFinishedRecordingId(null);
       setError(null);
       setNotice(null);
       setRecordingSaveFailed(false);
@@ -641,7 +643,7 @@ export function useRecordingLibrary() {
   );
 
   return {
-    consumePendingReview,
+    clearRecordingHandoff,
     deleteRecording,
     durationMs: phase === 'recording'
       ? Math.max(session.durationMs, recorderState.durationMillis) : session.durationMs,
@@ -665,9 +667,10 @@ export function useRecordingLibrary() {
     resumeRecording,
     startRecording,
     stopRecording,
-    pendingReviewId,
+    finishedRecordingId,
     playingId: playerStatus.playing ? playingId : null,
     recordings,
+    showRecordingHandoff: setFinishedRecordingId,
     restartDemo,
     generateInsights,
     saveInsightsReview,

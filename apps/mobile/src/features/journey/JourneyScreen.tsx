@@ -62,7 +62,7 @@ function RecordedActions({ period, entries, onSelect, initiallyOpen = false }: T
 
 export function JourneyScreen() {
   const library = useSharedRecordingLibrary();
-  const { openRecordingPrompt, entryVersion, openPracticeCheckIn } = useMoodiPanel();
+  const { entryVersion, openPracticeCheckIn } = useMoodiPanel();
   const router = useRouter();
   const [selected, setSelected] = useState<JourneyActionEntry | null>(null);
   const { data, error, loading: actionsLoading, retry } = useFocusedActionData(loadRecordedActions, entryVersion);
@@ -114,8 +114,7 @@ export function JourneyScreen() {
     </View>
     {!library.isLoading && !actionsLoading && !actionsError && !sessions.length && !groups[0].length ? <Card>
       <Text style={typography.heading}>Your journey starts here</Text>
-      <Text style={typography.body}>Record a session with Moodi. Once saved, you can return to it here.</Text>
-      <Button label="Record a session" onPress={openRecordingPrompt} />
+      <Text style={typography.body}>Use the Moodi button to record a session. Saved sessions appear here.</Text>
     </Card> : null}
     {selected?.kind === 'mood' ? <MoodEntryDetail entry={selected.entry} onClose={() => setSelected(null)} /> : null}
     {selected?.kind === 'practice' ? <PracticeAttemptDetail attempt={selected.attempt}
