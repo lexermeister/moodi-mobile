@@ -57,6 +57,7 @@ export function useMoodiRecordingMotion(open: boolean) {
   const panelWidth = Math.min(layerWidth, maxMoodiPanelWidth);
   return {
     setLayerWidth,
+    reduceMotion,
     panelWidth,
     revealing: canAnimate && !revealed,
     revealWidth: reveal.interpolate({ inputRange: [0, 1], outputRange: [0, panelWidth] }),

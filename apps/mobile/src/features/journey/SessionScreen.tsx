@@ -15,7 +15,7 @@ import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
 import { formatDuration, isProcessing } from './sessionPresentation';
 
 export function SessionScreen() {
-  const { id, activityCandidateId } = useLocalSearchParams<{ id: string; activityCandidateId?: string }>();
+  const { id, activityCandidateId, justRecorded } = useLocalSearchParams<{ id: string; activityCandidateId?: string; justRecorded?: string }>();
   const library = useSharedRecordingLibrary();
   const { generateInsights } = library;
   const { openRecordingPrompt } = useMoodiPanel();
@@ -35,6 +35,7 @@ export function SessionScreen() {
         recording={recording}
         onClose={back}
         onRecordAgain={() => { back(); openRecordingPrompt(); }}
+        justRecorded={justRecorded === '1'}
         initialActivityCandidateId={activityCandidateId}
         recordingDetails={<RecordingDetails recording={recording} />}
         transcript={<Transcript recording={recording} />}

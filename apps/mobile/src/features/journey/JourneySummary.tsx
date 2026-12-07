@@ -30,10 +30,11 @@ function actionTitle(candidate: Candidate) {
   return candidate.agreed_activity || 'Do an enjoyable activity';
 }
 
-export function JourneySummary({ recording, onClose, onRecordAgain, initialActivityCandidateId, recordingDetails, transcript }: {
+export function JourneySummary({ recording, onClose, onRecordAgain, justRecorded, initialActivityCandidateId, recordingDetails, transcript }: {
   recording: RecordingMetadata;
   onClose: () => void;
   onRecordAgain: () => void;
+  justRecorded: boolean;
   initialActivityCandidateId?: string;
   recordingDetails: ReactNode;
   transcript: ReactNode;
@@ -200,6 +201,7 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialActiv
       <Text style={styles.meta}>{date}</Text>
       <Text accessibilityRole="header" style={styles.title}>Session review</Text>
       <Text style={styles.meta}>{time} · {formatDuration(recording.durationMs)}</Text>
+      {justRecorded ? <Text aria-live="polite" style={styles.label}>Recording saved on this device.</Text> : null}
     </View>
 
     {processing || failed ? <View style={styles.status} accessibilityLiveRegion="polite">

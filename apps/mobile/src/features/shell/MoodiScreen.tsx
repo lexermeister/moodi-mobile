@@ -11,15 +11,15 @@ import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvide
 import { TodoRow } from '@/ui/TodoRow';
 
 export function MoodiScreen() {
-  const { entryVersion, setOpen } = useMoodiPanel();
+  const { entryVersion, openRecordingPrompt } = useMoodiPanel();
   const library = useSharedRecordingLibrary();
   const recordingActive = library.hasActiveSession;
   return <Page>
     <View><Text style={typography.body}>{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</Text>
       <Text style={typography.title}>Today</Text></View>
     <View style={styles.todo}><Text style={typography.heading}>To do</Text>
-      {recordingActive ? <TodoRow kind="recording" title={library.isPaused ? 'Session paused' : library.isStopping ? 'Saving session' : 'Recording session'}
-        subtitle={library.isPaused ? 'Open Moodi to resume or stop' : 'Open Moodi to see the session'} onPress={() => setOpen(true)} /> : <ReviewSessionTodo />}
+      {recordingActive ? <TodoRow kind="recording" title={library.isStopping ? 'Saving your recording…' : library.isPaused ? 'Recording paused' : library.isStarting ? 'Preparing the microphone…' : 'Recording in progress'}
+        subtitle="Open recording controls" onPress={openRecordingPrompt} /> : <ReviewSessionTodo />}
       <TodayMoodActions refreshKey={entryVersion} />
       <TodayActivityActions refreshKey={entryVersion} />
       <TodayPracticeActions refreshKey={entryVersion} />

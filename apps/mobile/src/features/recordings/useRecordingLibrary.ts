@@ -102,6 +102,7 @@ export function useRecordingLibrary() {
   const isLoading = loadStatus === 'loading';
   const [isRestartingDemo, setIsRestartingDemo] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [recordingSaveFailed, setRecordingSaveFailed] = useState(false);
   const [microphoneDenied, setMicrophoneDenied] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
@@ -290,7 +291,8 @@ export function useRecordingLibrary() {
         }, resetAudioSession, event);
       } catch (finishError) {
         setNotice(null);
-        setError(messageFrom(finishError, 'The recording could not be finalized.'));
+        setError(`I couldn’t save your recording. ${messageFrom(finishError, 'Try recording again.')}`);
+        setRecordingSaveFailed(true);
         return null;
       } finally {
         startedAtRef.current = null;
@@ -317,6 +319,7 @@ export function useRecordingLibrary() {
     updatePhase('starting');
     setRecordingEvent(null);
     setError(null);
+    setRecordingSaveFailed(false);
     setNotice(null);
     setMicrophoneDenied(false);
 
@@ -487,6 +490,7 @@ export function useRecordingLibrary() {
       setPendingReviewId(null);
       setError(null);
       setNotice(null);
+      setRecordingSaveFailed(false);
       setMicrophoneDenied(false);
     } finally {
       resettingDemoRef.current = false;
@@ -648,6 +652,7 @@ export function useRecordingLibrary() {
     isTransitioning: phase === 'pausing' || phase === 'resuming',
     isLoading,
     recordingsLoadFailed: loadStatus === 'failed',
+    recordingSaveFailed,
     isRecording: phase === 'recording',
     isRestartingDemo,
     isStarting: phase === 'starting',

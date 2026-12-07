@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { useEffect } from 'react';
+import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 
 const barHeights = [12, 25, 43, 34, 66, 51, 76, 49, 69, 36, 51, 30, 14];
 const pulsePatterns = [
@@ -8,16 +8,14 @@ const pulsePatterns = [
   [0.8, 1.1, 0.65, 1.2, 0.8],
 ];
 
-export function RecordingWaveform({ animating = true }: { animating?: boolean }) {
-  const [progress] = useState(() => new Animated.Value(0));
-
+export function RecordingWaveform({ progress, animating }: { progress: Animated.Value; animating: boolean }) {
   useEffect(() => {
     if (!animating) return;
     const animation = Animated.loop(Animated.timing(progress, {
       toValue: 1,
       duration: 1400,
       easing: Easing.linear,
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== 'web',
     }));
     animation.start();
     return () => animation.stop();
@@ -34,6 +32,6 @@ export function RecordingWaveform({ animating = true }: { animating?: boolean })
 }
 
 const styles = StyleSheet.create({
-  waveform: { height: 88, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  waveform: { height: 80, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   bar: { width: 5, borderRadius: 3, backgroundColor: '#C6B4FF' },
 });

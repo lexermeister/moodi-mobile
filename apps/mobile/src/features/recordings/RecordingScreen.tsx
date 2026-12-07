@@ -132,7 +132,7 @@ export function RecordingScreen() {
               : library.isTransitioning
                 ? 'Updating recording…'
                 : library.isRecording
-                  ? 'Recording in the foreground'
+                  ? 'Recording in progress'
                   : library.isStarting
                     ? 'Preparing microphone…'
                     : library.isBusy

@@ -1,9 +1,8 @@
 import { PracticeActionFlow, type PracticeFlowStep } from '../actions/PracticeActionFlow';
-import { createContext, useContext, useEffect, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
 import { Animated, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { MoodEntryWizard } from '../actions/MoodEntryWizard';
@@ -79,15 +78,15 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   const openPracticeCheckIn = (actionId: string, attemptId?: string) => { ++moodRequest.current; setMoodOpening(false); setMoodSession(null); setActivityActionId(null); setPracticeStep('agreement'); setPracticeSession({ actionId, attemptId }); setOpen(true); };
   const closePracticeCheckIn = () => { setPracticeSession(null); setOpen(false); setEntryVersion(value => value + 1); };
   const practiceSaved = () => setEntryVersion(value => value + 1);
-  const clearPanelFlow = () => {
+  const clearPanelFlow = useCallback(() => {
     ++moodRequest.current;
     setMoodOpening(false);
     setMoodOpenError(null);
     setPracticeSession(null);
     setMoodSession(null);
     setActivityActionId(null);
-  };
-  const openRecordingPrompt = () => { clearPanelFlow(); setOpen(true); };
+  }, []);
+  const openRecordingPrompt = useCallback(() => { clearPanelFlow(); setOpen(true); }, [clearPanelFlow]);
   const resetPanel = () => { clearPanelFlow(); setOpen(false); setEntryVersion(value => value + 1); };
   return <PanelContext.Provider value={{ practiceSession, practiceStep, setPracticeStep, openPracticeCheckIn, closePracticeCheckIn, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityStep, setActivityStep, openMoodCheckIn,
     openActivityCheckIn, closeMoodCheckIn, closeActivityCheckIn, resetPanel, entryVersion, moodOpening, moodOpenError }}>{children}</PanelContext.Provider>;
@@ -98,15 +97,25 @@ export function useMoodiPanel() {
   return value;
 }
 export function MoodiPanel() {
-  const { practiceSession, practiceStep, setPracticeStep, closePracticeCheckIn, practiceSaved, open, setOpen, moodSession, activityActionId, activityStep, setActivityStep, closeMoodCheckIn,
+  const { practiceSession, practiceStep, setPracticeStep, closePracticeCheckIn, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityStep, setActivityStep, closeMoodCheckIn,
     closeActivityCheckIn, moodOpening, moodOpenError } = useMoodiPanel();
   const library = useSharedRecordingLibrary();
-  const { consumePendingReview, pendingReviewId } = library;
+  const { consumePendingReview, pendingReviewId, recordingSaveFailed } = library;
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [appState, setAppState] = useState(AppState.currentState);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [waveformProgress] = useState(() => new Animated.Value(0));
   const active = library.hasActiveSession || library.isBusy;
+  const showRecordingControls = library.hasActiveSession && !library.isStarting;
+  const recordingStatus = library.isStopping ? 'Saving your recording…'
+    : library.isTransitioning ? (library.isPaused ? 'Resuming recording…' : 'Pausing recording…')
+      : library.isPaused ? 'Recording paused' : 'Recording in progress';
+  const recordedDuration = formatDuration(library.durationMs).padStart(5, '0');
+  const launcherLabel = open ? 'Minimize Moodi'
+    : showRecordingControls ? `Open recording controls, ${recordingStatus}`
+      : active ? 'Open recording controls' : 'Ask Moodi';
+  const errorMessage = library.error ? <Text accessibilityRole="alert" aria-live="assertive" style={styles.copy}>{library.error}</Text> : null;
   const recordingPanelOpen = open && !practiceSession && !moodSession && !activityActionId;
   const motion = useMoodiRecordingMotion(recordingPanelOpen);
   const launcher = useRef<ComponentRef<typeof Pressable>>(null);
@@ -129,8 +138,11 @@ export function MoodiPanel() {
     const recordingId = pendingReviewId;
     consumePendingReview();
     setOpen(false);
-    router.push({ pathname: '/session/[id]', params: { id: recordingId } });
+    router.push({ pathname: '/session/[id]', params: { id: recordingId, justRecorded: '1' } });
   }, [appState, consumePendingReview, pendingReviewId, router, setOpen]);
+  useEffect(() => {
+    if (recordingSaveFailed) openRecordingPrompt();
+  }, [openRecordingPrompt, recordingSaveFailed]);
   return <View pointerEvents="box-none" onLayout={event => motion.setLayerWidth(event.nativeEvent.layout.width)}
     style={[styles.layer, { bottom: Math.max(64 + insets.bottom + 12, keyboardHeight + 8), top: insets.top + 16 }]}>
     {practiceSession ? <View style={[styles.moodPanel, styles.activityPanel, { maxHeight: '90%' },
@@ -159,28 +171,27 @@ export function MoodiPanel() {
         <ScrollView contentContainerStyle={styles.panelContent}>
           {moodOpening ? <Text accessibilityLiveRegion="polite" style={styles.copy}>Opening your check-in…</Text> : null}
           {moodOpenError ? <Text accessibilityRole="alert" style={styles.copy}>{moodOpenError}</Text> : null}
-          {library.hasActiveSession && !library.isStarting ? <>
-            <Text accessibilityRole="header" style={styles.title}>{library.isStopping ? 'Saving your recording…' : library.isPaused ? 'Session paused' : 'Recording session'}</Text>
+          {recordingSaveFailed ? errorMessage : null}
+          {showRecordingControls ? <>
+            <Text accessibilityRole="header" aria-live="polite" style={styles.recordingStatus}>{recordingStatus}</Text>
             <View style={styles.callCard}>
-              <RecordingWaveform animating={library.isRecording} />
-              <Text accessibilityLabel={`Recorded duration ${formatDuration(library.durationMs)}`} style={styles.timer}>{formatDuration(library.durationMs).padStart(5, '0')}</Text>
-              <Text accessibilityLiveRegion="polite" style={styles.callCaption}>{library.isStopping ? 'Finalizing audio…' : library.isTransitioning ? library.isPaused ? 'Resuming…' : 'Pausing…' : library.isPaused ? 'Paused — tap Resume when you’re ready' : 'Recording in progress'}</Text>
+              <RecordingWaveform progress={waveformProgress} animating={library.isRecording && !motion.reduceMotion} />
+              <Text accessibilityLabel={`Recorded duration ${recordedDuration}`} style={styles.timer}>{recordedDuration}</Text>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={library.isPaused ? 'Resume recording' : 'Pause recording'}
-              disabled={library.isBusy} onPress={() => void (library.isPaused ? library.resumeRecording() : library.pauseRecording())}
-              style={({ pressed }) => [styles.secondaryRecordingButton, (pressed || library.isBusy) && styles.pressed]}>
-              <Text style={styles.secondaryRecordingText}>{library.isPaused ? 'Resume' : 'Pause'}</Text>
-              <SymbolView name={library.isPaused ? { ios: 'mic', android: 'mic', web: 'mic' } : { ios: 'pause', android: 'pause', web: 'pause' }}
-                size={16} tintColor="#C6B4FF" />
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="End session" disabled={library.isBusy} onPress={library.stopRecording}
-              style={({ pressed }) => [styles.actionButton, (pressed || library.isBusy) && styles.pressed]}>
-              <Text style={styles.actionText}>{library.isStopping ? 'Saving…' : 'End session'}</Text>
-              <SymbolView name={{ ios: 'checkmark', android: 'check', web: 'check' }} size={19} tintColor="#282038" />
-            </Pressable>
           </> : <RecordingConsentPrompt onDismiss={closePanel} />}
-          {library.error ? <Text accessibilityLiveRegion="assertive" style={styles.copy}>{library.error}</Text> : null}
+          {!recordingSaveFailed ? errorMessage : null}
         </ScrollView>
+        {showRecordingControls ? <View style={styles.recordingFooter}>
+          <Pressable accessibilityRole="button" accessibilityLabel={library.isPaused ? 'Resume recording' : 'Pause recording'}
+            disabled={library.isBusy} onPress={() => void (library.isPaused ? library.resumeRecording() : library.pauseRecording())}
+            style={({ pressed }) => [styles.recordingButton, styles.pauseButton, (pressed || library.isBusy) && styles.pressed]}>
+            <Text style={styles.pauseText}>{library.isPaused ? 'Resume' : 'Pause'}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="End recording" disabled={library.isBusy} onPress={library.stopRecording}
+            style={({ pressed }) => [styles.recordingButton, styles.endButton, (pressed || library.isBusy) && styles.pressed]}>
+            <Text style={styles.endText}>{library.isStopping ? 'Saving…' : 'End recording'}</Text>
+          </Pressable>
+        </View> : null}
       </View>
     </Animated.View> : null}
     {open ? <>
@@ -190,18 +201,20 @@ export function MoodiPanel() {
         recordingPanelOpen && { right: undefined, left: 17, opacity: motion.tailOpacity }]} />
     </> : null}
     <Animated.View style={{ transform: [{ translateX: motion.launcherX }] }}>
-      <Pressable ref={launcher} accessibilityRole="button" accessibilityLabel={open ? 'Minimize Moodi' : library.isPaused ? 'Open paused session controls' : active ? 'Open recording controls' : 'Ask Moodi'}
-        aria-expanded={open} onPress={open ? closePanel : () => setOpen(true)}
-        style={[styles.launcher, library.isRecording && styles.recordingLauncher]}>
-        <MoodiWave color={library.isRecording ? '#33254B' : '#D7CCFF'} />
+      <Pressable ref={launcher} accessibilityRole="button" accessibilityLabel={launcherLabel}
+        aria-expanded={open} onPress={open ? closePanel : active ? openRecordingPrompt : () => setOpen(true)}
+        style={[styles.launcher, showRecordingControls && styles.recordingLauncher]}>
+        <MoodiWave color={showRecordingControls ? '#33254B' : '#D7CCFF'} />
         {library.isRecording ? <View style={styles.recordingIndicator} /> : null}
-        {library.isPaused ? <Text style={styles.pausedIndicator}>Ⅱ</Text> : null}
+        {library.isPaused ? <View aria-hidden style={styles.pausedIndicator}>
+          <View style={styles.pauseBar} />
+          <View style={styles.pauseBar} />
+        </View> : null}
       </Pressable>
     </Animated.View>
   </View>;
 }
 const styles = StyleSheet.create({
-  pausedIndicator: { position: 'absolute', right: 3, top: 0, color: '#D7CCFF', fontWeight: '800', fontSize: 16 },
   layer: { position: 'absolute', right: 16, left: 16, justifyContent: 'flex-end', alignItems: 'flex-end', gap: 8 },
   panelReveal: { alignSelf: 'flex-start', width: '100%', maxWidth: maxMoodiPanelWidth, flexShrink: 1, minHeight: 0 },
   panel: { backgroundColor: theme.colors.panel, borderRadius: 24, padding: 14, width: '100%', flexShrink: 1, minHeight: 0,
@@ -224,18 +237,21 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
   close: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
   panelContent: { gap: 16, paddingBottom: 4, paddingTop: 8 },
-  title: { color: theme.colors.panelText, fontSize: 25, fontWeight: '700', letterSpacing: -0.5 },
+  recordingStatus: {
+    alignSelf: 'flex-start', backgroundColor: '#2C2835', color: theme.colors.panelText,
+    fontSize: 22, fontWeight: '700', letterSpacing: -0.4, borderRadius: 13, padding: 10,
+  },
   copy: { color: theme.colors.panelMuted, fontSize: 15, lineHeight: 23 },
   callCard: { backgroundColor: '#332E40', borderWidth: 1, borderColor: '#4A4259', borderRadius: 16,
-    alignItems: 'center', paddingHorizontal: 12, paddingTop: 12, paddingBottom: 16 },
-  timer: { color: '#C6B4FF', fontSize: 52, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: 1 },
-  callCaption: { color: theme.colors.panelMuted, fontSize: 13, marginTop: 3 },
-  actionButton: { alignSelf: 'flex-end', minHeight: 48, borderRadius: 13, backgroundColor: '#C6B4FF',
-    paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
-  actionText: { color: '#282038', fontSize: 16, fontWeight: '700' },
-  secondaryRecordingButton: { alignSelf: 'flex-end', minHeight: 44, borderRadius: 11, borderWidth: 1,
-    borderColor: '#4A4259', paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  secondaryRecordingText: { color: '#C6B4FF', fontSize: 14, fontWeight: '600' },
+    alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10 },
+  timer: { color: '#C6B4FF', fontSize: 46, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: 1 },
+  recordingFooter: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'stretch', gap: 8, paddingTop: 12 },
+  recordingButton: { minWidth: 44, minHeight: 48, flexShrink: 1, borderRadius: 12,
+    paddingHorizontal: 10, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+  pauseButton: { flexBasis: 88, borderWidth: 1, borderColor: '#51495E' },
+  pauseText: { color: theme.colors.panelText, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  endButton: { flexBasis: 138, backgroundColor: '#C6B4FF' },
+  endText: { color: '#282038', fontSize: 15, fontWeight: '700', textAlign: 'center' },
   pressed: { opacity: 0.65 },
   launcher: { width: moodiLauncherWidth, height: moodiLauncherWidth, borderRadius: 19, backgroundColor: theme.colors.panel,
     alignItems: 'center', justifyContent: 'center', shadowColor: '#19151F', shadowOffset: { width: 0, height: 6 },
@@ -243,4 +259,7 @@ const styles = StyleSheet.create({
   recordingLauncher: { backgroundColor: '#C6B4FF' },
   recordingIndicator: { position: 'absolute', top: 1, right: 1, width: 11, height: 11, borderRadius: 6,
     backgroundColor: '#77C5A0', borderWidth: 2, borderColor: theme.colors.panel },
+  pausedIndicator: { position: 'absolute', top: 1, right: 1, width: 16, height: 16, borderRadius: 8,
+    backgroundColor: '#33254B', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  pauseBar: { width: 2, height: 7, borderRadius: 1, backgroundColor: '#F0E9FF' },
 });

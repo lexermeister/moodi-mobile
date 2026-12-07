@@ -165,6 +165,24 @@ test('failed saving cleans up and never reports a completed recording', async ()
   assert.equal(session.phase, 'idle');
 });
 
+test('a failed save finalizes once and releases the capture for a fresh recording', async () => {
+  const { session, recorder, advance, calls } = capture();
+  advance(1234);
+  const save = deferred();
+  const order = [];
+  const finish = session.finish(recorder, () => {
+    order.push('save');
+    return save.promise;
+  }, async () => { order.push('cleanup'); });
+  const reportedFailure = assert.rejects(finish, /local storage unavailable/);
+  assert.equal(await session.finish(recorder, () => assert.fail('duplicate save'), noop), null);
+  save.reject(new Error('local storage unavailable'));
+  await reportedFailure;
+  assert.deepEqual(order, ['save', 'cleanup']);
+  assert.equal(calls.filter(call => call === 'stop').length, 1);
+  assert.equal(session.phase, 'idle');
+});
+
 test('new captures reset duration and ignore stale polling values while paused', async () => {
   const { session, recorder, advance } = capture();
   advance(1000);
