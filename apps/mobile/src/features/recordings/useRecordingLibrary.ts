@@ -16,6 +16,8 @@ import { clearPreSessionNote } from '../journey/preSessionNoteStorage';
 
 import {
   generateSessionInsights,
+  NoSpeechResultError,
+  RecordingUploadRejectedError,
   restartDemoBackend,
   saveSessionInsightsReview,
   transcribeRecording,
@@ -100,6 +102,7 @@ export function useRecordingLibrary() {
   const isLoading = loadStatus === 'loading';
   const [isRestartingDemo, setIsRestartingDemo] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [microphoneDenied, setMicrophoneDenied] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [permission, setPermission] = useState<MicrophonePermission>({
@@ -130,6 +133,7 @@ export function useRecordingLibrary() {
 
   const refreshPermission = useCallback(async () => {
     const response = await getRecordingPermissionsAsync();
+    if (response.granted) setMicrophoneDenied(false);
     setPermission({
       granted: response.granted,
       canAskAgain: response.canAskAgain,
@@ -191,6 +195,7 @@ export function useRecordingLibrary() {
         if (!backendRecordingId) {
           current = await saveRecordingUpdate(current, {
             backendRecordingId: undefined,
+            failedStage: undefined,
             processingError: undefined,
             processingStatus: 'uploading',
           });
@@ -238,6 +243,8 @@ export function useRecordingLibrary() {
               : undefined,
         });
       } catch (processingError) {
+        if (processingError instanceof NoSpeechResultError) failedStage = 'no_speech';
+        if (processingError instanceof RecordingUploadRejectedError) failedStage = 'upload_rejected';
         try {
           await saveRecordingUpdate(current, {
             processingError: messageFrom(processingError, 'The recording could not be processed.'),
@@ -293,8 +300,9 @@ export function useRecordingLibrary() {
     [processRecording, recorder, resetAudioSession, session],
   );
 
-  const startRecording = useCallback(async () => {
+  const startRecording = useCallback(async (consentConfirmed: boolean) => {
     if (
+      consentConfirmed !== true ||
       busyRef.current ||
       resettingDemoRef.current ||
       playbackBusyRef.current ||
@@ -310,6 +318,7 @@ export function useRecordingLibrary() {
     setRecordingEvent(null);
     setError(null);
     setNotice(null);
+    setMicrophoneDenied(false);
 
     try {
       await stopPlayback();
@@ -325,6 +334,7 @@ export function useRecordingLibrary() {
       });
 
       if (!microphonePermission.granted) {
+        setMicrophoneDenied(true);
         updatePhase('idle');
         return;
       }
@@ -357,7 +367,11 @@ export function useRecordingLibrary() {
         await recorder.stop().catch(() => undefined);
       }
       startedAtRef.current = null;
-      setError(messageFrom(startError, 'Recording could not start.'));
+      if (startError instanceof Error && ['NotAllowedError', 'PermissionDeniedError'].includes(startError.name)) {
+        setMicrophoneDenied(true);
+      } else {
+        setError(messageFrom(startError, 'Recording could not start.'));
+      }
       await resetAudioSession();
       updatePhase('idle');
     } finally {
@@ -473,6 +487,7 @@ export function useRecordingLibrary() {
       setPendingReviewId(null);
       setError(null);
       setNotice(null);
+      setMicrophoneDenied(false);
     } finally {
       resettingDemoRef.current = false;
       setIsRestartingDemo(false);
@@ -637,6 +652,7 @@ export function useRecordingLibrary() {
     isRestartingDemo,
     isStarting: phase === 'starting',
     isStopping: phase === 'stopping',
+    microphoneDenied,
     notice,
     openSettings: openRecordingSettings,
     permission,

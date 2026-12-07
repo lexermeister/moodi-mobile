@@ -9,6 +9,7 @@ import { theme } from '@/ui/theme';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
 import { MoodiHeader } from '../shell/MoodiHeader';
+import { useMoodiPanel } from '../shell/MoodiPanel';
 import { JourneySummary } from './JourneySummary';
 import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
 import { formatDuration, isProcessing } from './sessionPresentation';
@@ -17,6 +18,7 @@ export function SessionScreen() {
   const { id, activityCandidateId } = useLocalSearchParams<{ id: string; activityCandidateId?: string }>();
   const library = useSharedRecordingLibrary();
   const { generateInsights } = library;
+  const { openRecordingPrompt } = useMoodiPanel();
   const router = useRouter();
   const recording = library.recordings.find(item => item.id === id);
   const back = () => router.dismissTo('/journey');
@@ -32,6 +34,7 @@ export function SessionScreen() {
         key={`${recording.id}:${recording.backendRecordingId ?? ''}:${recording.sessionInsights?.draft_id ?? ''}:${recording.sessionInsights?.source_version ?? ''}`}
         recording={recording}
         onClose={back}
+        onRecordAgain={() => { back(); openRecordingPrompt(); }}
         initialActivityCandidateId={activityCandidateId}
         recordingDetails={<RecordingDetails recording={recording} />}
         transcript={<Transcript recording={recording} />}

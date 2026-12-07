@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  appointmentDateLabel, calendarDateValue, clockTimeValue, isUpcomingSessionSchedule, localCalendarDate, localClockTime, parseSessionTime,
+  appointmentDateLabel, calendarDateValue, clockTimeValue, isSessionStarting, isUpcomingSessionSchedule, localCalendarDate, localClockTime, parseSessionTime,
   parseUpcomingSessionSchedule,
 } from '../src/features/journey/upcomingSessionDateTime.ts';
 
@@ -42,6 +42,15 @@ test('normalizes typed times without relying on browser time picker segments', (
   for (const input of ['', '14', '24:00', '12:60', '14:30 PM', '0am']) {
     assert.equal(parseSessionTime(input), null, input);
   }
+});
+
+test('uses the scheduled recording greeting for the first ten minutes after the local start', () => {
+  const session = { date: '2026-12-07', time: '00:00' };
+  assert.equal(isSessionStarting(session, new Date(2026, 11, 6, 23, 59, 59)), false);
+  assert.equal(isSessionStarting(session, new Date(2026, 11, 7, 0, 0)), true);
+  assert.equal(isSessionStarting(session, new Date(2026, 11, 7, 0, 9, 59)), true);
+  assert.equal(isSessionStarting(session, new Date(2026, 11, 7, 0, 10)), false);
+  assert.equal(isSessionStarting({ ...session, time: null }, new Date(2026, 11, 7, 0, 0)), false);
 });
 
 test('keeps an existing date-only session editable, then persists the selected time', async () => {

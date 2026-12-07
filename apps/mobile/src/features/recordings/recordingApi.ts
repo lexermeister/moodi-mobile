@@ -2,6 +2,7 @@ import { resetActionReads } from '../actions/actionReadCache';
 import { isPreSessionBrief, type PreSessionBrief } from '../journey/preSessionBrief';
 import { restartDemoRequest } from './demoResetApi';
 import { AudioUploadError } from './audioUploadError';
+import { noSpeechDetail } from './recordingRecovery';
 import { uploadAudioFile } from './uploadAudioFile';
 
 import {
@@ -48,6 +49,10 @@ class MoodiApiError extends Error {
     this.name = 'MoodiApiError';
   }
 }
+
+export class RecordingUploadRejectedError extends MoodiApiError {}
+
+export class NoSpeechResultError extends MoodiApiError {}
 
 function getApiUrl() {
   const value = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
@@ -128,7 +133,8 @@ export async function uploadRecording(uri: string): Promise<UploadRecordingRespo
     const result = await uploadAudioFile(uri, `${getApiUrl()}/recordings`, controller.signal);
 
     if (result.status < 200 || result.status >= 300) {
-      throw new MoodiApiError(
+      const UploadError = [400, 413, 415, 422].includes(result.status) ? RecordingUploadRejectedError : MoodiApiError;
+      throw new UploadError(
         errorMessage(result.body, 'The recording could not be uploaded.'),
         result.status,
       );
@@ -140,7 +146,7 @@ export async function uploadRecording(uri: string): Promise<UploadRecordingRespo
     }
     return payload;
   } catch (error) {
-    if (error instanceof AudioUploadError) throw new MoodiApiError(error.message);
+    if (error instanceof AudioUploadError) throw new RecordingUploadRejectedError(error.message);
     if (error instanceof MoodiApiError) {
       throw error;
     }
@@ -165,10 +171,11 @@ export async function transcribeRecording(recordingId: string): Promise<Transcri
     const body = await response.text();
 
     if (!response.ok) {
-      throw new MoodiApiError(
-        errorMessage(body, 'The recording could not be transcribed.'),
-        response.status,
-      );
+      const message = errorMessage(body, 'The recording could not be transcribed.');
+      if (response.status === 422 && message === noSpeechDetail) {
+        throw new NoSpeechResultError(message, response.status);
+      }
+      throw new MoodiApiError(message, response.status);
     }
 
     const payload = parseJson(body);

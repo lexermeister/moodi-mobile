@@ -29,7 +29,7 @@ type StoredRecordingMetadata = Omit<RecordingMetadata, 'sessionInsights'> & {
   sessionInsights?: unknown;
 };
 
-export type RecordingFailedStage = 'upload' | 'transcription' | 'insights';
+export type RecordingFailedStage = 'upload' | 'upload_rejected' | 'transcription' | 'no_speech' | 'insights';
 
 export type RecordingProcessingStatus =
   | 'local'
@@ -80,6 +80,6 @@ export function isRecordingMetadata(value: unknown, extensions: readonly string[
     (item.sessionInsightsReview === undefined ||
       isSessionInsightsReviewResponse(item.sessionInsightsReview)) &&
     (item.failedStage === undefined ||
-      ['upload', 'transcription', 'insights'].includes(item.failedStage))
+      ['upload', 'upload_rejected', 'transcription', 'no_speech', 'insights'].includes(item.failedStage))
   );
 }

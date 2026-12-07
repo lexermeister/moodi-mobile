@@ -15,6 +15,7 @@ import {
 import { measurementLabels } from '../actions/moodSetup';
 import { practiceTitle } from '../actions/practiceFlowDomain';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
+import { recordingRecovery } from '../recordings/recordingRecovery';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
 import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
 import { formatDuration, isProcessing, sessionDate, sessionProcessingMessage } from './sessionPresentation';
@@ -29,9 +30,10 @@ function actionTitle(candidate: Candidate) {
   return candidate.agreed_activity || 'Do an enjoyable activity';
 }
 
-export function JourneySummary({ recording, onClose, initialActivityCandidateId, recordingDetails, transcript }: {
+export function JourneySummary({ recording, onClose, onRecordAgain, initialActivityCandidateId, recordingDetails, transcript }: {
   recording: RecordingMetadata;
   onClose: () => void;
+  onRecordAgain: () => void;
   initialActivityCandidateId?: string;
   recordingDetails: ReactNode;
   transcript: ReactNode;
@@ -47,6 +49,8 @@ export function JourneySummary({ recording, onClose, initialActivityCandidateId,
   const reviewRequest = summaryReviewRequest(insights);
   const processing = isProcessing(recording) || recording.processingStatus === 'local';
   const failed = recording.processingStatus === 'failed';
+  const recovery = recordingRecovery(recording);
+  const recordingBusy = library.hasActiveSession || library.isBusy;
   const transcriptReady = recording.processingStatus === 'ready_for_insights' || recording.processingStatus === 'generating_insights';
   const limited = insights?.result.status === 'insufficient_source';
 
@@ -202,11 +206,13 @@ export function JourneySummary({ recording, onClose, initialActivityCandidateId,
       <View style={styles.row}>
         {processing ? <ActivityIndicator color={theme.colors.accent} /> : null}
         <View style={styles.copy}>
-          <Text style={styles.label}>{failed ? 'Processing stopped' : 'Preparing session insights…'}</Text>
-          <Text style={styles.meta}>{transcriptReady ? 'Transcript ready' : sessionProcessingMessage(recording)}</Text>
+          <Text style={styles.label}>{recovery?.title ?? (failed ? 'Processing stopped' : 'Preparing session insights…')}</Text>
+          <Text style={styles.meta}>{recovery?.message ?? (transcriptReady ? 'Transcript ready' : sessionProcessingMessage(recording))}</Text>
         </View>
       </View>
-      {failed ? <Button secondary label="Retry" disabled={library.hasActiveSession || library.isBusy}
+      {recovery?.action === 'record' ?
+        <Button label="Record again" disabled={recordingBusy} onPress={onRecordAgain} />
+      : failed ? <Button secondary label={recovery?.action === 'upload' ? 'Retry upload' : 'Retry'} disabled={recordingBusy}
         onPress={() => library.generateInsights(recording)} /> : null}
     </View> : null}
 

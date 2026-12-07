@@ -84,6 +84,13 @@ export function isUpcomingSessionSchedule(value: UpcomingSessionDraft | null | u
   return !!value && isCalendarDate(value.date) && isClockTime(value.time);
 }
 
+export function isSessionStarting(schedule: UpcomingSessionDraft | null, now: Date) {
+  if (!isUpcomingSessionSchedule(schedule)) return false;
+  const startsAt = new Date(`${schedule.date}T${schedule.time}:00`);
+  const elapsed = now.getTime() - startsAt.getTime();
+  return elapsed >= 0 && elapsed < 10 * 60_000;
+}
+
 export function parseUpcomingSessionSchedule(raw: string): UpcomingSessionDraft {
   const value: unknown = JSON.parse(raw);
   if (typeof value !== 'object' || value === null || !('date' in value) || !('time' in value) ||

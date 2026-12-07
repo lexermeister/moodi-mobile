@@ -1,5 +1,6 @@
 import { Alert } from '@/ui/alert';
-import { useCallback } from 'react';
+import { theme } from '@/ui/theme';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -13,6 +14,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { RecordingMetadata } from './recordingStorage';
 import { SessionInsightsCard } from './SessionInsightsCard';
 import { useSharedRecordingLibrary } from './RecordingLibraryProvider';
+import { RecordingConsentPrompt } from './RecordingConsentPrompt';
+import { recordingRecovery } from './recordingRecovery';
 
 function formatDuration(durationMs: number) {
   const totalSeconds = Math.max(0, Math.floor(durationMs / 1000));
@@ -51,6 +54,7 @@ function getProcessingLabel(recording: RecordingMetadata) {
 
 export function RecordingScreen() {
   const library = useSharedRecordingLibrary();
+  const [showConsent, setShowConsent] = useState(false);
 
   const confirmDelete = useCallback(
     (recording: RecordingMetadata) => {
@@ -80,16 +84,27 @@ export function RecordingScreen() {
           </Text>
         </View>
 
-        <View style={styles.recorderCard}>
+        {showConsent && (!library.hasActiveSession || library.isStarting) ? (
+          <View style={styles.consentPanel}>
+            <RecordingConsentPrompt onDismiss={() => setShowConsent(false)} />
+          </View>
+        ) : <View style={styles.recorderCard}>
           <View style={[styles.pulse, library.hasActiveSession && styles.pulseActive]}>
             <Pressable
               accessibilityHint={
-                library.hasActiveSession ? 'Ends the session and saves this recording' : 'Starts a new recording'
+                library.hasActiveSession ? 'Ends the session and saves this recording' : 'Opens the recording consent prompt'
               }
               accessibilityLabel={library.hasActiveSession ? 'End session' : 'Record audio'}
               accessibilityRole="button"
               disabled={library.isBusy}
-              onPress={library.hasActiveSession ? library.stopRecording : () => void library.startRecording()}
+              onPress={() => {
+                if (library.hasActiveSession) {
+                  setShowConsent(false);
+                  library.stopRecording();
+                } else {
+                  setShowConsent(true);
+                }
+              }}
               style={({ pressed }) => [
                 styles.recordButton,
                 library.hasActiveSession && styles.stopButton,
@@ -131,26 +146,7 @@ export function RecordingScreen() {
               <Text style={styles.settingsButtonText}>{library.isPaused ? 'Resume' : 'Pause'}</Text>
             </Pressable>
           ) : null}
-        </View>
-
-        {library.permission.known && !library.permission.granted ? (
-          <View style={styles.permissionCard}>
-            <View style={styles.permissionCopy}>
-              <Text style={styles.permissionTitle}>Microphone access needed</Text>
-              <Text style={styles.permissionBody}>
-                Moodi needs microphone permission to record audio for session insights.
-              </Text>
-            </View>
-            {!library.permission.canAskAgain ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => void library.openSettings()}
-                style={({ pressed }) => [styles.settingsButton, pressed && styles.pressed]}>
-                <Text style={styles.settingsButtonText}>Open Settings</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
+        </View>}
 
         {library.notice ? (
           <View accessibilityLiveRegion="polite" style={styles.notice}>
@@ -188,11 +184,14 @@ export function RecordingScreen() {
                 processingStatus === 'ready_for_insights' ||
                 processingStatus === 'generating_insights';
               const actionsDisabled = library.hasActiveSession || library.isBusy || isProcessing;
-              const processingLabel = getProcessingLabel(recording);
+              const recovery = recordingRecovery(recording);
+              const processingLabel = recovery?.title ?? getProcessingLabel(recording);
               const needsReviewUpgrade =
                 processingStatus === 'completed' &&
                 Boolean(recording.sessionInsights) &&
                 !recording.sessionInsights?.draft_id;
+              const recoveryAction = recovery?.action === 'record' ? 'Record again'
+                : recovery?.action === 'upload' ? 'Retry upload' : 'Retry';
 
               return (
                 <View key={recording.id} style={styles.recordingCard}>
@@ -263,14 +262,17 @@ export function RecordingScreen() {
                       <Pressable
                         accessibilityLabel={
                           processingStatus === 'failed'
-                            ? 'Retry session insights generation'
+                            ? recoveryAction
                             : needsReviewUpgrade
                               ? 'Update session insights for editing'
                             : 'Generate session insights'
                         }
                         accessibilityRole="button"
                         disabled={actionsDisabled}
-                        onPress={() => library.generateInsights(recording)}
+                        onPress={() => {
+                          if (recovery?.action === 'record') setShowConsent(true);
+                          else library.generateInsights(recording);
+                        }}
                         style={({ pressed }) => [
                           styles.retryButton,
                           pressed && styles.pressed,
@@ -278,7 +280,7 @@ export function RecordingScreen() {
                         ]}>
                         <Text style={styles.retryText}>
                           {processingStatus === 'failed'
-                            ? 'Retry'
+                            ? recoveryAction
                             : needsReviewUpgrade
                               ? 'Enable editing'
                               : 'Generate session insights'}
@@ -287,8 +289,8 @@ export function RecordingScreen() {
                     ) : null}
                   </View>
 
-                  {recording.processingError ? (
-                    <Text style={styles.processingError}>{recording.processingError}</Text>
+                  {recovery?.message || recording.processingError ? (
+                    <Text style={styles.processingError}>{recovery?.message ?? recording.processingError}</Text>
                   ) : null}
 
                   <SessionInsightsCard
@@ -358,17 +360,7 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
   recorderHint: { color: colors.muted, fontSize: 14, marginTop: 3 },
-  permissionCard: {
-    alignItems: 'center',
-    backgroundColor: '#fff2d9',
-    borderRadius: 18,
-    flexDirection: 'row',
-    gap: 12,
-    padding: 16,
-  },
-  permissionCopy: { flex: 1, gap: 3 },
-  permissionTitle: { color: '#684a15', fontSize: 15, fontWeight: '800' },
-  permissionBody: { color: '#725d36', fontSize: 13, lineHeight: 18 },
+  consentPanel: { backgroundColor: theme.colors.panel, borderRadius: 18, padding: 16, gap: 12 },
   settingsButton: { backgroundColor: '#684a15', borderRadius: 12, paddingHorizontal: 13, paddingVertical: 10 },
   settingsButtonText: { color: '#fff', fontSize: 13, fontWeight: '800' },
   notice: { backgroundColor: '#e6f4e9', borderRadius: 14, paddingHorizontal: 15, paddingVertical: 12 },
