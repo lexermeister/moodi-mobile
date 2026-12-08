@@ -352,9 +352,10 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
         {summaryAvailable && !processing && !failed ? <View style={styles.summaryControls}>
           <View style={styles.summaryDecisions}>
             <View style={styles.summaryDecision}>
-              {summaryReviewed ? <Pressable accessibilityRole="button" accessibilityState={{ disabled: true }}
-                disabled style={styles.summaryReviewed}>
-                <Text accessibilityLiveRegion="polite" style={styles.summaryReviewedText}>Summary reviewed</Text>
+              {summaryReviewed ? <Pressable accessibilityRole="button" accessibilityLabel="Summary reviewed"
+                accessibilityState={{ disabled: true }} disabled style={styles.summaryReviewed}>
+                <Text aria-hidden accessible={false} style={[styles.summaryReviewedText, styles.summaryReviewedMark]}>✓</Text>
+                <Text accessibilityLiveRegion="polite" numberOfLines={1} style={styles.summaryReviewedText}>Summary reviewed</Text>
               </Pressable> : <Button label={summaryOperation === 'review' ? 'Saving…' : 'Mark summary reviewed'}
                 disabled={summaryBusy || summaryConflict} onPress={() => void markReviewed()} />}
             </View>
@@ -463,9 +464,11 @@ const styles = StyleSheet.create({
   summaryControls: { gap: 6 },
   summaryDecisions: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
   summaryDecision: { flex: 1, minWidth: 0 },
-  summaryReviewed: { flex: 1, minHeight: 48, borderRadius: theme.radius.button,
-    justifyContent: 'center', alignItems: 'center', backgroundColor: '#DCEFE1', padding: 8 },
-  summaryReviewedText: { color: '#23613A', fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  summaryReviewed: { flex: 1, flexDirection: 'row', gap: 2, minHeight: 48, borderRadius: theme.radius.button,
+    justifyContent: 'center', alignItems: 'center', backgroundColor: '#E7F5E9', paddingHorizontal: 2, paddingVertical: 8 },
+  summaryReviewedText: { color: '#23613A', fontSize: 12, lineHeight: 16, letterSpacing: -0.4,
+    fontWeight: '700', textAlign: 'center', flexShrink: 1 },
+  summaryReviewedMark: { fontSize: 10 },
   badge: { color: theme.colors.accent, backgroundColor: theme.colors.soft, fontSize: 12, fontWeight: '700', borderRadius: 7, padding: 6, overflow: 'hidden' },
   actionStatus: { color: theme.colors.accent, fontSize: 13, fontWeight: '700', flexShrink: 1 },
   section: { gap: 6 },
