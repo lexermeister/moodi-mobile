@@ -1,5 +1,6 @@
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
 
+import { SavedAudioUnavailableError } from './audioUploadError';
 import { isSessionInsightsResponse } from './sessionInsightsTypes';
 import { isRecordingMetadata, type RecordingMetadata } from './recordingMetadata';
 export type { RecordingMetadata, RecordingFailedStage, RecordingProcessingStatus } from './recordingMetadata';
@@ -197,7 +198,7 @@ export async function updatePersistedRecording(
 ): Promise<RecordingMetadata> {
   const existing = await loadRecordings();
   if (!existing.some((item) => item.id === recording.id)) {
-    throw new Error('The local recording no longer exists.');
+    throw new SavedAudioUnavailableError('The local recording no longer exists.');
   }
 
   await writeIndex(existing.map((item) => (item.id === recording.id ? recording : item)));

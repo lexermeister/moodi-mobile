@@ -1,3 +1,4 @@
+import { SavedAudioUnavailableError } from './audioUploadError';
 import type { RecordingMetadata } from './recordingMetadata';
 
 type StoredRecording = { metadata: RecordingMetadata; audio: Blob };
@@ -64,7 +65,7 @@ export function updateBrowserRecording(metadata: RecordingMetadata): Promise<voi
       store.put({ ...saved, metadata });
     };
   }).then(() => {
-    if (missing) throw new Error('The local recording no longer exists.');
+    if (missing) throw new SavedAudioUnavailableError('The local recording no longer exists.');
   });
 }
 

@@ -17,7 +17,8 @@ import {
 import { measurementLabels } from '../actions/moodSetup';
 import { practiceTitle } from '../actions/practiceFlowDomain';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
-import { recordingRecovery } from '../recordings/recordingRecovery';
+import { recordingRecovery, retryProcessingLabel } from '../recordings/recordingRecovery';
+import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
 import { SessionInsightsEditor } from '../recordings/SessionInsightsEditor';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
 import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
@@ -57,6 +58,7 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
   const recordingBusy = library.hasActiveSession || library.isBusy;
   const transcriptReady = recording.processingStatus === 'ready_for_insights' || recording.processingStatus === 'generating_insights';
   const limited = insights?.result.status === 'insufficient_source';
+  const processingMessage = transcriptReady ? 'Transcript ready. Preparing your session summary…' : sessionProcessingMessage(recording);
 
   const [selectedId, setSelectedId] = useState(() =>
     insights?.result.action_candidates.some(candidate =>
@@ -88,6 +90,7 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
   const showActions = !processing && !failed && candidates.length > 0;
   const shouldConfirm = Boolean(showActions && actionsReady &&
     !pending.length && !confirmed && !confirmationError);
+  useRecordingAnnouncement(transcriptOpen ? null : recovery?.message ?? (processing ? processingMessage : null));
 
   usePreventRemove(editing && editorDirty, ({ repeat }) => {
     Alert.alert('Discard changes?', 'Your unsaved summary edits will be lost.', [
@@ -258,17 +261,17 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
         onPress={() => setEditing(true)} /> : null}
     </View> : null}
 
-    {processing || failed ? <View style={styles.status} accessibilityLiveRegion="polite">
+    {processing || failed ? <View style={styles.status} aria-live="polite">
       <View style={styles.row}>
         {processing ? <ActivityIndicator color={theme.colors.accent} /> : null}
         <View style={styles.copy}>
           <Text style={styles.label}>{recovery?.title ?? (failed ? 'Processing stopped' : 'Preparing session insights…')}</Text>
-          <Text style={styles.meta}>{recovery?.message ?? (transcriptReady ? 'Transcript ready' : sessionProcessingMessage(recording))}</Text>
+          <Text style={styles.meta}>{recovery?.message ?? processingMessage}</Text>
         </View>
       </View>
       {recovery?.action === 'record' ?
         <Button label="Record again" disabled={recordingBusy} onPress={onRecordAgain} />
-      : failed ? <Button secondary label={recovery?.action === 'upload' ? 'Retry upload' : 'Retry'} disabled={recordingBusy}
+      : failed ? <Button secondary label={retryProcessingLabel} disabled={recordingBusy}
         onPress={() => library.generateInsights(recording)} /> : null}
     </View> : null}
 

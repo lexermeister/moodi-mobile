@@ -5,6 +5,7 @@ import {
   removeBrowserRecording, clearBrowserRecordings,
 } from './browserRecordingDatabase';
 import { browserAudioExtension } from './browserRecordingFormat';
+import { SavedAudioUnavailableError } from './audioUploadError';
 
 export type { RecordingMetadata, RecordingFailedStage, RecordingProcessingStatus } from './recordingMetadata';
 
@@ -22,7 +23,7 @@ function releaseAudio(fileName: string) {
 
 export function getRecordingUri(recording: Pick<RecordingMetadata, 'fileName'>) {
   const uri = recordingUrls.get(recording.fileName);
-  if (!uri) throw new Error('The local recording is missing. Reload Moodi and try again.');
+  if (!uri) throw new SavedAudioUnavailableError('The local recording is missing.');
   return uri;
 }
 

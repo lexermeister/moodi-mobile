@@ -15,7 +15,7 @@ import type { RecordingMetadata } from './recordingStorage';
 import { SessionInsightsCard } from './SessionInsightsCard';
 import { useSharedRecordingLibrary } from './RecordingLibraryProvider';
 import { RecordingConsentPrompt } from './RecordingConsentPrompt';
-import { recordingRecovery } from './recordingRecovery';
+import { recordingRecovery, retryProcessingLabel } from './recordingRecovery';
 
 function formatDuration(durationMs: number) {
   const totalSeconds = Math.max(0, Math.floor(durationMs / 1000));
@@ -191,7 +191,7 @@ export function RecordingScreen() {
                 Boolean(recording.sessionInsights) &&
                 !recording.sessionInsights?.draft_id;
               const recoveryAction = recovery?.action === 'record' ? 'Record again'
-                : recovery?.action === 'upload' ? 'Retry upload' : 'Retry';
+                : retryProcessingLabel;
 
               return (
                 <View key={recording.id} style={styles.recordingCard}>
@@ -199,7 +199,7 @@ export function RecordingScreen() {
                     <Pressable
                       accessibilityLabel={isPlaying ? 'Stop playback' : 'Play recording'}
                       accessibilityRole="button"
-                      disabled={actionsDisabled}
+                      disabled={actionsDisabled || recovery?.canPlay === false}
                       onPress={() => void library.togglePlayback(recording)}
                       style={({ pressed }) => [
                         styles.playButton,
@@ -221,7 +221,7 @@ export function RecordingScreen() {
                       <Pressable
                         accessibilityLabel="Export recording"
                         accessibilityRole="button"
-                        disabled={actionsDisabled}
+                        disabled={actionsDisabled || recovery?.canPlay === false}
                         onPress={() => void library.shareRecording(recording)}
                         style={({ pressed }) => [
                           styles.textButton,

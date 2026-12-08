@@ -21,8 +21,11 @@ import {
   restartDemoBackend,
   saveSessionInsightsReview,
   transcribeRecording,
+  UploadedRecordingMissingError,
+  UploadedTranscriptMissingError,
   uploadRecording,
 } from './recordingApi';
+import { SavedAudioUnavailableError } from './audioUploadError';
 import {
   clearPersistedRecordings,
   deletePersistedRecording,
@@ -38,6 +41,7 @@ import type {
   SessionInsightsReviewResponse,
 } from './sessionInsightsReviewTypes';
 import { RecordingSession, type RecordingPhase } from './recordingSession';
+import { initialProcessingStage, type ProcessingStage } from './recordingRecovery';
 
 type StopReason = 'button' | 'background' | 'interruption';
 
@@ -187,13 +191,13 @@ export function useRecordingLibrary() {
 
       processingIdsRef.current.add(recording.id);
       let current = recording;
-      let failedStage: RecordingFailedStage = current.backendRecordingId && !reupload
-        ? 'transcription'
-        : 'upload';
+      const firstStage = initialProcessingStage(recording, reupload);
+      let failedStage: RecordingFailedStage = firstStage;
 
-      try {
-        let backendRecordingId = reupload ? undefined : current.backendRecordingId;
-        if (!backendRecordingId) {
+      async function run(stage: ProcessingStage) {
+        let backendRecordingId = current.backendRecordingId;
+        if (stage === 'upload' || !backendRecordingId) {
+          failedStage = 'upload';
           current = await saveRecordingUpdate(current, {
             backendRecordingId: undefined,
             failedStage: undefined,
@@ -204,22 +208,24 @@ export function useRecordingLibrary() {
           backendRecordingId = uploaded.id;
         }
 
-        failedStage = 'transcription';
-        current = await saveRecordingUpdate(current, {
-          backendRecordingId,
-          failedStage: undefined,
-          processingError: undefined,
-          processingStatus: 'transcribing',
-        });
+        if (stage !== 'insights') {
+          failedStage = 'transcription';
+          current = await saveRecordingUpdate(current, {
+            backendRecordingId,
+            failedStage: undefined,
+            processingError: undefined,
+            processingStatus: 'transcribing',
+          });
 
-        const transcription = await transcribeRecording(backendRecordingId);
-        current = await saveRecordingUpdate(current, {
-          processingError: undefined,
-          processingStatus: 'ready_for_insights',
-          transcript: transcription.text,
-          transcriptTurns: transcription.turns,
-          transcriptionLanguages: transcription.languages.map((language) => language.code),
-        });
+          const transcription = await transcribeRecording(backendRecordingId);
+          current = await saveRecordingUpdate(current, {
+            processingError: undefined,
+            processingStatus: 'ready_for_insights',
+            transcript: transcription.text,
+            transcriptTurns: transcription.turns,
+            transcriptionLanguages: transcription.languages.map((language) => language.code),
+          });
+        }
 
         failedStage = 'insights';
         current = await saveRecordingUpdate(current, {
@@ -243,17 +249,31 @@ export function useRecordingLibrary() {
               ? current.sessionInsightsReview
               : undefined,
         });
+      }
+
+      try {
+        await run(firstStage).catch(error => {
+          if (firstStage !== 'insights' || !(error instanceof UploadedTranscriptMissingError)) throw error;
+          return run('transcription');
+        }).catch(error => {
+          if (!(error instanceof UploadedRecordingMissingError)) throw error;
+          return run('upload');
+        });
       } catch (processingError) {
         if (processingError instanceof NoSpeechResultError) failedStage = 'no_speech';
         if (processingError instanceof RecordingUploadRejectedError) failedStage = 'upload_rejected';
+        if (processingError instanceof SavedAudioUnavailableError) failedStage = 'audio_unavailable';
+        const failure = {
+          processingError: messageFrom(processingError, 'The recording could not be processed.'),
+          processingStatus: 'failed' as const,
+          failedStage,
+        };
         try {
-          await saveRecordingUpdate(current, {
-            processingError: messageFrom(processingError, 'The recording could not be processed.'),
-            processingStatus: 'failed',
-            failedStage,
-          });
+          await saveRecordingUpdate(current, failure);
         } catch {
-          // The recording may have been deleted while its network request was in flight.
+          // A missing file or storage error can prevent persistence. Keep the outcome visible
+          // for a recording the user still has in their library.
+          setRecordings(items => items.map(item => item.id === current.id ? { ...current, ...failure } : item));
         }
       } finally {
         processingIdsRef.current.delete(recording.id);
@@ -327,6 +347,9 @@ export function useRecordingLibrary() {
     try {
       await stopPlayback();
       let microphonePermission = await getRecordingPermissionsAsync();
+      if (startCancelledRef.current || AppState.currentState !== 'active') {
+        throw new Error('Recording was cancelled because Moodi left the foreground.');
+      }
       if (!microphonePermission.granted && microphonePermission.canAskAgain) {
         microphonePermission = await requestRecordingPermissionsAsync();
       }
@@ -413,6 +436,15 @@ export function useRecordingLibrary() {
   }, [finishRecording]);
 
   const clearRecordingHandoff = useCallback(() => setFinishedRecordingId(null), []);
+
+  const openSettings = useCallback(async () => {
+    setError(null);
+    try {
+      await openRecordingSettings();
+    } catch {
+      setError('I couldn’t open Settings. Open your device settings and allow microphone access for Moodi.');
+    }
+  }, []);
 
   const togglePlayback = useCallback(
     async (recording: RecordingMetadata) => {
@@ -539,6 +571,7 @@ export function useRecordingLibrary() {
     Promise.all([loadRecordings(), getRecordingPermissionsAsync()])
       .then(async ([savedRecordings, microphonePermission]) => {
         const recoveredRecordings: RecordingMetadata[] = [];
+        let interruptedId: string | null = null;
         for (const recording of savedRecordings) {
           if (
             recording.processingStatus === 'uploading' ||
@@ -546,6 +579,7 @@ export function useRecordingLibrary() {
             recording.processingStatus === 'generating_insights' ||
             recording.processingStatus === 'ready_for_insights'
           ) {
+            interruptedId ??= recording.id;
             recoveredRecordings.push(
               await updatePersistedRecording({
                 ...recording,
@@ -556,7 +590,7 @@ export function useRecordingLibrary() {
                         recording.processingStatus === 'ready_for_insights'
                       ? 'insights'
                       : 'transcription',
-                processingError: 'Processing was interrupted. Tap Retry to continue.',
+                processingError: 'Processing was interrupted.',
                 processingStatus: 'failed',
               }),
             );
@@ -567,6 +601,7 @@ export function useRecordingLibrary() {
 
         if (active) {
           setRecordings(recoveredRecordings);
+          if (interruptedId) setFinishedRecordingId(current => current ?? interruptedId);
           setLoadStatus('loaded');
           setPermission({
             granted: microphonePermission.granted,
@@ -661,7 +696,7 @@ export function useRecordingLibrary() {
     isStopping: phase === 'stopping',
     microphoneDenied,
     notice,
-    openSettings: openRecordingSettings,
+    openSettings,
     permission,
     pauseRecording,
     resumeRecording,

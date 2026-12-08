@@ -1,13 +1,13 @@
-import { AudioUploadError } from './audioUploadError';
+import { AudioUploadError, SavedAudioUnavailableError } from './audioUploadError';
 import { prepareBrowserAudio } from './browserAudio';
 import { browserAudioExtension } from './browserRecordingFormat';
 import { MAX_WEB_AUDIO_BYTES } from './wavEncoding';
 
 export async function uploadAudioFile(uri: string, url: string, signal: AbortSignal) {
   const local = await fetch(uri, { signal });
-  if (!local.ok) throw new AudioUploadError('The local recording is missing.');
+  if (!local.ok) throw new SavedAudioUnavailableError('The local recording is missing.');
   const audio = await local.blob();
-  if (!audio.size) throw new AudioUploadError('The local recording is empty.');
+  if (!audio.size) throw new SavedAudioUnavailableError('The local recording is empty.');
   const extension = browserAudioExtension(audio.type);
   const upload = extension === '.m4a' || extension === '.wav'
     ? audio : (await prepareBrowserAudio(audio)).audio;

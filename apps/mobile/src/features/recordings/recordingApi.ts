@@ -1,7 +1,7 @@
 import { resetActionReads } from '../actions/actionReadCache';
 import { isPreSessionBrief, type PreSessionBrief } from '../journey/preSessionBrief';
 import { restartDemoRequest } from './demoResetApi';
-import { AudioUploadError } from './audioUploadError';
+import { AudioUploadError, SavedAudioUnavailableError } from './audioUploadError';
 import { noSpeechDetail } from './recordingRecovery';
 import { uploadAudioFile } from './uploadAudioFile';
 
@@ -53,6 +53,10 @@ class MoodiApiError extends Error {
 export class RecordingUploadRejectedError extends MoodiApiError {}
 
 export class NoSpeechResultError extends MoodiApiError {}
+
+export class UploadedRecordingMissingError extends MoodiApiError {}
+
+export class UploadedTranscriptMissingError extends MoodiApiError {}
 
 function getApiUrl() {
   const value = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
@@ -146,6 +150,7 @@ export async function uploadRecording(uri: string): Promise<UploadRecordingRespo
     }
     return payload;
   } catch (error) {
+    if (error instanceof SavedAudioUnavailableError) throw error;
     if (error instanceof AudioUploadError) throw new RecordingUploadRejectedError(error.message);
     if (error instanceof MoodiApiError) {
       throw error;
@@ -174,6 +179,12 @@ export async function transcribeRecording(recordingId: string): Promise<Transcri
       const message = errorMessage(body, 'The recording could not be transcribed.');
       if (response.status === 422 && message === noSpeechDetail) {
         throw new NoSpeechResultError(message, response.status);
+      }
+      if (response.status === 404 && message === `Recording ${recordingId} was not found`) {
+        throw new UploadedRecordingMissingError(message, response.status);
+      }
+      if (response.status === 413 || response.status === 415) {
+        throw new RecordingUploadRejectedError(message, response.status);
       }
       throw new MoodiApiError(message, response.status);
     }
@@ -213,10 +224,14 @@ export async function generateSessionInsights(
     const body = await response.text();
 
     if (!response.ok) {
-      throw new MoodiApiError(
-        errorMessage(body, 'Session insights could not be generated.'),
-        response.status,
-      );
+      const message = errorMessage(body, 'Session insights could not be generated.');
+      if (response.status === 404 && message === `Recording ${recordingId} was not found`) {
+        throw new UploadedRecordingMissingError(message, response.status);
+      }
+      if (response.status === 409 && message === 'Generate a transcript before requesting session insights') {
+        throw new UploadedTranscriptMissingError(message, response.status);
+      }
+      throw new MoodiApiError(message, response.status);
     }
 
     const payload = parseJson(body);

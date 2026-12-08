@@ -2,6 +2,7 @@ import { PracticeActionFlow, type PracticeFlowStep } from '../actions/PracticeAc
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
 import { Animated, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
 import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { MoodEntryWizard } from '../actions/MoodEntryWizard';
@@ -12,6 +13,7 @@ import type { MoodReminder } from '../actions/moodReminderDomain';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { RecordingConsentPrompt } from '../recordings/RecordingConsentPrompt';
 import { recordingRecovery } from '../recordings/recordingRecovery';
+import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
 import { formatDuration } from '../journey/sessionPresentation';
 import { RecordingHandoff } from './RecordingHandoff';
 import { RecordingWaveform } from './RecordingWaveform';
@@ -120,16 +122,27 @@ export function MoodiPanel() {
     : showHandoff ? 'Open recording update in Moodi'
       : showRecordingControls ? `Open recording controls, ${recordingStatus}`
       : active ? 'Open recording controls' : 'Ask Moodi';
+  useRecordingAnnouncement(open && showRecordingControls && !showHandoff ? recordingStatus : null);
   const errorMessage = library.error ? <Text accessibilityRole="alert" aria-live="assertive" style={styles.copy}>{library.error}</Text> : null;
   const recordingPanelOpen = open && !practiceSession && !moodSession && !activityActionId;
   const motion = useMoodiRecordingMotion(recordingPanelOpen);
   const launcher = useRef<ComponentRef<typeof Pressable>>(null);
-  const closePanel = () => {
+  const closePanel = useCallback(() => {
     Keyboard.dismiss();
     setNewRecordingForId(null);
     setOpen(false);
     if (Platform.OS === 'web') launcher.current?.focus();
-  };
+  }, [setOpen]);
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'web' || !open) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      closePanel();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [closePanel, open]));
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', event => setKeyboardHeight(event.endCoordinates.height));
     const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));

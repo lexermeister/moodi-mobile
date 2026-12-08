@@ -1,6 +1,6 @@
 import { Link } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Page, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
@@ -52,11 +52,6 @@ export function MeScreen() {
       </Link>
     </View>
     <PlanSections history={error ? undefined : data} loading={loading} />
-    <View style={styles.storage}>
-      <SymbolView name={{ ios: 'lock', android: 'lock_outline', web: 'lock_outline' }}
-        size={13} tintColor={theme.colors.muted} />
-      <Text style={styles.storageText}>Recordings are saved {Platform.OS === 'web' ? 'in this browser' : 'on this device'}.</Text>
-    </View>
   </Page>;
 }
 
@@ -72,6 +67,4 @@ const styles = StyleSheet.create({
   label: { color: '#665C78', fontSize: 13 },
   link: { minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', gap: 6, alignItems: 'center' },
   linkText: { color: theme.colors.accent, fontSize: 14, fontWeight: '700' },
-  storage: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  storageText: { flex: 1, fontSize: 12, color: theme.colors.muted },
 });

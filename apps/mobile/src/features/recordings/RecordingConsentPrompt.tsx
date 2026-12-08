@@ -5,6 +5,7 @@ import { theme } from '@/ui/theme';
 import { isSessionStarting } from '../journey/upcomingSessionDateTime';
 import { loadUpcomingSession } from '../journey/upcomingSessionStorage';
 import { useSharedRecordingLibrary } from './RecordingLibraryProvider';
+import { useRecordingAnnouncement } from './useRecordingAnnouncement';
 
 const consentLabel = 'Everyone agrees to be recorded';
 const consentError = 'Confirm that everyone agrees to be recorded.';
@@ -14,11 +15,20 @@ export function RecordingConsentPrompt({ onDismiss }: { onDismiss: () => void })
   const [openedAt] = useState(() => new Date());
   const [appointmentStarting, setAppointmentStarting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [attempted, setAttempted] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const [webFocused, setWebFocused] = useState(false);
   const webCheckbox = useRef<HTMLInputElement>(null);
   const nativeCheckbox = useRef<ComponentRef<typeof Pressable>>(null);
   const errorId = useId();
+  const web = Platform.OS === 'web';
+  const micDenied = confirmed && attempted && library.microphoneDenied;
+  const needsSettings = !web && !library.permission.canAskAgain;
+  const denialGuidance = web ? 'Allow it in your browser settings, then try again.'
+    : needsSettings ? 'Allow it in your device settings, then return to Moodi.'
+      : 'Try again and allow access when your device asks.';
+  const busyMessage = library.isStarting ? 'I’m getting your microphone ready…' : 'I’m saving your recording…';
+  useRecordingAnnouncement(library.isBusy ? busyMessage : micDenied ? `Microphone access is off. ${denialGuidance}` : null);
 
   useEffect(() => {
     let mounted = true;
@@ -35,6 +45,7 @@ export function RecordingConsentPrompt({ onDismiss }: { onDismiss: () => void })
 
   function start() {
     if (confirmed) {
+      setAttempted(true);
       void library.startRecording(confirmed);
       return;
     }
@@ -49,13 +60,30 @@ export function RecordingConsentPrompt({ onDismiss }: { onDismiss: () => void })
 
   if (library.isBusy) {
     return <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.title}>
-      {library.isStarting ? 'I’m getting your microphone ready…' : 'I’m saving your recording…'}
+      {busyMessage}
     </Text>;
   }
 
-  const micDenied = library.microphoneDenied;
-  const startLabel = micDenied ? 'Try again' : 'Start recording';
-  const web = Platform.OS === 'web';
+  if (micDenied) {
+    const label = needsSettings ? 'Open Settings' : 'Try again';
+    return <>
+      <View style={styles.message} accessibilityRole={web ? 'alert' : undefined} aria-live={web ? undefined : 'polite'}>
+        <Text accessibilityRole="header" style={styles.title}>Microphone access is off.</Text>
+        <Text style={styles.copy}>{denialGuidance}</Text>
+      </View>
+      <View style={styles.actions}>
+        <Pressable accessibilityRole="button" onPress={onDismiss}
+          style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
+          <Text style={styles.secondaryText}>Not now</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={needsSettings ? () => void library.openSettings() : start}
+          style={({ pressed }) => [styles.startButton, pressed && styles.pressed]}>
+          <Text style={styles.startText}>{label}</Text>
+        </Pressable>
+      </View>
+    </>;
+  }
+
   const checkboxStyle = [
     styles.checkbox, (invalid || webFocused) && styles.checkboxFocused, invalid && styles.checkboxInvalid,
   ];
@@ -73,19 +101,6 @@ export function RecordingConsentPrompt({ onDismiss }: { onDismiss: () => void })
       </Text>
       <Text style={styles.copy}>Please ask your therapist and anyone else taking part for permission before you record.</Text>
     </View>
-    {micDenied ? <View style={styles.message}>
-      <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.copy}>
-        {web
-          ? 'I couldn’t access your microphone. Allow it in your browser’s site settings, then try again.'
-          : library.permission.canAskAgain
-            ? 'I couldn’t access your microphone. Try again and allow access when your device asks.'
-            : 'I couldn’t access your microphone. Allow it in your device settings, then try again.'}
-      </Text>
-      {!web && !library.permission.canAskAgain ? <Pressable accessibilityRole="button"
-        onPress={() => void library.openSettings()} style={[styles.secondaryButton, styles.settings]}>
-        <Text style={styles.secondaryText}>Open Settings</Text>
-      </Pressable> : null}
-    </View> : null}
     <View style={styles.response}>
       {web ? <View style={checkboxStyle}>
         {checkboxContent}
@@ -104,9 +119,9 @@ export function RecordingConsentPrompt({ onDismiss }: { onDismiss: () => void })
           style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
           <Text style={styles.secondaryText}>Not now</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={startLabel} onPress={start}
+        <Pressable accessibilityRole="button" accessibilityLabel="Start recording" onPress={start}
           style={({ pressed }) => [styles.startButton, pressed && styles.pressed]}>
-          <Text style={styles.startText}>{startLabel}</Text>
+          <Text style={styles.startText}>Start recording</Text>
           <SymbolView name={{ ios: 'mic', android: 'mic', web: 'mic' }} size={18} tintColor="#282038" />
         </Pressable>
       </View>
@@ -148,6 +163,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9,
   },
   startText: { color: '#282038', fontSize: 15, fontWeight: '700' },
-  settings: { alignSelf: 'flex-start', marginTop: 4 },
   pressed: { opacity: 0.72 },
 });

@@ -4,8 +4,9 @@ import { Button } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { hasSessionTranscript, recordingHandoffState, sessionProcessingMessage } from '../journey/sessionPresentation';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
-import { recordingRecovery } from '../recordings/recordingRecovery';
+import { recordingRecovery, retryProcessingLabel } from '../recordings/recordingRecovery';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
+import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
 
 export function RecordingHandoff({ recording, onRecordAgain }: {
   recording?: RecordingMetadata;
@@ -38,6 +39,7 @@ export function RecordingHandoff({ recording, onRecordAgain }: {
     title = 'Recording saved';
     detail = sessionProcessingMessage(recording) ?? 'Preparing your session summary…';
   }
+  useRecordingAnnouncement(detail ? `${title.replace(/[.!?]$/, '')}. ${detail}` : title);
 
   return <>
     <View style={styles.message} aria-live="polite">
@@ -50,10 +52,10 @@ export function RecordingHandoff({ recording, onRecordAgain }: {
     {recording && (state === 'failed' || state === 'limited') ? <View style={styles.actions}>
       {hasSessionTranscript(recording) ? <Button secondary label="View transcript" onPress={() => openReview('transcript')} /> : null}
       {state === 'failed' && (recovery?.action === 'record' ? <>
-        <Button secondary label={library.playingId === recording.id ? 'Stop playback' : 'Play recording'}
-          disabled={library.isBusy} onPress={() => void library.togglePlayback(recording)} />
+        {recovery.offerPlayback ? <Button secondary label={library.playingId === recording.id ? 'Stop playback' : 'Play recording'}
+          disabled={library.isBusy} onPress={() => void library.togglePlayback(recording)} /> : null}
         <Button label="Record again" disabled={library.isBusy} onPress={onRecordAgain} />
-      </> : <Button label={recovery?.action === 'upload' ? 'Retry upload' : 'Retry processing'}
+      </> : <Button label={retryProcessingLabel}
         disabled={library.isBusy} onPress={() => library.generateInsights(recording)} />)}
     </View> : null}
   </>;

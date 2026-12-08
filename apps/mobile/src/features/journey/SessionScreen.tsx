@@ -7,6 +7,7 @@ import { Alert } from '@/ui/alert';
 import { Button, Card, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
+import { recordingRecovery } from '../recordings/recordingRecovery';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
 import { useMoodiPanel } from '../shell/MoodiPanel';
 import { JourneySummary } from './JourneySummary';
@@ -66,13 +67,14 @@ function RecordingDetails({ recording }: { recording: RecordingMetadata }) {
   const library = useSharedRecordingLibrary();
   const busy = library.hasActiveSession || library.isBusy;
   const playing = library.playingId === recording.id;
+  const canPlay = recordingRecovery(recording)?.canPlay !== false;
   const showRefresh = recording.processingStatus === 'completed' && recording.backendRecordingId &&
     !(recording.sessionInsightsReview?.draft_id && recording.sessionInsightsReview.draft_id === recording.sessionInsights?.draft_id &&
       recording.sessionInsightsReview.source_version === recording.sessionInsights?.source_version);
 
   return <View style={styles.recording}>
     <Text accessibilityRole="header" style={typography.heading}>Recording</Text>
-    <Card>
+    {canPlay ? <Card>
       <Pressable accessibilityRole="button" accessibilityLabel={playing ? 'Stop playback' : 'Play recording'}
         accessibilityState={{ disabled: busy }} disabled={busy} style={styles.row}
         onPress={() => void library.togglePlayback(recording)}>
@@ -83,7 +85,7 @@ function RecordingDetails({ recording }: { recording: RecordingMetadata }) {
         <View style={styles.copy}><Text style={styles.label}>Session audio</Text>
           <Text style={styles.meta}>{formatDuration(recording.durationMs)} · {playing ? 'Playing' : 'Saved'}</Text></View>
       </Pressable>
-    </Card>
+    </Card> : null}
     {library.error ? <Text accessibilityRole="alert" style={typography.error}>{library.error}</Text> : null}
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: optionsOpen }}
       onPress={() => setOptionsOpen(value => !value)} style={styles.options}>
@@ -91,7 +93,7 @@ function RecordingDetails({ recording }: { recording: RecordingMetadata }) {
     </Pressable>
     {optionsOpen ? <View style={styles.recording}>
       {showRefresh ? <Button secondary label="Refresh insights" disabled={busy} onPress={() => library.generateInsights(recording)} /> : null}
-      <Button secondary label="Export recording" disabled={busy || isProcessing(recording)} onPress={() => void library.shareRecording(recording)} />
+      {canPlay ? <Button secondary label="Export recording" disabled={busy || isProcessing(recording)} onPress={() => void library.shareRecording(recording)} /> : null}
       <Button secondary label="Delete recording" disabled={busy || isProcessing(recording)}
         onPress={() => Alert.alert('Delete recording?', 'This removes the audio and saved session details from this device.', [
           { text: 'Cancel', style: 'cancel' },
