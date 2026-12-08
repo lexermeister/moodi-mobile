@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { getActionReviewConfirmation, type ActionReviewConfirmation } from '../actions/actionsApi';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
+import { hasReviewedSummary } from '../recordings/sessionInsightsReviewTypes';
 import { isProcessing } from './sessionPresentation';
 import { actionReviewComplete, reviewableActionCandidates, summaryReviewRequest } from './sessionReviewDomain';
 
@@ -9,9 +10,7 @@ function needsReview(recording: RecordingMetadata | undefined, confirmation: Act
   if (!recording || isProcessing(recording) || recording.processingStatus === 'failed') return false;
   const insights = recording.sessionInsights;
   if (!summaryReviewRequest(insights)) return false;
-  const summaryReviewed = recording.sessionInsightsReview?.draft_id === insights?.draft_id &&
-    recording.sessionInsightsReview?.source_version === insights?.source_version;
-  if (!summaryReviewed) return true;
+  if (!hasReviewedSummary(recording)) return true;
   if (!reviewableActionCandidates(insights).length) return false;
   if (confirmation === undefined) return null;
   return !actionReviewComplete(insights, confirmation);
@@ -19,8 +18,7 @@ function needsReview(recording: RecordingMetadata | undefined, confirmation: Act
 
 export function useSessionReviewStatus(recording: RecordingMetadata | undefined) {
   const insights = recording?.sessionInsights;
-  const summaryReviewed = recording?.sessionInsightsReview?.draft_id === insights?.draft_id &&
-    recording?.sessionInsightsReview?.source_version === insights?.source_version;
+  const summaryReviewed = hasReviewedSummary(recording);
   const needsConfirmation = Boolean(recording && summaryReviewed && reviewableActionCandidates(insights).length && summaryReviewRequest(insights));
   const recordingId = recording?.backendRecordingId;
   const key = `${recordingId ?? ''}:${insights?.draft_id ?? ''}:${insights?.source_version ?? ''}`;

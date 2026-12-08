@@ -6,6 +6,7 @@ import { reviewableActionCandidates } from '../journey/sessionReviewDomain';
 import { useSessionReviewStatus } from '../journey/useSessionReviewStatus';
 import { sortedSessions } from '../journey/sessionPresentation';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
+import { hasReviewedSummary } from '../recordings/sessionInsightsReviewTypes';
 
 export function ReviewSessionTodo() {
   const router = useRouter();
@@ -17,8 +18,7 @@ export function ReviewSessionTodo() {
   </Pressable>;
   if (!recording || needsReview !== true) return null;
   const count = reviewableActionCandidates(recording.sessionInsights).length;
-  const summaryReviewed = recording.sessionInsightsReview?.draft_id === recording.sessionInsights?.draft_id &&
-    recording.sessionInsightsReview?.source_version === recording.sessionInsights?.source_version;
+  const summaryReviewed = hasReviewedSummary(recording);
   const description = summaryReviewed ? 'Action review to finish' :
     count ? `Summary and ${count} ${count === 1 ? 'action' : 'actions'} to review` : 'Summary to review';
   return <TodoRow kind="session" title="Review session" subtitle={description}

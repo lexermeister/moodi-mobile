@@ -4,7 +4,7 @@ import { theme } from '@/ui/theme';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import type { SessionInsightsResponse } from './sessionInsightsTypes';
+import type { InsightSection, SessionInsightsResponse } from './sessionInsightsTypes';
 import type {
   SessionInsightsReviewRequest,
   SessionInsightsReviewResponse,
@@ -12,7 +12,8 @@ import type {
 
 type EditableItem = {
   itemId: string;
-  originalText: string;
+  originalText: string | null;
+  sectionKey: InsightSection['key'];
   removed: boolean;
   text: string;
 };
@@ -23,7 +24,6 @@ type Props = {
   onCancel: () => void;
   onSave: (request: SessionInsightsReviewRequest) => Promise<void>;
   onDirtyChange?: (dirty: boolean) => void;
-  saveLabel?: string;
   layout?: (content: ReactNode, footer: ReactNode) => ReactNode;
 };
 
@@ -45,15 +45,25 @@ function initialItems(
       items[bullet.item_id] = {
         itemId: bullet.item_id,
         originalText: bullet.text,
+        sectionKey: section.key,
         removed: reviewed?.disposition === 'removed',
         text: reviewed?.displayed_text ?? bullet.text,
+      };
+    }
+  }
+  for (const section of review?.sections ?? []) {
+    for (const item of section.items) {
+      if (!reviewedItems.has(item.item_id) || item.disposition !== 'added') continue;
+      items[item.item_id] = {
+        itemId: item.item_id, originalText: null, sectionKey: section.key,
+        removed: false, text: item.displayed_text ?? '',
       };
     }
   }
   return items;
 }
 
-export function SessionInsightsEditor({ insights, review, onCancel, onSave, onDirtyChange, saveLabel = 'Save reviewed insights', layout }: Props) {
+export function SessionInsightsEditor({ insights, review, onCancel, onSave, onDirtyChange, layout }: Props) {
   const startingItems = useMemo(
     () => initialItems(insights, review),
     [insights, review],
@@ -61,6 +71,8 @@ export function SessionInsightsEditor({ insights, review, onCancel, onSave, onDi
   const [items, setItems] = useState(startingItems);
   const [isSaving, setIsSaving] = useState(false);
   const saving = useRef(false);
+  const nextPoint = useRef(0);
+  const [newPointId, setNewPointId] = useState<string>();
   const [error, setError] = useState<string | null>(null);
   const isDirty = JSON.stringify(items) !== JSON.stringify(startingItems);
   useEffect(() => onDirtyChange?.(isDirty), [isDirty, onDirtyChange]);
@@ -79,25 +91,20 @@ export function SessionInsightsEditor({ insights, review, onCancel, onSave, onDi
   const save = async () => {
     if (saving.current) return;
     const requestItems: SessionInsightsReviewRequest['items'] = [];
-    for (const section of insights.result.sections) {
-      for (const bullet of section.bullets) {
-        if (!bullet.item_id) continue;
-        const item = items[bullet.item_id];
-        const text = item.text.trim();
-        if (!item.removed && !text) {
-          setError('Insight text cannot be empty. Remove the item instead.');
-          return;
-        }
-        requestItems.push({
-          item_id: item.itemId,
-          disposition: item.removed
-            ? 'removed'
-            : text === item.originalText
-              ? 'retained'
-              : 'edited',
-          displayed_text: item.removed ? null : text,
-        });
+    for (const item of Object.values(items)) {
+      const text = item.text.trim();
+      if (item.originalText === null && item.removed) continue;
+      if (!item.removed && !text) {
+        setError('Enter text for each point, or remove the empty point.');
+        return;
       }
+      requestItems.push({
+        item_id: item.itemId,
+        disposition: item.originalText === null ? 'added' : item.removed ? 'removed' :
+          text === item.originalText ? 'retained' : 'edited',
+        displayed_text: item.removed ? null : text,
+        ...(item.originalText === null ? { section_key: item.sectionKey } : {}),
+      });
     }
 
     saving.current = true;
@@ -108,12 +115,14 @@ export function SessionInsightsEditor({ insights, review, onCancel, onSave, onDi
         draft_id: insights.draft_id,
         source_version: insights.source_version,
         items: requestItems,
+        operation: 'edit',
+        expected_revision: review?.revision ?? 1,
       });
     } catch (saveError) {
       setError(
         saveError instanceof Error && saveError.message
           ? saveError.message
-          : 'Reviewed insights could not be saved.',
+          : 'The summary changes could not be saved.',
       );
     } finally {
       saving.current = false;
@@ -125,11 +134,20 @@ export function SessionInsightsEditor({ insights, review, onCancel, onSave, onDi
     setItems(current => ({ ...current, [itemId]: { ...current[itemId], ...updates } }));
   }
 
+  function addPoint(sectionKey: InsightSection['key']) {
+    const itemId = `user-r${review?.revision ?? 1}-${nextPoint.current++}`;
+    setItems(current => ({
+      ...current,
+      [itemId]: { itemId, sectionKey, originalText: null, text: '', removed: false },
+    }));
+    setNewPointId(itemId);
+  }
+
   const content = (
     <View style={styles.container}>
       <View style={styles.header}>
         <Text accessibilityRole="header" style={[typography.title, styles.title]}>Edit summary</Text>
-        <Text style={typography.body}>Edit or remove points from your summary.</Text>
+        <Text style={typography.body}>Add, edit, or remove points in each section.</Text>
       </View>
 
       {insights.result.review_flags.length ? (
@@ -144,16 +162,19 @@ export function SessionInsightsEditor({ insights, review, onCancel, onSave, onDi
       ) : null}
 
       {insights.result.sections.map(section => {
-        const points = section.bullets.map(bullet => bullet.item_id ? items[bullet.item_id] : undefined)
-          .filter(item => item !== undefined);
-        if (!points.length) return null;
+        const points = Object.values(items).filter(item => item.sectionKey === section.key);
         return <View key={section.key} style={styles.section}>
           <Text accessibilityRole="header" style={typography.heading}>{section.heading}</Text>
           <Card>
             {points.map((item, index) => <SummaryPoint key={item.itemId} item={item}
               label={points.length === 1 ? section.heading : `${section.heading}, point ${index + 1}`}
-              disabled={isSaving} onChange={text => updateItem(item.itemId, { text })}
+              disabled={isSaving} autoFocus={item.itemId === newPointId} onChange={text => updateItem(item.itemId, { text })}
               onToggleRemoved={() => updateItem(item.itemId, { removed: !item.removed })} />)}
+            <Pressable accessibilityRole="button" accessibilityLabel={`Add point to ${section.heading}`}
+              disabled={isSaving} onPress={() => addPoint(section.key)}
+              style={({ pressed }) => [styles.pointAction, (pressed || isSaving) && styles.dim]}>
+              <Text style={styles.pointActionText}>Add point</Text>
+            </Pressable>
           </Card>
         </View>;
       })}
@@ -163,17 +184,18 @@ export function SessionInsightsEditor({ insights, review, onCancel, onSave, onDi
     {error ? <Text accessibilityRole="alert" aria-live="assertive" style={[styles.reviewFlags, styles.validation]}>{error}</Text> : null}
     <View style={styles.actions}>
       <Button secondary label="Cancel" disabled={isSaving} onPress={cancel} />
-      <View style={styles.save}><Button label={isSaving ? 'Saving…' : saveLabel} disabled={isSaving} onPress={() => void save()} /></View>
+      <View style={styles.save}><Button label={isSaving ? 'Saving…' : 'Save changes'} disabled={isSaving || !isDirty} onPress={() => void save()} /></View>
     </View>
   </View>;
 
   return layout ? layout(content, footer) : <View style={styles.container}>{content}{footer}</View>;
 }
 
-function SummaryPoint({ item, label, disabled, onChange, onToggleRemoved }: {
+function SummaryPoint({ item, label, disabled, autoFocus, onChange, onToggleRemoved }: {
   item: EditableItem;
   label: string;
   disabled: boolean;
+  autoFocus: boolean;
   onChange: (text: string) => void;
   onToggleRemoved: () => void;
 }) {
@@ -188,7 +210,7 @@ function SummaryPoint({ item, label, disabled, onChange, onToggleRemoved }: {
       <Text aria-hidden accessible={false} style={[styles.fieldText, styles.sizeText]}>
         {item.text}{'\u200b'}
       </Text>
-      <TextInput accessibilityLabel={label} editable={!disabled} multiline maxLength={4000}
+      <TextInput accessibilityLabel={label} autoFocus={autoFocus} editable={!disabled} multiline maxLength={4000}
         onChangeText={onChange} value={item.text} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         style={[styles.fieldText, styles.input]} />
     </View>}

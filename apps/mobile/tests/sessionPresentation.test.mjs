@@ -11,8 +11,9 @@ test('sorts by session calendar day, breaks ties by capture time, and preserves 
 test('does not present a stale review as reviewed and gives failure precedence', () => {
   const item = recording('review', { sessionInsights: { draft_id: 'current', source_version: 'v2', result: { status: 'draft' } }, sessionInsightsReview: { draft_id: 'old', source_version: 'v1' } });
   assert.equal(sessionStatus(item), 'Ready to review');
-  item.sessionInsightsReview = { draft_id: 'current', source_version: 'v2' };
+  item.sessionInsightsReview = { draft_id: 'current', source_version: 'v2', status: 'reviewed' };
   assert.equal(sessionStatus(item), 'Reviewed');
+  assert.equal(sessionStatus({ ...item, sessionInsightsReview: { ...item.sessionInsightsReview, status: 'draft', revision: 2 } }), 'Ready to review');
   assert.equal(sessionStatus({ ...item, processingStatus: 'failed' }), 'Needs retry');
   assert.equal(sessionStatus({ ...item, processingStatus: 'transcribing' }), 'Processing');
 });

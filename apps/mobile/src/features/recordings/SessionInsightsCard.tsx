@@ -4,11 +4,11 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AgreedActionsSection } from '../actions/AgreedActionsSection';
 import { ActivitySetupCard, type ActivityReviewState } from '../actions/ActivitySetupCard';
-import { activityCandidates as reviewActivityCandidates } from '../journey/sessionReviewDomain';
+import { activityCandidates as reviewActivityCandidates, summaryReviewRequest } from '../journey/sessionReviewDomain';
 import type { RecordMoodSessionState } from '../actions/RecordMoodSetupCard';
 import type { RecordingMetadata } from './recordingStorage';
 import { SessionInsightsEditor } from './SessionInsightsEditor';
-import type { SessionInsightsReviewRequest } from './sessionInsightsReviewTypes';
+import { currentReviewItems, currentSavedSummary, type SessionInsightsReviewRequest } from './sessionInsightsReviewTypes';
 
 type Props = {
   recording: RecordingMetadata;
@@ -34,13 +34,9 @@ export function SessionInsightsCard({ recording, onSaveReview }: Props) {
     insights.sections.every((section) => section.bullets.every((bullet) => bullet.item_id))
       ? { ...recording.sessionInsights, draft_id: draftId }
       : null;
-  const savedReview = recording.sessionInsightsReview;
-  const review =
-    savedReview &&
-    savedReview.draft_id === draftId &&
-    savedReview.source_version === recording.sessionInsights?.source_version
-      ? savedReview
-      : undefined;
+  const review = currentSavedSummary(recording);
+  const [markingReviewed, setMarkingReviewed] = useState(false);
+  const [reviewError, setReviewError] = useState(false);
   const actionCandidates = (insights?.action_candidates ?? []).filter(candidate => candidate.type === 'record_mood');
   const activityCandidates = reviewActivityCandidates(recording.sessionInsights);
   const practiceCandidates = (insights?.action_candidates ?? []).filter(candidate => candidate.type === 'practise_relaxation_breathing');
@@ -116,14 +112,7 @@ export function SessionInsightsCard({ recording, onSaveReview }: Props) {
                 onSave={async (request) => {
                   await onSaveReview(recording, request);
                   setEditing(false);
-                  setSummaryNotice(
-                    pendingActionStatuses.length
-                      ? {
-                          draftId: reviewableInsights.draft_id,
-                          message: `Session summary reviewed. ${pendingActionStatuses.length} agreed ${pendingActionStatuses.length === 1 ? 'action still needs' : 'actions still need'} your review.`,
-                        }
-                      : null,
-                  );
+                  setSummaryNotice({ draftId: reviewableInsights.draft_id, message: 'Summary changes saved.' });
                 }}
                 review={review}
               />
@@ -131,8 +120,8 @@ export function SessionInsightsCard({ recording, onSaveReview }: Props) {
               <>
                 <View style={styles.titleRow}>
                   <Text style={styles.title}>Session summary</Text>
-                  <Text style={[styles.statusBadge, review && styles.reviewedBadge]}>
-                    {review ? 'REVIEWED' : 'NEEDS REVIEW'}
+                  <Text style={[styles.statusBadge, review?.status === 'reviewed' && styles.reviewedBadge]}>
+                    {review?.status === 'reviewed' ? 'REVIEWED' : 'NEEDS REVIEW'}
                   </Text>
                 </View>
 
@@ -193,11 +182,40 @@ export function SessionInsightsCard({ recording, onSaveReview }: Props) {
                     }}
                     style={({ pressed }) => [styles.reviewButton, pressed && styles.pressed]}>
                     <Text style={styles.reviewButtonText}>
-                      {review ? 'Edit reviewed summary' : 'Review summary'}
+                      Edit summary
                     </Text>
                   </Pressable>
                 ) : null}
 
+                {reviewableInsights && review?.status !== 'reviewed' ? (
+                  <Pressable accessibilityRole="button" disabled={markingReviewed}
+                    style={({ pressed }) => [styles.reviewButton, pressed && styles.pressed]}
+                    onPress={async () => {
+                      const request = summaryReviewRequest(reviewableInsights);
+                      if (!request) return;
+                      setMarkingReviewed(true);
+                      setReviewError(false);
+                      try {
+                        await onSaveReview(recording, {
+                          ...request, operation: 'mark_reviewed', expected_revision: review?.revision ?? 1,
+                          items: review ? currentReviewItems(review) : request.items,
+                        });
+                        setSummaryNotice({
+                          draftId: reviewableInsights.draft_id,
+                          message: pendingActionStatuses.length
+                            ? `Session summary reviewed. ${pendingActionStatuses.length} agreed ${pendingActionStatuses.length === 1 ? 'action still needs' : 'actions still need'} your review.`
+                            : 'Session summary reviewed.',
+                        });
+                      } catch {
+                        setReviewError(true);
+                      } finally {
+                        setMarkingReviewed(false);
+                      }
+                    }}>
+                    <Text style={styles.reviewButtonText}>{markingReviewed ? 'Saving…' : 'Mark summary reviewed'}</Text>
+                  </Pressable>
+                ) : null}
+                {reviewError ? <Text accessibilityRole="alert">Couldn’t mark the summary as reviewed.</Text> : null}
                 <Text style={styles.disclaimer}>
                   AI-generated from the recording. Review for accuracy; this is not medical advice.
                 </Text>

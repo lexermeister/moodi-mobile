@@ -16,6 +16,7 @@ import { clearPreSessionNote } from '../journey/preSessionNoteStorage';
 
 import {
   generateSessionInsights,
+  getSessionInsightsReview,
   NoSpeechResultError,
   RecordingUploadRejectedError,
   restartDemoBackend,
@@ -556,7 +557,7 @@ export function useRecordingLibrary() {
           reviewRequest,
         );
         await saveRecordingUpdate(recording, { sessionInsightsReview: review });
-        setNotice('Session summary reviewed.');
+        setNotice(review.status === 'reviewed' ? 'Session summary reviewed.' : 'Summary changes saved.');
         return review;
       } catch (reviewError) {
         setError(messageFrom(reviewError, 'Reviewed session insights could not be saved.'));
@@ -565,6 +566,20 @@ export function useRecordingLibrary() {
     },
     [saveRecordingUpdate],
   );
+
+  const loadSavedSummary = useCallback(async (recording: RecordingMetadata, signal: AbortSignal) => {
+    if (!recording.backendRecordingId) return;
+    const summary = await getSessionInsightsReview(recording.backendRecordingId);
+    if (signal.aborted || !summary || summary.recording_id !== recording.backendRecordingId ||
+      summary.draft_id !== recording.sessionInsights?.draft_id ||
+      summary.source_version !== recording.sessionInsights?.source_version) return;
+    if (JSON.stringify(summary) !== JSON.stringify(recording.sessionInsightsReview)) {
+      await saveRecordingUpdate(recording, { sessionInsightsReview: summary });
+    }
+  }, [saveRecordingUpdate]);
+
+  const markSummaryExported = useCallback((recording: RecordingMetadata, draftId: string, revision: number) =>
+    saveRecordingUpdate(recording, { summaryExport: { draftId, revision } }), [saveRecordingUpdate]);
 
   useEffect(() => {
     let active = true;
@@ -709,6 +724,8 @@ export function useRecordingLibrary() {
     restartDemo,
     generateInsights,
     saveInsightsReview,
+    loadSavedSummary,
+    markSummaryExported,
     shareRecording,
     togglePlayback,
   };

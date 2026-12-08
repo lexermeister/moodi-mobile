@@ -40,7 +40,7 @@ export type TranscriptionResponse = {
   completed_at: string;
 };
 
-class MoodiApiError extends Error {
+export class MoodiApiError extends Error {
   constructor(
     message: string,
     readonly status?: number,
@@ -282,7 +282,8 @@ export async function getSessionInsightsReview(
   const timeout = setTimeout(() => controller.abort(), INSIGHTS_REVIEW_TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${getApiUrl()}/recordings/${recordingId}/insights/review`, {
+    const response = await fetch(`${getApiUrl()}/recordings/${recordingId}/insights/summary`, {
+      cache: 'no-store',
       signal: controller.signal,
     });
     const body = await response.text();
@@ -310,6 +311,29 @@ export async function getSessionInsightsReview(
       throw new MoodiApiError('Loading the insights review timed out.');
     }
     throw new MoodiApiError('Could not reach the Moodi backend.');
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function downloadSessionSummaryPdf(recordingId: string, draftId: string, revision: number) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), INSIGHTS_REVIEW_TIMEOUT_MS);
+  try {
+    const query = new URLSearchParams({ draft_id: draftId, revision: String(revision) });
+    const response = await fetch(`${getApiUrl()}/recordings/${recordingId}/insights/summary.pdf?${query}`, {
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new MoodiApiError(errorMessage(await response.text(), 'Could not prepare the summary PDF.'), response.status);
+    }
+    if (!response.headers.get('content-type')?.startsWith('application/pdf')) {
+      throw new MoodiApiError('The server did not return a summary PDF.');
+    }
+    return await response.arrayBuffer();
+  } catch (error) {
+    if (error instanceof MoodiApiError) throw error;
+    throw new MoodiApiError('Could not download the summary PDF. Try again.');
   } finally {
     clearTimeout(timeout);
   }

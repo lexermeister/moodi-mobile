@@ -22,6 +22,7 @@ export type RecordingMetadata = {
   transcriptionLanguages?: string[];
   sessionInsights?: SessionInsightsResponse;
   sessionInsightsReview?: SessionInsightsReviewResponse;
+  summaryExport?: { draftId: string; revision: number };
   failedStage?: RecordingFailedStage;
 };
 
@@ -79,6 +80,9 @@ export function isRecordingMetadata(value: unknown, extensions: readonly string[
     (item.sessionInsights === undefined || typeof item.sessionInsights === 'object') &&
     (item.sessionInsightsReview === undefined ||
       isSessionInsightsReviewResponse(item.sessionInsightsReview)) &&
+    (item.summaryExport === undefined || (item.summaryExport &&
+      typeof item.summaryExport.draftId === 'string' && Number.isSafeInteger(item.summaryExport.revision) &&
+      item.summaryExport.revision >= 1)) &&
     (item.failedStage === undefined ||
       ['upload', 'upload_rejected', 'transcription', 'no_speech', 'insights', 'audio_unavailable'].includes(item.failedStage))
   );

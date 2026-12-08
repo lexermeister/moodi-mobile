@@ -8,6 +8,7 @@ import { Button, Card, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { recordingRecovery } from '../recordings/recordingRecovery';
+import { currentSavedSummary } from '../recordings/sessionInsightsReviewTypes';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
 import { useMoodiPanel } from '../shell/MoodiPanel';
 import { JourneySummary } from './JourneySummary';
@@ -68,9 +69,9 @@ function RecordingDetails({ recording }: { recording: RecordingMetadata }) {
   const busy = library.hasActiveSession || library.isBusy;
   const playing = library.playingId === recording.id;
   const canPlay = recordingRecovery(recording)?.canPlay !== false;
+  const summary = currentSavedSummary(recording);
   const showRefresh = recording.processingStatus === 'completed' && recording.backendRecordingId &&
-    !(recording.sessionInsightsReview?.draft_id && recording.sessionInsightsReview.draft_id === recording.sessionInsights?.draft_id &&
-      recording.sessionInsightsReview.source_version === recording.sessionInsights?.source_version);
+    summary?.status !== 'reviewed' && (summary?.revision ?? 1) === 1;
 
   return <View style={styles.recording}>
     <Text accessibilityRole="header" style={typography.heading}>Recording</Text>

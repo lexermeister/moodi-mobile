@@ -17,7 +17,7 @@ export function sessionStatus(recording: RecordingMetadata) {
   if (isProcessing(recording)) return 'Processing';
   if (recording.processingStatus === 'failed') return 'Needs retry';
   if (recording.sessionInsights?.result.status === 'insufficient_source') return 'Limited summary';
-  if (recording.sessionInsightsReview && recording.sessionInsightsReview.draft_id === recording.sessionInsights?.draft_id &&
+  if (recording.sessionInsightsReview?.status === 'reviewed' && recording.sessionInsightsReview.draft_id === recording.sessionInsights?.draft_id &&
       recording.sessionInsightsReview.source_version === recording.sessionInsights?.source_version) return 'Reviewed';
   if (recording.sessionInsights) return 'Ready to review';
   return 'Saved';
