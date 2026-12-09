@@ -30,21 +30,41 @@ const hooks = registerHooks({
 const { SessionDateTimeFields } = await import('../src/features/journey/SessionDateTimeFields.web.tsx');
 hooks.deregister();
 
-function renderTimeField(time) {
-  const markup = renderToStaticMarkup(createElement(SessionDateTimeFields, {
-    schedule: { date: '2026-12-26', time }, onChange() {}, disabled: false,
+function renderFields(time, dateOnly = false) {
+  return renderToStaticMarkup(createElement(SessionDateTimeFields, {
+    schedule: { date: '2026-12-26', time }, onChange() {}, disabled: false, dateOnly,
   }));
-  const [input] = markup.match(/<input\b[^>]*>/g) ?? [];
-  assert.ok(input, 'Expected a time input');
-  return input;
 }
 
-test('a date-only selection prompts the user to set a time with an empty field', () => {
-  const input = renderTimeField(null);
-  assert.match(input, /\bplaceholder="Set time"/);
-  assert.match(input, /\bvalue=""/);
+function optionsFor(markup, label) {
+  const select = markup.match(/<select\b[^>]*>.*?<\/select>/g)
+    ?.find(field => field.includes(`aria-label="${label}"`));
+  assert.ok(select, `Expected the ${label} selector`);
+  return Array.from(select.matchAll(/<option\b([^>]*)>/g), ([, attributes]) => ({
+    value: attributes.match(/\bvalue="([^"]*)"/)?.[1],
+    selected: attributes.includes('selected=""'),
+  }));
+}
+
+test('a date-only draft starts with two empty selections and offers every hour and minute', () => {
+  const markup = renderFields(null);
+
+  for (const [label, count] of [['Hour', 24], ['Minute', 60]]) {
+    const options = optionsFor(markup, label);
+    assert.deepEqual(options.filter(option => option.selected).map(option => option.value), ['']);
+    assert.deepEqual(options.map(option => option.value),
+      ['', ...Array.from({ length: count }, (_, value) => String(value).padStart(2, '0'))]);
+  }
 });
 
-test('editing a scheduled session displays its saved time as the field value', () => {
-  assert.match(renderTimeField('14:30'), /\bvalue="14:30"/);
+test('editing a scheduled session selects its saved hour and exact minute', () => {
+  const markup = renderFields('00:07');
+  assert.deepEqual(optionsFor(markup, 'Hour').filter(option => option.selected).map(option => option.value), ['00']);
+  assert.deepEqual(optionsFor(markup, 'Minute').filter(option => option.selected).map(option => option.value), ['07']);
+});
+
+test('the activity date field does not include time selectors', () => {
+  const markup = renderFields(null, true);
+  assert.match(markup, /<input\b[^>]*\btype="date"/);
+  assert.doesNotMatch(markup, /<select\b/);
 });
