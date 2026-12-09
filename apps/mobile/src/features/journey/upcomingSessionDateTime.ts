@@ -53,20 +53,6 @@ export function clockTimeValue(date: Date) {
   return `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
 }
 
-export function parseSessionTime(text: string): string | null {
-  const match = /^(\d{1,2})(?:[:.]?([0-5]\d))?\s*(am|pm)?$/i.exec(text.trim());
-  if (!match) return null;
-
-  const [, hourText, minutes, period] = match;
-  const hour = Number(hourText);
-  if (period) {
-    if (hour < 1 || hour > 12) return null;
-    return `${twoDigits(hour % 12 + (period.toLowerCase() === 'pm' ? 12 : 0))}:${minutes ?? '00'}`;
-  }
-  if (!minutes || hour > 23) return null;
-  return `${twoDigits(hour)}:${minutes}`;
-}
-
 export function sessionTimeLabel(time: string) {
   return localClockTime(time).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
