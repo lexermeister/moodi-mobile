@@ -1,7 +1,7 @@
 import { SavedAudioUnavailableError } from './audioUploadError';
 import type { RecordingMetadata } from './recordingMetadata';
 
-type StoredRecording = { metadata: RecordingMetadata; audio: Blob };
+type StoredRecording = { metadata: RecordingMetadata; audio: Blob | null };
 const DATABASE = 'moodi-recordings';
 const STORE = 'recordings';
 
@@ -51,7 +51,7 @@ export function readBrowserRecordings(): Promise<StoredRecording[]> {
   });
 }
 
-export function saveBrowserRecording(metadata: RecordingMetadata, audio: Blob): Promise<void> {
+export function saveBrowserRecording(metadata: RecordingMetadata, audio: Blob | null): Promise<void> {
   return transaction('readwrite', store => { store.add({ metadata, audio }); });
 }
 

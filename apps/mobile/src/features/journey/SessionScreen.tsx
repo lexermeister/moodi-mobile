@@ -68,13 +68,13 @@ function RecordingDetails({ recording }: { recording: RecordingMetadata }) {
   const library = useSharedRecordingLibrary();
   const busy = library.hasActiveSession || library.isBusy;
   const playing = library.playingId === recording.id;
-  const canPlay = recordingRecovery(recording)?.canPlay !== false;
+  const canPlay = !recording.demoCase && recordingRecovery(recording)?.canPlay !== false;
   const summary = currentSavedSummary(recording);
   const showRefresh = recording.processingStatus === 'completed' && recording.backendRecordingId &&
     summary?.status !== 'reviewed' && (summary?.revision ?? 1) === 1;
 
   return <View style={styles.recording}>
-    <Text accessibilityRole="header" style={typography.heading}>Recording</Text>
+    <Text accessibilityRole="header" style={typography.heading}>{recording.demoCase ? 'Demo session' : 'Recording'}</Text>
     {canPlay ? <Card>
       <Pressable accessibilityRole="button" accessibilityLabel={playing ? 'Stop playback' : 'Play recording'}
         accessibilityState={{ disabled: busy }} disabled={busy} style={styles.row}
@@ -90,16 +90,18 @@ function RecordingDetails({ recording }: { recording: RecordingMetadata }) {
     {library.error ? <Text accessibilityRole="alert" style={typography.error}>{library.error}</Text> : null}
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: optionsOpen }}
       onPress={() => setOptionsOpen(value => !value)} style={styles.options}>
-      <Text style={styles.optionsText}>Recording options</Text>
+      <Text style={styles.optionsText}>{recording.demoCase ? 'Session options' : 'Recording options'}</Text>
     </Pressable>
     {optionsOpen ? <View style={styles.recording}>
       {showRefresh ? <Button secondary label="Refresh insights" disabled={busy} onPress={() => library.generateInsights(recording)} /> : null}
       {canPlay ? <Button secondary label="Export recording" disabled={busy || isProcessing(recording)} onPress={() => void library.shareRecording(recording)} /> : null}
-      <Button secondary label="Delete recording" disabled={busy || isProcessing(recording)}
-        onPress={() => Alert.alert('Delete recording?', 'This removes the audio and saved session details from this device.', [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Delete', style: 'destructive', onPress: () => void library.deleteRecording(recording) },
-        ])} />
+      <Button secondary label={recording.demoCase ? 'Delete demo session' : 'Delete recording'} disabled={busy || isProcessing(recording)}
+        onPress={() => Alert.alert(recording.demoCase ? 'Delete demo session?' : 'Delete recording?',
+          recording.demoCase ? 'This removes the saved demo session from this device.'
+            : 'This removes the audio and saved session details from this device.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Delete', style: 'destructive', onPress: () => void library.deleteRecording(recording) },
+          ])} />
     </View> : null}
   </View>;
 }

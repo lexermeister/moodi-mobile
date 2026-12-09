@@ -1,3 +1,4 @@
+import type { DemoTranscriptCase } from './demoTranscripts';
 import { isSessionInsightsResponse } from './sessionInsightsTypes';
 import { isRecordingMetadata, type RecordingMetadata } from './recordingMetadata';
 import {
@@ -31,9 +32,8 @@ export async function loadRecordings(): Promise<RecordingMetadata[]> {
   const saved = await readBrowserRecordings();
   const recordings: RecordingMetadata[] = [];
   for (const item of saved) {
-    if (!isRecordingMetadata(item.metadata, ['.wav', '.m4a', '.webm', '.ogg']) || !(item.audio instanceof Blob) || !item.audio.size) {
-      continue;
-    }
+    if (!isRecordingMetadata(item.metadata, ['.wav', '.m4a', '.webm', '.ogg', '.demo-session'])) continue;
+    if (item.metadata.demoCase ? item.audio !== null : !(item.audio instanceof Blob) || !item.audio.size) continue;
     let recording: RecordingMetadata = item.metadata as RecordingMetadata;
     if (recording.sessionInsights !== undefined && !isSessionInsightsResponse(recording.sessionInsights)) {
       const { sessionInsights: _staleInsights, sessionInsightsReview: _staleReview, ...current } = recording;
@@ -43,7 +43,7 @@ export async function loadRecordings(): Promise<RecordingMetadata[]> {
       recording = { ...recording, processingStatus: 'ready_for_insights' };
       await updateBrowserRecording(recording);
     }
-    rememberAudio(recording.fileName, item.audio);
+    if (item.audio) rememberAudio(recording.fileName, item.audio);
     recordings.push(recording);
   }
   return recordings.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
@@ -66,6 +66,16 @@ export async function persistFinalizedRecording({ sourceUri, createdAt, duration
   await saveBrowserRecording(recording, audio);
   rememberAudio(recording.fileName, audio);
   if (sourceUri.startsWith('blob:')) URL.revokeObjectURL(sourceUri);
+  return recording;
+}
+
+export async function persistDemoRecording(testCase: DemoTranscriptCase): Promise<RecordingMetadata> {
+  const id = crypto.randomUUID();
+  const recording: RecordingMetadata = {
+    id, demoCase: testCase, fileName: `${id}.demo-session`, createdAt: new Date().toISOString(),
+    durationMs: 0, sizeBytes: 0, processingStatus: 'local',
+  };
+  await saveBrowserRecording(recording, null);
   return recording;
 }
 

@@ -309,7 +309,7 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
     <View style={styles.header}>
       <Text style={styles.meta}>{date}</Text>
       <Text accessibilityRole="header" style={styles.title}>Session review</Text>
-      <Text style={styles.meta}>{time} · {formatDuration(recording.durationMs)}</Text>
+      <Text style={styles.meta}>{recording.demoCase ? 'Fictional demo · no audio' : `${time} · ${formatDuration(recording.durationMs)}`}</Text>
     </View>
     {showActions || hasSessionTranscript(recording) || reviewRequest ? <View style={styles.tools}>
       {showActions ? <ReviewTool label="Review actions" onPress={jumpToActions} /> : null}
@@ -412,9 +412,9 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
         {!actionsReady && recordingId && draftId && !loadError ? <ActivityIndicator color={theme.colors.accent} accessibilityLabel="Loading action reviews" /> : null}
         {missingServerRecording ? <Card>
           <Text accessibilityRole="alert" style={typography.body}>
-            This session’s server copy is missing. Reprocess the saved audio to create a new summary and action review.
+            {recording.demoCase ? 'The local server copy is missing. Reload the fictional transcript to create a new summary.' : 'This session’s server copy is missing. Reprocess the saved audio to create a new summary and action review.'}
           </Text>
-          <Button secondary label="Reprocess saved recording" disabled={library.hasActiveSession || library.isBusy}
+          <Button secondary label={recording.demoCase ? 'Reload demo transcript' : 'Reprocess saved recording'} disabled={library.hasActiveSession || library.isBusy}
             onPress={() => library.generateInsights(recording, { reupload: true })} />
         </Card> : null}
         {loadError === 'retry' ? <Button secondary label="Retry loading action reviews" onPress={() => {
