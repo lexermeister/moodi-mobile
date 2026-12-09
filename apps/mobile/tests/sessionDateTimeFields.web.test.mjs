@@ -46,21 +46,36 @@ function optionsFor(markup, label) {
   }));
 }
 
-test('a date-only draft starts with two empty selections and offers every hour and minute', () => {
+test('new sessions offer AM/PM, 12 hours, and half-hour minute choices in order', () => {
   const markup = renderFields(null);
+  assert.deepEqual(Array.from(markup.matchAll(/<select\b[^>]*\baria-label="([^"]+)"/g), ([, label]) => label),
+    ['AM/PM', 'Hour', 'Minute']);
 
-  for (const [label, count] of [['Hour', 24], ['Minute', 60]]) {
+  for (const [label, choices] of [
+    ['AM/PM', ['AM', 'PM']],
+    ['Hour', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']],
+    ['Minute', ['00', '30']],
+  ]) {
     const options = optionsFor(markup, label);
+    assert.deepEqual(options.map(option => option.value), ['', ...choices]);
     assert.deepEqual(options.filter(option => option.selected).map(option => option.value), ['']);
-    assert.deepEqual(options.map(option => option.value),
-      ['', ...Array.from({ length: count }, (_, value) => String(value).padStart(2, '0'))]);
   }
 });
 
-test('editing a scheduled session selects its saved hour and exact minute', () => {
-  const markup = renderFields('00:07');
-  assert.deepEqual(optionsFor(markup, 'Hour').filter(option => option.selected).map(option => option.value), ['00']);
-  assert.deepEqual(optionsFor(markup, 'Minute').filter(option => option.selected).map(option => option.value), ['07']);
+test('editing noon and midnight selects the correct period and 12-hour clock value', () => {
+  for (const [time, period, minute] of [['12:00', 'PM', '00'], ['00:30', 'AM', '30']]) {
+    const markup = renderFields(time);
+    assert.deepEqual(optionsFor(markup, 'AM/PM').filter(option => option.selected).map(option => option.value), [period]);
+    assert.deepEqual(optionsFor(markup, 'Hour').filter(option => option.selected).map(option => option.value), ['12']);
+    assert.deepEqual(optionsFor(markup, 'Minute').filter(option => option.selected).map(option => option.value), [minute]);
+  }
+});
+
+test('editing an existing appointment keeps its exact minute available', () => {
+  const markup = renderFields('14:07');
+  const options = optionsFor(markup, 'Minute');
+  assert.deepEqual(options.map(option => option.value), ['', '00', '07', '30']);
+  assert.deepEqual(options.filter(option => option.selected).map(option => option.value), ['07']);
 });
 
 test('the activity date field does not include time selectors', () => {

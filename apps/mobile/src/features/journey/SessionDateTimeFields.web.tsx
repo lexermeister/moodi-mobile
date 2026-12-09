@@ -1,27 +1,37 @@
-import { useImperativeHandle, useRef, type CSSProperties } from 'react';
+import { useImperativeHandle, useRef, useState, type CSSProperties } from 'react';
 import { theme } from '@/ui/theme';
 import { SessionDatePicker } from './SessionDatePicker.web';
 import { calendarDateValue, type SessionDateTimeFieldsProps } from './upcomingSessionDateTime';
 
-const clockNumbers = Array.from({ length: 60 }, (_, value) => String(value).padStart(2, '0'));
-const hours = clockNumbers.slice(0, 24);
+const hours = Array.from({ length: 12 }, (_, index) => String(index + 1));
+const halfHourMinutes = ['00', '30'];
 
 export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateOnly, dateLabel = 'Date',
   maximumDate }: SessionDateTimeFieldsProps) {
   const dateInput = useRef<HTMLInputElement>(null);
+  const periodSelect = useRef<HTMLSelectElement>(null);
   const hourSelect = useRef<HTMLSelectElement>(null);
   const minuteSelect = useRef<HTMLSelectElement>(null);
-  const [savedHour, savedMinute] = schedule.time?.split(':') ?? ['', ''];
+  // Keep a saved off-interval minute available while the user edits this appointment.
+  const [initialTime] = useState(schedule.time);
+  const [initialHour, savedMinute = ''] = initialTime?.split(':') ?? [];
+  const savedHour = Number(initialHour);
+  const savedPeriod = savedHour < 12 ? 'AM' : 'PM';
+  const minutes = savedMinute && !halfHourMinutes.includes(savedMinute)
+    ? [...halfHourMinutes, savedMinute].sort()
+    : halfHourMinutes;
 
   function read() {
-    let time = schedule.time;
-    if (hourSelect.current && minuteSelect.current) {
-      const hour = hourSelect.current.value;
-      const minute = minuteSelect.current.value;
-      time = hour && minute ? `${hour}:${minute}` : null;
-    }
+    const date = dateInput.current?.value ?? schedule.date;
+    if (!periodSelect.current || !hourSelect.current || !minuteSelect.current) return { date, time: schedule.time };
 
-    return { date: dateInput.current?.value ?? schedule.date, time };
+    const period = periodSelect.current.value;
+    const hour = hourSelect.current.value;
+    const minute = minuteSelect.current.value;
+    if (!period || !hour || !minute) return { date, time: null };
+
+    const hour24 = Number(hour) % 12 + (period === 'PM' ? 12 : 0);
+    return { date, time: `${String(hour24).padStart(2, '0')}:${minute}` };
   }
 
   useImperativeHandle(ref, () => ({ read }));
@@ -38,10 +48,17 @@ export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateO
         value={schedule.date} disabled={disabled} onInput={reportChange} onChange={reportChange} />
     </label> : <SessionDatePicker label={dateLabel} value={schedule.date} disabled={disabled} fieldStyle={field}
       onSelect={date => onChange({ ...read(), date })} />}
-    {dateOnly ? null : <div role="group" aria-label="Time" style={field}>
+    {dateOnly ? null : <div role="group" aria-label="Time" style={timeField}>
       <span aria-hidden="true">Time</span>
       <div style={timeControls}>
-        <select ref={hourSelect} aria-label="Hour" style={timeSelect} required defaultValue={savedHour}
+        <select ref={periodSelect} aria-label="AM/PM" style={timeSelect} required
+          defaultValue={initialTime ? savedPeriod : ''} disabled={disabled} onChange={reportChange}>
+          <option value="">AM/PM</option>
+          <option value="AM">AM</option>
+          <option value="PM">PM</option>
+        </select>
+        <select ref={hourSelect} aria-label="Hour" style={timeSelect} required
+          defaultValue={initialTime ? String(savedHour % 12 || 12) : ''}
           disabled={disabled} onChange={reportChange}>
           <option value="">Hour</option>
           {hours.map(hour => <option key={hour} value={hour}>{hour}</option>)}
@@ -49,7 +66,7 @@ export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateO
         <select ref={minuteSelect} aria-label="Minute" style={timeSelect} required defaultValue={savedMinute}
           disabled={disabled} onChange={reportChange}>
           <option value="">Minute</option>
-          {clockNumbers.map(minute => <option key={minute} value={minute}>{minute}</option>)}
+          {minutes.map(minute => <option key={minute} value={minute}>{minute}</option>)}
         </select>
       </div>
     </div>}
@@ -67,8 +84,9 @@ const input: CSSProperties = {
   minHeight: 28, maxWidth: '100%', paddingBlock: 0, boxSizing: 'border-box', border: 0, background: 'transparent',
   color: theme.colors.accent, font: 'inherit', textAlign: 'right',
 };
-const timeControls: CSSProperties = { display: 'flex', alignItems: 'center', gap: 6 };
+const timeField: CSSProperties = { ...field, gridTemplateColumns: 'minmax(0, 1fr)', rowGap: 6 };
+const timeControls: CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 };
 const timeSelect: CSSProperties = {
-  ...input, minHeight: 32, paddingInline: 6, textAlign: 'left', borderRadius: 8,
+  ...input, width: '100%', minHeight: 36, paddingInline: 5, fontSize: 14, textAlign: 'left', borderRadius: 8,
   border: `1px solid ${theme.colors.line}`, backgroundColor: theme.colors.surface,
 };
