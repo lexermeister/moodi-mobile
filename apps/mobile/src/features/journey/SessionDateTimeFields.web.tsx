@@ -32,7 +32,7 @@ export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateO
     {dateOnly ? null : <label style={field}>
       <span>Time</span>
       <input ref={timeInput} type="text" style={timeStyle} required defaultValue={schedule.time ?? ''} disabled={disabled}
-        placeholder="14:30" aria-description="Enter a time, for example 14:30." autoComplete="off" spellCheck={false}
+        placeholder="Set time" aria-description="Enter a time, for example 14:30." autoComplete="off" spellCheck={false}
         onInput={reportChange} onChange={reportChange} />
     </label>}
   </div>;
