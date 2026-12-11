@@ -21,18 +21,28 @@ export function SessionScreen() {
   }>();
   const library = useSharedRecordingLibrary();
   const { generateInsights } = library;
-  const { openRecordingPrompt } = useMoodiPanel();
+  const { openRecordingPrompt, setOpen } = useMoodiPanel();
   const router = useRouter();
   const recording = library.recordings.find(item => item.id === id);
   const returnsToMoodi = fromMoodi === '1';
   const returnsToToday = fromToday === '1';
+  const returnToOrigin = () => {
+    if ((returnsToMoodi || returnsToToday) && router.canGoBack()) router.back();
+    else router.dismissTo(returnsToMoodi || returnsToToday ? '/moodi' : '/journey');
+  };
   const back = () => {
     if (returnsToMoodi && recording) {
       library.showRecordingHandoff(recording.id);
       openRecordingPrompt();
     }
-    if ((returnsToMoodi || returnsToToday) && router.canGoBack()) router.back();
-    else router.dismissTo(returnsToMoodi || returnsToToday ? '/moodi' : '/journey');
+    returnToOrigin();
+  };
+  const finishReview = () => {
+    if (recording && library.finishedRecordingId === recording.id) {
+      library.clearRecordingHandoff();
+      setOpen(false);
+    }
+    returnToOrigin();
   };
 
   useEffect(() => {
@@ -47,7 +57,7 @@ export function SessionScreen() {
       recording ? <JourneySummary
         key={`${recording.id}:${recording.backendRecordingId ?? ''}:${recording.sessionInsights?.draft_id ?? ''}:${recording.sessionInsights?.source_version ?? ''}`}
         recording={recording}
-        onClose={back}
+        onClose={finishReview}
         onRecordAgain={() => {
           back();
           library.clearRecordingHandoff();
