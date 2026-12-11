@@ -173,7 +173,7 @@ export function MoodiPanel() {
       <View style={[styles.panel, motion.panelWidth > 0 && { width: motion.panelWidth }]}>
         <View style={styles.header}>
           {canStartAnother ? <Pressable accessibilityRole="button" onPress={startAnother} style={styles.newRecording}>
-            <Text style={styles.copy}>New recording</Text>
+            <Text style={styles.copy}>{finishedRecording.demoCase ? 'New session' : 'New recording'}</Text>
           </Pressable> : null}
           <Pressable accessibilityRole="button" accessibilityLabel="Minimize Moodi" onPress={closePanel} style={styles.close}>
             <Text style={styles.copy}>−</Text>

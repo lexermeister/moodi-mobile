@@ -1,3 +1,4 @@
+import type { DemoTranscriptCase } from './demoTranscripts';
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
 
 import { SavedAudioUnavailableError } from './audioUploadError';
@@ -220,4 +221,8 @@ export function clearPersistedRecordings() {
     recordingsDirectory.delete();
   }
   ensureRecordingsDirectory();
+}
+
+export async function persistDemoRecording(_testCase: DemoTranscriptCase): Promise<RecordingMetadata> {
+  throw new Error('Demo transcripts are available only on the local web app.');
 }

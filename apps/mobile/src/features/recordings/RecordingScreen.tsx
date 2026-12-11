@@ -199,7 +199,7 @@ export function RecordingScreen() {
                     <Pressable
                       accessibilityLabel={isPlaying ? 'Stop playback' : 'Play recording'}
                       accessibilityRole="button"
-                      disabled={actionsDisabled || recovery?.canPlay === false}
+                      disabled={actionsDisabled || Boolean(recording.demoCase) || recovery?.canPlay === false}
                       onPress={() => void library.togglePlayback(recording)}
                       style={({ pressed }) => [
                         styles.playButton,
@@ -213,7 +213,7 @@ export function RecordingScreen() {
                     <View style={styles.recordingInfo}>
                       <Text style={styles.recordingDate}>{formatDate(recording.createdAt)}</Text>
                       <Text style={styles.recordingDuration}>
-                        {formatDuration(recording.durationMs)}
+                        {recording.demoCase ? 'Fictional demo · no audio' : formatDuration(recording.durationMs)}
                       </Text>
                     </View>
 
@@ -221,7 +221,7 @@ export function RecordingScreen() {
                       <Pressable
                         accessibilityLabel="Export recording"
                         accessibilityRole="button"
-                        disabled={actionsDisabled || recovery?.canPlay === false}
+                        disabled={actionsDisabled || Boolean(recording.demoCase) || recovery?.canPlay === false}
                         onPress={() => void library.shareRecording(recording)}
                         style={({ pressed }) => [
                           styles.textButton,

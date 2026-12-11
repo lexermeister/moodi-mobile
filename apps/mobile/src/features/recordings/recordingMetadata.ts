@@ -5,10 +5,12 @@ import {
   isSessionInsightsReviewResponse,
   type SessionInsightsReviewResponse,
 } from './sessionInsightsReviewTypes';
+import type { DemoTranscriptCase } from './demoTranscripts';
 import { isTranscriptTurn, type TranscriptTurn } from './transcriptionTypes';
 
 export type RecordingMetadata = {
   id: string;
+  demoCase?: DemoTranscriptCase;
   fileName: string;
   createdAt: string;
   sessionDate?: string;
@@ -60,14 +62,17 @@ export function isRecordingMetadata(value: unknown, extensions: readonly string[
   return (
     typeof item.id === 'string' &&
     typeof item.fileName === 'string' &&
-    extensions.some(extension => item.fileName!.endsWith(extension)) &&
+    (item.demoCase === undefined
+      ? extensions.some(extension => item.fileName!.endsWith(extension))
+      : extensions.includes('.demo-session') && item.fileName === `${item.id}.demo-session` &&
+        ['low-mood', 'social-anxiety', 'perfectionism'].includes(item.demoCase)) &&
     typeof item.createdAt === 'string' &&
     Number.isFinite(Date.parse(item.createdAt)) &&
     (item.sessionDate === undefined || /^\d{4}-\d{2}-\d{2}$/.test(item.sessionDate)) &&
     typeof item.durationMs === 'number' &&
     item.durationMs >= 0 &&
     typeof item.sizeBytes === 'number' &&
-    item.sizeBytes > 0 &&
+    (item.demoCase ? item.sizeBytes === 0 : item.sizeBytes > 0) &&
     (item.backendRecordingId === undefined || typeof item.backendRecordingId === 'string') &&
     (item.processingStatus === undefined || processingStatuses.includes(item.processingStatus)) &&
     (item.processingError === undefined || typeof item.processingError === 'string') &&

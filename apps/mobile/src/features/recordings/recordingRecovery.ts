@@ -15,6 +15,11 @@ export function initialProcessingStage(recording: RecordingMetadata, reupload = 
 
 export function recordingRecovery(recording: RecordingMetadata) {
   if (recording.processingStatus !== 'failed') return null;
+  if (recording.demoCase) return {
+    action: 'retry' as const, title: 'Demo summary not ready',
+    message: recording.processingError ?? 'The demo summary could not be generated. You can retry.',
+    canPlay: false, offerPlayback: false,
+  };
   if (recording.failedStage === 'no_speech' ||
       (recording.failedStage === 'transcription' && recording.processingError === noSpeechDetail)) {
     return {

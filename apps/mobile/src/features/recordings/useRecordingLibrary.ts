@@ -11,7 +11,8 @@ import { activateKeepAwakeAsync, deactivateKeepAwake, getRecordingPermissionsAsy
   requestRecordingPermissionsAsync, openRecordingSettings } from './recordingEnvironment';
 import { exportRecording } from './shareRecording';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
+import { canUseDemoTranscripts, type DemoTranscriptCase } from './demoTranscripts';
 import { clearPreSessionNote } from '../journey/preSessionNoteStorage';
 
 import {
@@ -19,6 +20,7 @@ import {
   getSessionInsightsReview,
   NoSpeechResultError,
   RecordingUploadRejectedError,
+  registerDemoTranscript,
   restartDemoBackend,
   saveSessionInsightsReview,
   transcribeRecording,
@@ -32,6 +34,7 @@ import {
   deletePersistedRecording,
   getRecordingUri,
   loadRecordings,
+  persistDemoRecording,
   persistFinalizedRecording,
   type RecordingFailedStage,
   type RecordingMetadata,
@@ -105,6 +108,7 @@ export function useRecordingLibrary() {
   const [recordings, setRecordings] = useState<RecordingMetadata[]>([]);
   const [loadStatus, setLoadStatus] = useState<'loading' | 'loaded' | 'failed'>('loading');
   const isLoading = loadStatus === 'loading';
+  const [isPreparingDemo, setIsPreparingDemo] = useState(false);
   const [isRestartingDemo, setIsRestartingDemo] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recordingSaveFailed, setRecordingSaveFailed] = useState(false);
@@ -197,6 +201,17 @@ export function useRecordingLibrary() {
 
       async function run(stage: ProcessingStage) {
         let backendRecordingId = current.backendRecordingId;
+        if (current.demoCase && (stage !== 'insights' || !backendRecordingId)) {
+          failedStage = 'insights';
+          const demo = await registerDemoTranscript(current.demoCase);
+          backendRecordingId = demo.recording_id;
+          current = await saveRecordingUpdate(current, {
+            backendRecordingId, transcript: demo.text, transcriptTurns: demo.turns,
+            transcriptionLanguages: demo.languages.map(language => language.code),
+            sessionDate: demo.session_date, processingStatus: 'ready_for_insights',
+          });
+          stage = 'insights';
+        }
         if (stage === 'upload' || !backendRecordingId) {
           failedStage = 'upload';
           current = await saveRecordingUpdate(current, {
@@ -265,7 +280,7 @@ export function useRecordingLibrary() {
         if (processingError instanceof RecordingUploadRejectedError) failedStage = 'upload_rejected';
         if (processingError instanceof SavedAudioUnavailableError) failedStage = 'audio_unavailable';
         const failure = {
-          processingError: messageFrom(processingError, 'The recording could not be processed.'),
+          processingError: messageFrom(processingError, current.demoCase ? 'The demo session could not be processed.' : 'The recording could not be processed.'),
           processingStatus: 'failed' as const,
           failedStage,
         };
@@ -282,6 +297,27 @@ export function useRecordingLibrary() {
     },
     [saveRecordingUpdate],
   );
+
+  const startDemoTranscript = useCallback(async (testCase: DemoTranscriptCase) => {
+    if (!canUseDemoTranscripts(Platform.OS, process.env.EXPO_PUBLIC_DEMO_TRANSCRIPTS,
+      process.env.EXPO_PUBLIC_API_URL, typeof window === 'undefined' ? undefined : window.location.hostname) ||
+      busyRef.current || resettingDemoRef.current || session.phase !== 'idle' || isLoading) return;
+    busyRef.current = true;
+    setIsPreparingDemo(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const recording = await persistDemoRecording(testCase);
+      setRecordings(items => [recording, ...items]);
+      setFinishedRecordingId(recording.id);
+      void processRecording(recording);
+    } catch (demoError) {
+      setError(messageFrom(demoError, 'The demo session could not be opened.'));
+    } finally {
+      busyRef.current = false;
+      setIsPreparingDemo(false);
+    }
+  }, [isLoading, processRecording, session]);
 
   const finishRecording = useCallback(
     async (reason: StopReason, event?: RecordingStatus): Promise<RecordingMetadata | null> => {
@@ -706,6 +742,7 @@ export function useRecordingLibrary() {
     recordingsLoadFailed: loadStatus === 'failed',
     recordingSaveFailed,
     isRecording: phase === 'recording',
+    isPreparingDemo,
     isRestartingDemo,
     isStarting: phase === 'starting',
     isStopping: phase === 'stopping',
@@ -715,6 +752,7 @@ export function useRecordingLibrary() {
     permission,
     pauseRecording,
     resumeRecording,
+    startDemoTranscript,
     startRecording,
     stopRecording,
     finishedRecordingId,

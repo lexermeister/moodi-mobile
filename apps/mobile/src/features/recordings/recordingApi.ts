@@ -1,3 +1,4 @@
+import type { DemoTranscriptCase } from './demoTranscripts';
 import { resetActionReads } from '../actions/actionReadCache';
 import { isPreSessionBrief, type PreSessionBrief } from '../journey/preSessionBrief';
 import { restartDemoRequest } from './demoResetApi';
@@ -205,6 +206,24 @@ export async function transcribeRecording(recordingId: string): Promise<Transcri
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export async function registerDemoTranscript(testCase: DemoTranscriptCase): Promise<TranscriptionResponse & { session_date: string }> {
+  const response = await fetch(`${getApiUrl()}/demo/transcripts`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ case: testCase }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const body = await response.text();
+  if (!response.ok) throw new MoodiApiError(errorMessage(body, 'The demo transcript could not be loaded.'), response.status);
+  const payload = parseJson(body);
+  if (!isTranscriptionResponse(payload) || payload.model !== 'fictional-transcript' ||
+      !('session_date' in payload) || typeof payload.session_date !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(payload.session_date)) {
+    throw new MoodiApiError('Moodi could not read the demo transcript.');
+  }
+  return { ...payload, session_date: payload.session_date };
 }
 
 export async function generateSessionInsights(

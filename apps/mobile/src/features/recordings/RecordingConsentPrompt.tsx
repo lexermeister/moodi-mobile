@@ -5,6 +5,8 @@ import { theme } from '@/ui/theme';
 import { isSessionStarting } from '../journey/upcomingSessionDateTime';
 import { loadUpcomingSession } from '../journey/upcomingSessionStorage';
 import { useSharedRecordingLibrary } from './RecordingLibraryProvider';
+import { DemoTranscriptPicker } from './DemoTranscriptPicker';
+import { canUseDemoTranscripts } from './demoTranscripts';
 import { useRecordingAnnouncement } from './useRecordingAnnouncement';
 
 const consentLabel = 'Everyone agrees to be recorded';
@@ -16,12 +18,15 @@ export function RecordingConsentPrompt({ onDismiss }: { onDismiss: () => void })
   const [appointmentStarting, setAppointmentStarting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [attempted, setAttempted] = useState(false);
+  const [demoExpanded, setDemoExpanded] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const [webFocused, setWebFocused] = useState(false);
   const webCheckbox = useRef<HTMLInputElement>(null);
   const nativeCheckbox = useRef<ComponentRef<typeof Pressable>>(null);
   const errorId = useId();
   const web = Platform.OS === 'web';
+  const showDemo = canUseDemoTranscripts(Platform.OS, process.env.EXPO_PUBLIC_DEMO_TRANSCRIPTS,
+    process.env.EXPO_PUBLIC_API_URL, typeof window === 'undefined' ? undefined : window.location.hostname);
   const micDenied = confirmed && attempted && library.microphoneDenied;
   const needsSettings = !web && !library.permission.canAskAgain;
   const denialGuidance = web ? 'Allow it in your browser settings, then try again.'
@@ -58,6 +63,12 @@ export function RecordingConsentPrompt({ onDismiss }: { onDismiss: () => void })
     }
   }
 
+  if (library.isPreparingDemo) {
+    return <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.title}>
+      Opening the demo session…
+    </Text>;
+  }
+
   if (library.isBusy) {
     return <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.title}>
       {busyMessage}
@@ -83,6 +94,11 @@ export function RecordingConsentPrompt({ onDismiss }: { onDismiss: () => void })
       </View>
     </>;
   }
+
+  const demoPicker = showDemo ? <DemoTranscriptPicker expanded={demoExpanded} busy={library.isLoading}
+    onToggle={() => setDemoExpanded(expanded => !expanded)}
+    onSelect={testCase => void library.startDemoTranscript(testCase)} /> : null;
+  if (showDemo && demoExpanded) return demoPicker;
 
   const checkboxStyle = [
     styles.checkbox, (invalid || webFocused) && styles.checkboxFocused, invalid && styles.checkboxInvalid,
@@ -126,6 +142,7 @@ export function RecordingConsentPrompt({ onDismiss }: { onDismiss: () => void })
         </Pressable>
       </View>
     </View>
+    {demoPicker}
   </>;
 }
 
