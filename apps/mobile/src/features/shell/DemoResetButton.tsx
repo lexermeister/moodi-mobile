@@ -1,6 +1,7 @@
 import { Alert } from '@/ui/alert';
 import { useState } from 'react';
 import { SymbolView } from 'expo-symbols';
+import { useRouter } from 'expo-router';
 import { Platform, Pressable, StyleSheet, Text } from 'react-native';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { useMoodiPanel } from './MoodiPanel';
@@ -8,6 +9,7 @@ import { theme } from '@/ui/theme';
 
 export function DemoResetButton() {
   const library = useSharedRecordingLibrary();
+  const router = useRouter();
   const { moodSession, resetPanel } = useMoodiPanel();
   const [busy, setBusy] = useState(false);
 
@@ -18,6 +20,7 @@ export function DemoResetButton() {
     try {
       await library.restartDemo();
       resetPanel();
+      router.navigate('/moodi');
       Alert.alert('Demo restarted', 'Sessions, actions, mood entries, and recordings have been cleared.');
     } catch (error) {
       Alert.alert('Could not restart demo', error instanceof Error ? error.message : 'Please try again.');

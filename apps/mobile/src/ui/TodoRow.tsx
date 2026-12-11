@@ -1,9 +1,10 @@
+import { MoodiWave } from './MoodiWave';
 import { PracticeIcon } from './PracticeIcon';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { theme } from './theme';
 
-type TodoKind = 'session' | 'mood' | 'activity' | 'recording' | 'practice';
+type TodoKind = 'session' | 'mood' | 'activity' | 'recording' | 'practice' | 'moodi';
 
 const icons = {
   session: { ios: 'doc.text', android: 'description', web: 'description' },
@@ -18,8 +19,9 @@ export function TodoRow({ kind, title, subtitle, onPress }: {
 }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${subtitle}`}
     onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-    {kind === 'practice' ? <PracticeIcon /> : <View style={[styles.icon, kind === 'session' ? styles.sessionIcon : kind === 'recording' ? styles.recordingIcon : kind === 'activity' ? styles.activityIcon : styles.moodIcon]}>
-      <SymbolView name={icons[kind]} size={22} tintColor={kind === 'session' ? '#287453' : kind === 'recording' ? '#6045B7' : kind === 'activity' ? '#7B4D73' : '#2F7382'} />
+    {kind === 'practice' ? <PracticeIcon /> : <View style={[styles.icon, kind === 'session' ? styles.sessionIcon : kind === 'recording' || kind === 'moodi' ? styles.recordingIcon : kind === 'activity' ? styles.activityIcon : styles.moodIcon]}>
+      {kind === 'moodi' ? <MoodiWave color={theme.colors.accent} width={21} /> :
+        <SymbolView name={icons[kind]} size={22} tintColor={kind === 'session' ? '#287453' : kind === 'recording' ? '#6045B7' : kind === 'activity' ? '#7B4D73' : '#2F7382'} />}
     </View>}
     <View style={styles.copy}><Text style={styles.title}>{title}</Text><Text style={styles.subtitle}>{subtitle}</Text></View>
     <Text style={styles.arrow}>›</Text>
