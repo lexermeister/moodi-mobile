@@ -1,5 +1,5 @@
 {
-  "buildCommand": "npm run build:web",
+  "buildCommand": "EXPO_PUBLIC_DEMO_TRANSCRIPTS=1 npm run build:web",
   "outputDirectory": "dist",
   "framework": null,
   "rewrites": [{ "source": "/:path*", "destination": "/index.html" }]

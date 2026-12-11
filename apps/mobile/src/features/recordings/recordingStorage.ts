@@ -224,5 +224,5 @@ export function clearPersistedRecordings() {
 }
 
 export async function persistDemoRecording(_testCase: DemoTranscriptCase): Promise<RecordingMetadata> {
-  throw new Error('Demo transcripts are available only on the local web app.');
+  throw new Error('Demo transcripts are available only on the web app.');
 }

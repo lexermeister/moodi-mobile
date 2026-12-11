@@ -10,10 +10,13 @@ const localHosts = ['127.0.0.1', 'localhost', '[::1]'];
 
 export function canUseDemoTranscripts(platform: string, enabled: string | undefined,
   apiUrl: string | undefined, hostname: string | undefined) {
-  if (platform !== 'web' || enabled !== '1' || !hostname || !localHosts.includes(hostname)) return false;
+  if (platform !== 'web' || enabled !== '1' || !hostname) return false;
   try {
     const url = new URL(apiUrl ?? '');
-    return (url.protocol === 'http:' || url.protocol === 'https:') && localHosts.includes(url.hostname);
+    if (localHosts.includes(hostname)) {
+      return localHosts.includes(url.hostname) && ['http:', 'https:'].includes(url.protocol);
+    }
+    return url.protocol === 'https:' && !localHosts.includes(url.hostname);
   } catch {
     return false;
   }
