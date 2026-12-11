@@ -60,3 +60,17 @@ test('completion follows the current draft and accepts compatible saved confirma
   assert.equal(actionReviewComplete(insights, { ...confirmation, source_version: 'old-source' }), false);
   assert.equal(actionReviewComplete(insights, { ...confirmation, candidate_ids: ['other'] }), false);
 });
+
+test('multiple to-dos coexist with specialized actions and count toward confirmation', () => {
+  const mixed = { ...insights, result: { ...insights.result, action_candidates: [
+    { id: 'meeting', type: 'todo' },
+    { id: 'mood', type: 'record_mood' },
+    { id: 'notebook', type: 'todo' },
+    { id: 'breathing', type: 'practise_relaxation_breathing' },
+  ] } };
+  const ids = ['meeting', 'mood', 'notebook', 'breathing'];
+  assert.deepEqual(reviewableActionCandidates(mixed).map(candidate => candidate.id), ids);
+  const confirmation = { draft_id: mixed.draft_id, source_version: mixed.source_version, candidate_ids: ids };
+  assert.equal(actionReviewComplete(mixed, confirmation), true);
+  assert.equal(actionReviewComplete(mixed, { ...confirmation, candidate_ids: ['mood', 'breathing'] }), false);
+});

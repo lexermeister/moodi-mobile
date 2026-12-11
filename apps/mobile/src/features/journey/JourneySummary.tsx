@@ -10,9 +10,11 @@ import { Alert } from '@/ui/alert';
 import { ActivitySetupCard } from '../actions/ActivitySetupCard';
 import { PracticeSetupCard } from '../actions/PracticeSetupCard';
 import { RecordMoodSetupCard, type RecordMoodSessionState } from '../actions/RecordMoodSetupCard';
+import { TodoSetupCard } from '../actions/TodoSetupCard';
+import { todoTitle } from '../actions/todoTypes';
 import {
   confirmActionReviews, getActionReviewConfirmation, getActivityCandidateResolution,
-  getPracticeCandidateResolution, getRatingCandidateResolution, isMissingRecordingForActionReview,
+  getPracticeCandidateResolution, getRatingCandidateResolution, getTodoCandidateResolution, isMissingRecordingForActionReview,
 } from '../actions/actionsApi';
 import { measurementLabels } from '../actions/moodSetup';
 import { practiceTitle } from '../actions/practiceFlowDomain';
@@ -30,10 +32,12 @@ import { actionReviewComplete, activityCandidates, isActionResolved, reviewableA
 
 type Candidate = ReturnType<typeof reviewableActionCandidates>[number];
 type ActionState = RecordMoodSessionState;
+type ActionReview = { status: ActionState; approvedTitle?: string };
 
 function actionTitle(candidate: Candidate) {
   if (candidate.type === 'record_mood') return 'Record mood';
   if (candidate.type === 'practise_relaxation_breathing') return practiceTitle(candidate);
+  if (candidate.type === 'todo') return todoTitle(candidate.title, candidate.exact_task);
   return candidate.agreed_activity || 'Do an enjoyable activity';
 }
 
@@ -75,7 +79,7 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
   const [transcriptOpen, setTranscriptOpen] = useState(initialTranscriptOpen);
   const [editing, setEditing] = useState(false);
   const [editorDirty, setEditorDirty] = useState(false);
-  const [states, setStates] = useState<Record<string, ActionState>>({});
+  const [states, setStates] = useState<Record<string, ActionReview>>({});
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<'retry' | 'missing_recording' | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -97,7 +101,7 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
   const actionsOffset = useRef(0);
   const returnToActions = useRef(false);
 
-  const pending = candidates.filter(candidate => !isActionResolved(states[candidate.id]));
+  const pending = candidates.filter(candidate => !isActionResolved(states[candidate.id]?.status));
   const selected = candidates.find(candidate => candidate.id === selectedId);
   const sourceOpen = selected !== undefined && selected.id === sourceId;
   const actionsReady = Boolean(recordingId && draftId && loaded && !loadError);
@@ -157,17 +161,20 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
       Promise.all(candidates.map(async candidate => {
         const result = await (candidate.type === 'record_mood' ? getRatingCandidateResolution(recordingId, candidate.id) :
           candidate.type === 'practise_relaxation_breathing' ? getPracticeCandidateResolution(recordingId, candidate.id) :
+          candidate.type === 'todo' ? getTodoCandidateResolution(recordingId, candidate.id) :
             getActivityCandidateResolution(recordingId, candidate.id));
-        const state: ActionState = result.status === 'activated' ? 'active' :
+        const status: ActionState = result.status === 'activated' ? 'active' :
           result.status === 'rejected' ? 'not_added' : result.status;
-        return [candidate.id, state] as const;
+        const approvedTitle = result.action?.type === 'todo' ?
+          todoTitle(result.action.title, result.action.settings.exact_task) : undefined;
+        return [candidate.id, { status, approvedTitle }] as const;
       })),
     ]).then(([confirmation, resolutions]) => {
       if (!current) return;
       setLoadError(null);
       setConfirmed(actionReviewComplete(insights, confirmation));
       setStates(previous => Object.fromEntries(resolutions.map(([id, state]) =>
-        [id, isActionResolved(previous[id]) ? previous[id] : state])));
+        [id, isActionResolved(previous[id]?.status) ? previous[id] : state])));
       setLoaded(true);
     }).catch(error => {
       if (current) setLoadError(isMissingRecordingForActionReview(error, recordingId) ? 'missing_recording' : 'retry');
@@ -273,21 +280,28 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
           </SessionReviewLayout>
         </View>
         {sourceOpen ? <SessionReviewLayout>
-          <SessionBack label={actionTitle(selected)} onPress={() => setSourceId(undefined)} />
+          <SessionBack label={states[selected.id]?.approvedTitle ?? actionTitle(selected)} onPress={() => setSourceId(undefined)} />
           <Text accessibilityRole="header" style={styles.title}>Transcript</Text>
           {transcript}
         </SessionReviewLayout> : null}
       </>,
     };
-    const updateStatus = (status: ActionState) => {
+    const updateStatus = (status: ActionState, approvedTitle?: string) => {
       if (!isActionResolved(status)) return;
-      setStates(previous => previous[selected.id] === status ? previous : { ...previous, [selected.id]: status });
+      setStates(previous => {
+        const state = previous[selected.id];
+        if (state?.status === status && state.approvedTitle === approvedTitle) return previous;
+        return { ...previous, [selected.id]: { status, approvedTitle } };
+      });
     };
     const onViewSource = () => setSourceId(selected.id);
     if (selected.type === 'record_mood') return <RecordMoodSetupCard key={selected.id} {...setup}
       candidate={selected} onSessionStateChange={updateStatus} />;
     if (selected.type === 'practise_relaxation_breathing') return <PracticeSetupCard key={selected.id} {...setup}
       candidate={selected} onStatusChange={updateStatus} onViewSource={onViewSource} />;
+    if (selected.type === 'todo') return <TodoSetupCard key={`${draftId}:${selected.id}`} {...setup}
+      candidate={selected} sessionDate={insights?.session_date} fictional={Boolean(recording.demoCase)}
+      onStatusChange={updateStatus} onViewSource={onViewSource} />;
     return <ActivitySetupCard key={selected.id} {...setup}
       candidate={selected} onStatusChange={updateStatus} onViewSource={onViewSource} />;
   }
@@ -388,24 +402,29 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
         </View>
         <Card>
           {candidates.map((candidate, index) => {
-            const state = states[candidate.id];
+            const state = states[candidate.id]?.status;
+            const title = states[candidate.id]?.approvedTitle ?? actionTitle(candidate);
             const resolved = isActionResolved(state);
-            const detail = [candidate.frequency, candidate.timing,
+            const detail = [candidate.type === 'todo' ? null : candidate.frequency, candidate.timing,
               candidate.type === 'practise_relaxation_breathing' && candidate.duration_minutes != null ? `${candidate.duration_minutes} min` : null]
               .filter(Boolean).join(' · ') || (candidate.type === 'record_mood' ? measurementLabels(candidate.what_to_record ?? ['mood']) : '');
-            const label = state === 'not_added' ? 'Skipped' : state === 'linked_existing' ? 'Already in Actions' : resolved ? 'Added' : 'Review ›';
+            const canEditTodoDate = candidate.type === 'todo' && state === 'active';
+            const label = state === 'not_added' ? 'Skipped' : state === 'linked_existing' ? 'Already in Actions' :
+              canEditTodoDate ? 'Added · Edit date' : resolved ? 'Added' : 'Review ›';
             const row = <View style={[styles.row, styles.actionRow, index > 0 && styles.divider]}>
               {candidate.type === 'practise_relaxation_breathing' ? <PracticeIcon /> :
                 <View style={styles.icon}>{candidate.type === 'record_mood' ? <MoodiWave color={theme.colors.accent} width={20} /> :
-                  <SymbolView name={{ ios: 'heart', android: 'favorite', web: 'favorite' }} size={20} tintColor={theme.colors.accent} />}</View>}
+                  <SymbolView name={candidate.type === 'todo' ?
+                    { ios: 'doc.text', android: 'description', web: 'description' } :
+                    { ios: 'heart', android: 'favorite', web: 'favorite' }} size={20} tintColor={theme.colors.accent} />}</View>}
               <View style={styles.copy}>
-                <Text style={styles.label}>{actionTitle(candidate)}</Text>
+                <Text style={styles.label}>{title}</Text>
                 {detail ? <Text style={styles.meta}>{detail}</Text> : null}
               </View>
               {actionsReady ? <Text style={styles.actionStatus}>{label}</Text> : null}
             </View>;
-            return !actionsReady || resolved ? <View key={candidate.id}>{row}</View> :
-              <Pressable key={candidate.id} accessibilityRole="button" accessibilityLabel={`Review ${actionTitle(candidate)}`}
+            return !actionsReady || (resolved && !canEditTodoDate) ? <View key={candidate.id}>{row}</View> :
+              <Pressable key={candidate.id} accessibilityRole="button" accessibilityLabel={`Review ${title}`}
                 onPress={() => setSelectedId(candidate.id)}>{row}</Pressable>;
           })}
         </Card>

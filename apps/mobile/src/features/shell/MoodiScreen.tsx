@@ -11,11 +11,14 @@ import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvide
 import { TodoRow } from '@/ui/TodoRow';
 import { listActions } from '../actions/actionsApi';
 import { useFocusedActionData } from '../actions/useFocusedActionData';
+import { TodoActionsSections } from '../actions/TodoActionsSections';
+import { isTodoAction } from '../actions/todoTypes';
 
 export function MoodiScreen() {
-  const { entryVersion, openRecordingPrompt } = useMoodiPanel();
+  const { entryVersion, openRecordingPrompt, openTodoAction } = useMoodiPanel();
   const library = useSharedRecordingLibrary();
   const { data: actions, error: actionsError } = useFocusedActionData(listActions, entryVersion);
+  const todos = actions?.filter(isTodoAction) ?? [];
   const recordingActive = library.hasActiveSession;
   const firstSession = !recordingActive && !library.isLoading && !library.recordingsLoadFailed &&
     !library.isRestartingDemo && library.recordings.length === 0 && !actionsError && actions?.length === 0;
@@ -30,6 +33,7 @@ export function MoodiScreen() {
       <TodayMoodActions refreshKey={entryVersion} />
       <TodayActivityActions refreshKey={entryVersion} />
       <TodayPracticeActions refreshKey={entryVersion} />
+      {todos.length ? <TodoActionsSections actions={todos} onOpen={openTodoAction} embedded /> : null}
     </View>
     <RecentMoodChart refreshKey={entryVersion} />
     <MoodEntriesSection refreshKey={entryVersion} />

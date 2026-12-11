@@ -10,7 +10,7 @@ import {
 type PickerMode = 'date' | 'time';
 
 export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, dateLabel = 'Date',
-  maximumDate }: SessionDateTimeFieldsProps) {
+  dateOptional, maximumDate }: SessionDateTimeFieldsProps) {
   const [picker, setPicker] = useState<{ mode: PickerMode; initialValue: Date } | null>(null);
   const selectedDate = schedule.date ? localCalendarDate(schedule.date) : null;
   const selectedTime = schedule.time ? localClockTime(schedule.time) : null;
@@ -45,7 +45,7 @@ export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, 
         <Text style={[styles.fieldText, styles.value, styles.fieldValue]}>{displayValue}</Text>
       </Pressable>
       {pickerValue ? <View style={styles.picker}>
-        <DateTimePicker accessibilityLabel={`Session ${mode}`} mode={mode} display="spinner"
+        <DateTimePicker accessibilityLabel={dateOptional && mode === 'date' ? dateLabel : `Session ${mode}`} mode={mode} display="spinner"
           maximumDate={mode === 'date' ? maximumDate : undefined}
           disabled={disabled} themeVariant="light" value={pickerValue} onValueChange={(_, picked) => update(mode, picked)} />
         <Pressable accessibilityRole="button" disabled={disabled} style={styles.confirm}

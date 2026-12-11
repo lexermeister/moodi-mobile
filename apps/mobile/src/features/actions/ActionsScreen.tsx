@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
@@ -11,15 +11,18 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { listRatingActions, listRatingEntries } from './actionsApi';
+import { listActions, listRatingEntries } from './actionsApi';
 import {
   formatActionDate,
   getActionProgress,
   getTodayEntry,
 } from './actionStatus';
-import type { RatingAction, RatingEntry } from './actionTypes';
+import { isRatingAction, type RatingAction, type RatingEntry } from './actionTypes';
 import { getRatingMetricPresentation } from './ratingMetrics';
 import { formatActionCadence } from './scheduleFormatting';
+import { TodoActionsSections } from './TodoActionsSections';
+import { isTodoAction, type TodoAction } from './todoTypes';
+import { useMoodiPanel } from '../shell/MoodiPanel';
 
 type ActionOverview = {
   action: RatingAction;
@@ -111,7 +114,10 @@ function PastActionCard({ overview }: { overview: ActionOverview }) {
 
 export function ActionsScreen() {
   const router = useRouter();
+  const { entryVersion, openTodoAction } = useMoodiPanel();
+  const lastLoadedVersion = useRef(entryVersion);
   const [overviews, setOverviews] = useState<ActionOverview[]>([]);
+  const [todos, setTodos] = useState<TodoAction[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,14 +127,15 @@ export function ActionsScreen() {
     else setLoading(true);
     setError(null);
     try {
-      const actions = await listRatingActions();
+      const actions = await listActions(undefined, { reuseRecent: false });
       const loaded = await Promise.all(
-        actions.map(async (action) => ({
+        actions.filter(isRatingAction).map(async (action) => ({
           action,
           entries: await listRatingEntries(action.id),
         })),
       );
       setOverviews(loaded);
+      setTodos(actions.filter(isTodoAction));
     } catch (loadError) {
       setError(messageFrom(loadError));
     } finally {
@@ -137,11 +144,11 @@ export function ActionsScreen() {
     }
   }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  useFocusEffect(useCallback(() => {
+    const actionsChanged = lastLoadedVersion.current !== entryVersion;
+    lastLoadedVersion.current = entryVersion;
+    void load(actionsChanged);
+  }, [entryVersion, load]));
 
   const active = overviews.filter(({ action }) => !getActionProgress(action).completed);
   const completed = overviews.filter(({ action }) => getActionProgress(action).completed);
@@ -177,7 +184,7 @@ export function ActionsScreen() {
               <Text style={styles.retryText}>Try again</Text>
             </Pressable>
           </View>
-        ) : overviews.length === 0 ? (
+        ) : overviews.length === 0 && todos.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>No Actions yet</Text>
             <Text style={styles.emptyBody}>
@@ -193,7 +200,7 @@ export function ActionsScreen() {
           </View>
         ) : (
           <>
-            <View style={styles.section}>
+            {overviews.length ? <View style={styles.section}>
               <Text style={styles.sectionTitle}>For today</Text>
               {active.length ? (
                 active.map((overview) => (
@@ -205,7 +212,7 @@ export function ActionsScreen() {
                   <Text style={styles.todayEmptyText}>Your past Actions are available below.</Text>
                 </View>
               )}
-            </View>
+            </View> : null}
             {completed.length ? (
               <View style={styles.section}>
                 <Text style={styles.sectionTitle}>Past</Text>
@@ -214,6 +221,7 @@ export function ActionsScreen() {
                 ))}
               </View>
             ) : null}
+            {todos.length ? <TodoActionsSections actions={todos} onOpen={openTodoAction} /> : null}
           </>
         )}
       </ScrollView>

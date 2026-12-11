@@ -234,7 +234,7 @@ export async function generateSessionInsights(
   const timeout = setTimeout(() => controller.abort(), INSIGHTS_TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${getApiUrl()}/recordings/${recordingId}/insights`, {
+    const response = await fetch(`${getApiUrl()}/recordings/${recordingId}/insights?include_todos=true`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ session_date: sessionDate }),

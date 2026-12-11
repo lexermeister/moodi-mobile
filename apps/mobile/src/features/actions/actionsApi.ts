@@ -1,4 +1,5 @@
 import { actionReads } from './actionReadCache';
+import { isTodoAction, type TodoAction, type TodoActionSettings } from './todoTypes';
 import { isMoodReminder, type MoodReminder } from './moodReminderDomain';
 import { isPracticeAction, isPracticeAttempt, type PracticeAction, type PracticeAttempt, type PracticeAttemptData, type PracticeSettings } from './practiceTypes';
 import {
@@ -74,21 +75,24 @@ async function requestJson(path: string, init?: RequestInit): Promise<unknown> {
 }
 
 type ActionReadOptions = { reuseRecent?: boolean };
+type Action = RatingAction | ActivityAction | PracticeAction | TodoAction;
 
-export async function listActions(recordingId?: string, options?: ActionReadOptions): Promise<(RatingAction | ActivityAction | PracticeAction)[]> {
-  const query = recordingId ? `?recording_id=${encodeURIComponent(recordingId)}` : '';
-  const path = `/actions${query}`;
+export async function listActions(recordingId?: string, options?: ActionReadOptions): Promise<Action[]> {
+  const query = new URLSearchParams({ include_todos: 'true' });
+  if (recordingId) query.set('recording_id', recordingId);
+  const path = `/actions?${query}`;
   return actionReads.read(path, async () => {
     const payload = await requestJson(path);
     if (
       !payload ||
       typeof payload !== 'object' ||
       !Array.isArray((payload as { actions?: unknown }).actions) ||
-      !(payload as { actions: unknown[] }).actions.every(action => isRatingAction(action) || isActivityAction(action) || isPracticeAction(action))
+      !(payload as { actions: unknown[] }).actions.every(action =>
+        isRatingAction(action) || isActivityAction(action) || isPracticeAction(action) || isTodoAction(action))
     ) {
       throw new ActionsApiError('The Moodi backend returned invalid Actions.');
     }
-    return (payload as { actions: (RatingAction | ActivityAction | PracticeAction)[] }).actions;
+    return (payload as { actions: Action[] }).actions;
   }, options?.reuseRecent ?? true);
 }
 
@@ -98,6 +102,54 @@ export async function listRatingActions(recordingId?: string, options: ActionRea
 
 export async function listActivityActions(recordingId?: string): Promise<ActivityAction[]> {
   return (await listActions(recordingId)).filter(isActivityAction);
+}
+
+function todoCandidatePath(recordingId: string, candidateId: string) {
+  return `/recordings/${encodeURIComponent(recordingId)}/action-candidates/${encodeURIComponent(candidateId)}`;
+}
+
+export async function getTodoCandidateResolution(recordingId: string, candidateId: string) {
+  const payload = await requestJson(`${todoCandidatePath(recordingId, candidateId)}/resolution`);
+  const result = payload as { status?: unknown; action?: unknown } | null;
+  if (result?.status === 'activated' && isTodoAction(result.action)) {
+    return { status: result.status, action: result.action } as const;
+  }
+  if ((result?.status === 'needs_setup' || result?.status === 'rejected') && result.action === null) {
+    return { status: result.status, action: null } as const;
+  }
+  throw new ActionsApiError('The Moodi backend returned an invalid To-do review.');
+}
+
+export async function reviewTodoCandidate({ recordingId, candidateId, draftId, sourceVersion, settings }: {
+  recordingId: string; candidateId: string; draftId: string; sourceVersion: string;
+  settings: TodoActionSettings | null;
+}) {
+  const payload = await requestJson(`${todoCandidatePath(recordingId, candidateId)}/review`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ draft_id: draftId, source_version: sourceVersion,
+      disposition: settings ? 'activate' : 'reject', settings }),
+  });
+  const result = payload as { disposition?: unknown; action?: unknown } | null;
+  if (result?.disposition === 'activated' && isTodoAction(result.action)) return result.action;
+  if (result?.disposition === 'rejected' && result.action === null) return null;
+  throw new ActionsApiError('The Moodi backend returned an invalid To-do review.');
+}
+
+export async function completeTodo(actionId: string): Promise<TodoAction> {
+  const payload = await requestJson(`/actions/${encodeURIComponent(actionId)}/completion`, { method: 'PUT' });
+  if (!isTodoAction(payload) || !payload.completed_at) {
+    throw new ActionsApiError('The Moodi backend returned an invalid To-do completion.');
+  }
+  return payload;
+}
+
+export async function updateTodoDueDate(action: TodoAction, dueDate: string | null): Promise<TodoAction> {
+  const payload = await requestJson(`/actions/${encodeURIComponent(action.id)}/due-date`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ due_date: dueDate, expected_revision: action.revision }),
+  });
+  if (!isTodoAction(payload)) throw new ActionsApiError('The Moodi backend returned an invalid To-do.');
+  return payload;
 }
 
 export async function getActivityAction(actionId: string): Promise<ActivityAction> {
@@ -273,7 +325,7 @@ function isActionReviewConfirmation(value: unknown): value is ActionReviewConfir
 }
 
 export async function getActionReviewConfirmation(recordingId: string, options?: ActionReadOptions): Promise<ActionReviewConfirmation | null> {
-  const path = `/recordings/${encodeURIComponent(recordingId)}/actions/confirmation`;
+  const path = `/recordings/${encodeURIComponent(recordingId)}/actions/confirmation?include_todos=true`;
   return actionReads.read(path, async () => {
     let payload: unknown;
     try {
@@ -288,7 +340,7 @@ export async function getActionReviewConfirmation(recordingId: string, options?:
 }
 
 export async function confirmActionReviews(recordingId: string, draftId: string, sourceVersion: string): Promise<ActionReviewConfirmation> {
-  const payload = await requestJson(`/recordings/${encodeURIComponent(recordingId)}/actions/confirmation`, {
+  const payload = await requestJson(`/recordings/${encodeURIComponent(recordingId)}/actions/confirmation?include_todos=true`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ draft_id: draftId, source_version: sourceVersion }),

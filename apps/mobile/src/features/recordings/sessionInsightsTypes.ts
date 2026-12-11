@@ -1,4 +1,6 @@
 import { isPracticeCandidate, type PracticeCandidate } from '../actions/practiceTypes';
+import { isTodoCandidate, type TodoCandidate } from '../actions/todoTypes.ts';
+import { isCalendarDate } from '../journey/upcomingSessionDateTime.ts';
 import {
   isRecordRatingCandidate,
   isLegacyRatingCandidate,
@@ -74,7 +76,7 @@ export type SessionInsightsResult = {
   secondary_variant: InsightVariant | null;
   selection_note: string | null;
   facts: InsightFact[];
-  action_candidates: (RecordRatingCandidate | LegacyRatingCandidate | ActivityCandidate | PracticeCandidate)[];
+  action_candidates: (RecordRatingCandidate | LegacyRatingCandidate | ActivityCandidate | PracticeCandidate | TodoCandidate)[];
   sections: InsightSection[];
   review_flags: InsightReviewFlag[];
 };
@@ -86,6 +88,7 @@ export type SessionInsightsResponse = {
   prompt_version: string;
   model: string;
   generated_at: string;
+  session_date?: string | null;
   result: SessionInsightsResult;
 };
 
@@ -193,7 +196,8 @@ function isResult(value: unknown): value is SessionInsightsResult {
     Array.isArray(value.facts) &&
     value.facts.every(isFact) &&
     Array.isArray(value.action_candidates) &&
-    value.action_candidates.every(candidate => isRecordRatingCandidate(candidate) || isLegacyRatingCandidate(candidate) || isActivityCandidate(candidate) || isPracticeCandidate(candidate)) &&
+    value.action_candidates.every(candidate => isRecordRatingCandidate(candidate) || isLegacyRatingCandidate(candidate) ||
+      isActivityCandidate(candidate) || isPracticeCandidate(candidate) || isTodoCandidate(candidate)) &&
     Array.isArray(value.sections) &&
     value.sections.every(isSection) &&
     Array.isArray(value.review_flags) &&
@@ -210,6 +214,7 @@ export function isSessionInsightsResponse(value: unknown): value is SessionInsig
     typeof value.prompt_version === 'string' &&
     typeof value.model === 'string' &&
     typeof value.generated_at === 'string' &&
+    (value.session_date == null || isCalendarDate(value.session_date)) &&
     isResult(value.result)
   );
 }

@@ -7,6 +7,8 @@ import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { MoodEntryWizard } from '../actions/MoodEntryWizard';
 import { ActivityActionFlow, type ActivityFlowStep } from '../actions/ActivityActionFlow';
+import { TodoCheckIn } from '../actions/TodoCheckIn';
+import type { TodoAction } from '../actions/todoTypes';
 import type { RatingAction, RatingEntry } from '../actions/actionTypes';
 import { openDailyMoodEntry, openMoodReminder } from '../actions/actionsApi';
 import type { MoodReminder } from '../actions/moodReminderDomain';
@@ -47,6 +49,10 @@ type PanelState = {
   openActivityCheckIn: (actionId: string) => void;
   closeMoodCheckIn: () => void;
   closeActivityCheckIn: () => void;
+  todoAction: TodoAction | null;
+  openTodoAction: (action: TodoAction) => void;
+  closeTodoAction: () => void;
+  todoSaved: (action: TodoAction) => void;
   resetPanel: () => void;
   entryVersion: number;
 };
@@ -58,13 +64,14 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   const [moodSession, setMoodSession] = useState<MoodSession | null>(null);
   const [activityActionId, setActivityActionId] = useState<string | null>(null);
   const [activityStep, setActivityStep] = useState<ActivityFlowStep>('agreement');
+  const [todoAction, setTodoAction] = useState<TodoAction | null>(null);
   const [entryVersion, setEntryVersion] = useState(0);
   const moodRequest = useRef(0);
   const [moodOpening, setMoodOpening] = useState(false);
   const [moodOpenError, setMoodOpenError] = useState<string | null>(null);
   const openMoodCheckIn = async (session: MoodSession) => {
     const request = ++moodRequest.current;
-    setMoodOpening(true); setMoodOpenError(null); setOpen(true);
+    setMoodOpening(true); setMoodOpenError(null); setTodoAction(null); setOpen(true);
     try {
       const entry = session.reminder ? await openMoodReminder(session.reminder) : await openDailyMoodEntry(session.action.id);
       if (request !== moodRequest.current) return;
@@ -75,10 +82,10 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
       if (request === moodRequest.current) setMoodOpenError(cause instanceof Error ? cause.message : 'Could not open your check-in. Please try again.');
     } finally { if (request === moodRequest.current) setMoodOpening(false); }
   };
-  const openActivityCheckIn = (actionId: string) => { ++moodRequest.current; setMoodOpening(false); setPracticeSession(null); setMoodSession(null); setActivityStep('agreement'); setActivityActionId(actionId); setOpen(true); };
+  const openActivityCheckIn = (actionId: string) => { ++moodRequest.current; setMoodOpening(false); setPracticeSession(null); setMoodSession(null); setTodoAction(null); setActivityStep('agreement'); setActivityActionId(actionId); setOpen(true); };
   const closeMoodCheckIn = () => { ++moodRequest.current; setMoodOpening(false); setMoodSession(null); setOpen(false); setEntryVersion(value => value + 1); };
   const closeActivityCheckIn = () => { setActivityActionId(null); setOpen(false); setEntryVersion(value => value + 1); };
-  const openPracticeCheckIn = (actionId: string, attemptId?: string) => { ++moodRequest.current; setMoodOpening(false); setMoodSession(null); setActivityActionId(null); setPracticeStep('agreement'); setPracticeSession({ actionId, attemptId }); setOpen(true); };
+  const openPracticeCheckIn = (actionId: string, attemptId?: string) => { ++moodRequest.current; setMoodOpening(false); setMoodSession(null); setActivityActionId(null); setTodoAction(null); setPracticeStep('agreement'); setPracticeSession({ actionId, attemptId }); setOpen(true); };
   const closePracticeCheckIn = () => { setPracticeSession(null); setOpen(false); setEntryVersion(value => value + 1); };
   const practiceSaved = () => setEntryVersion(value => value + 1);
   const clearPanelFlow = useCallback(() => {
@@ -88,11 +95,23 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     setPracticeSession(null);
     setMoodSession(null);
     setActivityActionId(null);
+    setTodoAction(null);
   }, []);
+  const openTodoAction = useCallback((action: TodoAction) => {
+    clearPanelFlow();
+    setTodoAction(action);
+    setOpen(true);
+  }, [clearPanelFlow]);
+  const closeTodoAction = () => { setTodoAction(null); setOpen(false); };
+  const todoSaved = (action: TodoAction) => {
+    setTodoAction(current => current?.id === action.id ? action : current);
+    setEntryVersion(value => value + 1);
+  };
   const openRecordingPrompt = useCallback(() => { clearPanelFlow(); setOpen(true); }, [clearPanelFlow]);
   const resetPanel = () => { clearPanelFlow(); setOpen(false); setEntryVersion(value => value + 1); };
   return <PanelContext.Provider value={{ practiceSession, practiceStep, setPracticeStep, openPracticeCheckIn, closePracticeCheckIn, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityStep, setActivityStep, openMoodCheckIn,
-    openActivityCheckIn, closeMoodCheckIn, closeActivityCheckIn, resetPanel, entryVersion, moodOpening, moodOpenError }}>{children}</PanelContext.Provider>;
+    openActivityCheckIn, closeMoodCheckIn, closeActivityCheckIn, todoAction, openTodoAction, closeTodoAction, todoSaved,
+    resetPanel, entryVersion, moodOpening, moodOpenError }}>{children}</PanelContext.Provider>;
 }
 export function useMoodiPanel() {
   const value = useContext(PanelContext);
@@ -101,7 +120,7 @@ export function useMoodiPanel() {
 }
 export function MoodiPanel() {
   const { practiceSession, practiceStep, setPracticeStep, closePracticeCheckIn, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityStep, setActivityStep, closeMoodCheckIn,
-    closeActivityCheckIn, moodOpening, moodOpenError } = useMoodiPanel();
+    closeActivityCheckIn, todoAction, closeTodoAction, todoSaved, moodOpening, moodOpenError } = useMoodiPanel();
   const library = useSharedRecordingLibrary();
   const { finishedRecordingId, recordingSaveFailed } = library;
   const insets = useSafeAreaInsets();
@@ -124,7 +143,7 @@ export function MoodiPanel() {
       : active ? 'Open recording controls' : 'Ask Moodi';
   useRecordingAnnouncement(open && showRecordingControls && !showHandoff ? recordingStatus : null);
   const errorMessage = library.error ? <Text accessibilityRole="alert" aria-live="assertive" style={styles.copy}>{library.error}</Text> : null;
-  const recordingPanelOpen = open && !practiceSession && !moodSession && !activityActionId;
+  const recordingPanelOpen = open && !practiceSession && !moodSession && !activityActionId && !todoAction;
   const motion = useMoodiRecordingMotion(recordingPanelOpen);
   const launcher = useRef<ComponentRef<typeof Pressable>>(null);
   const closePanel = useCallback(() => {
@@ -164,6 +183,8 @@ export function MoodiPanel() {
       { height: activityDialogHeights[activityStep] }, !open && styles.hidden]}>
       <ActivityActionFlow key={activityActionId} actionId={activityActionId}
         onClose={closeActivityCheckIn} onStepChange={setActivityStep} />
+    </View> : todoAction ? <View style={[styles.moodPanel, styles.activityPanel, styles.todoPanel, !open && styles.hidden]}>
+      <TodoCheckIn key={todoAction.id} action={todoAction} onClose={closeTodoAction} onSaved={todoSaved} />
     </View> : open ? <Animated.View
       pointerEvents={motion.revealing ? 'none' : 'auto'}
       aria-hidden={motion.revealing}
@@ -244,6 +265,7 @@ const styles = StyleSheet.create({
   activityPanel: { maxHeight: '78%', borderWidth: 1, borderColor: '#4A4655',
     shadowColor: '#19151F', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.26,
     shadowRadius: 18, elevation: 10 },
+  todoPanel: { height: 320 },
   hidden: { display: 'none' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
   newRecording: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },

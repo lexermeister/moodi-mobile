@@ -2,6 +2,7 @@ import type { PracticeCandidate } from '../actions/practiceTypes';
 import type { RecordRatingCandidate } from '../actions/actionTypes';
 import type { ActionReviewConfirmation } from '../actions/actionsApi';
 import type { ActivityCandidate } from '../actions/activityTypes';
+import type { TodoCandidate } from '../actions/todoTypes';
 import type { SessionInsightsReviewRequest } from '../recordings/sessionInsightsReviewTypes';
 import type { SessionInsightsResponse } from '../recordings/sessionInsightsTypes';
 
@@ -19,8 +20,9 @@ export function activityCandidates(insights?: SessionInsightsResponse): Activity
 export function reviewableActionCandidates(insights?: SessionInsightsResponse) {
   let hasActivity = false;
   return (insights?.result.action_candidates ?? [])
-    .filter((candidate): candidate is RecordRatingCandidate | ActivityCandidate | PracticeCandidate => {
-      if (candidate.type === 'record_mood' || candidate.type === 'practise_relaxation_breathing') return true;
+    .filter((candidate): candidate is RecordRatingCandidate | ActivityCandidate | PracticeCandidate | TodoCandidate => {
+      if (candidate.type === 'record_mood' || candidate.type === 'practise_relaxation_breathing' ||
+        candidate.type === 'todo') return true;
       if (candidate.type !== 'do_enjoyable_or_meaningful_activity' || hasActivity) return false;
       hasActivity = true;
       return true;

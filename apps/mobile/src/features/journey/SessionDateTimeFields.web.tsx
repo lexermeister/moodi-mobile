@@ -3,7 +3,7 @@ import { theme } from '@/ui/theme';
 import { SessionDatePicker } from './SessionDatePicker.web';
 import { calendarDateValue, parseSessionTime, type SessionDateTimeFieldsProps } from './upcomingSessionDateTime';
 
-export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateOnly, dateLabel = 'Date',
+export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateOnly, dateOptional, dateLabel = 'Date',
   maximumDate }: SessionDateTimeFieldsProps) {
   const dateInput = useRef<HTMLInputElement>(null);
   const timeInput = useRef<HTMLInputElement>(null);
@@ -24,7 +24,7 @@ export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateO
   return <div style={fields}>
     {dateOnly ? <label style={field}>
       <span>{dateLabel}</span>
-      <input ref={dateInput} type="date" style={input} required
+      <input ref={dateInput} type="date" style={input} required={!dateOptional}
         max={maximumDate ? calendarDateValue(maximumDate) : '9999-12-31'}
         value={schedule.date} disabled={disabled} onInput={reportChange} onChange={reportChange} />
     </label> : <SessionDatePicker label={dateLabel} value={schedule.date} disabled={disabled} fieldStyle={field}

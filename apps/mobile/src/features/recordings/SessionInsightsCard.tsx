@@ -6,6 +6,7 @@ import { AgreedActionsSection } from '../actions/AgreedActionsSection';
 import { ActivitySetupCard, type ActivityReviewState } from '../actions/ActivitySetupCard';
 import { activityCandidates as reviewActivityCandidates, summaryReviewRequest } from '../journey/sessionReviewDomain';
 import type { RecordMoodSessionState } from '../actions/RecordMoodSetupCard';
+import { TodoSetupCard } from '../actions/TodoSetupCard';
 import type { RecordingMetadata } from './recordingStorage';
 import { SessionInsightsEditor } from './SessionInsightsEditor';
 import { currentReviewItems, currentSavedSummary, type SessionInsightsReviewRequest } from './sessionInsightsReviewTypes';
@@ -40,6 +41,7 @@ export function SessionInsightsCard({ recording, onSaveReview }: Props) {
   const actionCandidates = (insights?.action_candidates ?? []).filter(candidate => candidate.type === 'record_mood');
   const activityCandidates = reviewActivityCandidates(recording.sessionInsights);
   const practiceCandidates = (insights?.action_candidates ?? []).filter(candidate => candidate.type === 'practise_relaxation_breathing');
+  const todoCandidates = (insights?.action_candidates ?? []).filter(candidate => candidate.type === 'todo');
   const hasLegacyActions = insights?.action_candidates.some(candidate => candidate.type === 'record_rating');
   const actionSourceVersion =
     recording.sessionInsights?.source_version ?? insights?.source_version ?? 'no-source';
@@ -56,7 +58,7 @@ export function SessionInsightsCard({ recording, onSaveReview }: Props) {
     },
     [actionStateKey],
   );
-  const pendingActionStatuses = [...actionCandidates, ...activityCandidates, ...practiceCandidates]
+  const pendingActionStatuses = [...actionCandidates, ...activityCandidates, ...practiceCandidates, ...todoCandidates]
     .map((candidate) => actionStates[actionStateKey(candidate.id)] ?? 'loading')
     .filter((status) => status === 'needs_setup' || status === 'already_active');
   const displayedSections = useMemo(
@@ -245,6 +247,12 @@ export function SessionInsightsCard({ recording, onSaveReview }: Props) {
             key={`${recording.id}:${actionSourceVersion}:${candidate.id}`}
             candidate={candidate} recordingId={recording.backendRecordingId}
             draftId={draftId} sourceVersion={actionSourceVersion}
+            onStatusChange={status => handleActionStatusChange(candidate.id, status)} />)}
+          {todoCandidates.map(candidate => <TodoSetupCard
+            key={`${recording.id}:${draftId}:${candidate.id}`}
+            candidate={candidate} recordingId={recording.backendRecordingId}
+            draftId={draftId} sourceVersion={actionSourceVersion} sessionDate={recording.sessionInsights?.session_date}
+            fictional={Boolean(recording.demoCase)}
             onStatusChange={status => handleActionStatusChange(candidate.id, status)} />)}
         </>
       ) : null}
