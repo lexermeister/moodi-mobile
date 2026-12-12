@@ -46,9 +46,9 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
     : values.relevant_date === localMoodDate(zone) ? titles.mood : 'How was your mood that day?';
   const question = (target: MoodQuestionTarget, fallback: string) => moodQuestionText(preparation, target, fallback, zone);
   const [writer] = useState(() => new MoodDraftWriter({
-    save: (answer, expectedRevision) => saveRatingEntryDraft({ actionId: action.id, entryId, values: answer, expectedRevision }),
+    save: (answer, expectedRevision, signal) => saveRatingEntryDraft({ actionId: action.id, entryId, values: answer, expectedRevision, signal }),
     confirm: (answer, expectedRevision) => confirmRatingEntry({ actionId: action.id, entryId, values: answer, expectedRevision }),
-    load: async () => (await listRatingEntries(action.id)).find(entry => entry.id === entryId),
+    load: async signal => (await listRatingEntries(action.id, { signal })).find(entry => entry.id === entryId),
   }, draft));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,12 +73,12 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
 
   useEffect(() => {
     if (busy || confirmAttempted) return;
-    let current = true;
+    const autosave = new AbortController();
     const timeout = setTimeout(() => {
-      void writer.save(values).then(() => { if (current) setError(null); })
-        .catch(cause => { if (current) setError(describeError(cause)); });
+      void writer.save(values, autosave.signal).then(() => { if (!autosave.signal.aborted) setError(null); })
+        .catch(cause => { if (!autosave.signal.aborted) setError(describeError(cause)); });
     }, 350);
-    return () => { current = false; clearTimeout(timeout); };
+    return () => { autosave.abort(); clearTimeout(timeout); };
   }, [values, writer, busy, confirmAttempted]);
 
   useEffect(() => {

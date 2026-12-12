@@ -47,13 +47,15 @@ export class MoodDraftWriter {
   private tail: Promise<unknown> = Promise.resolve();
   private revision: number | null;
   private saved: string | null;
+  private readonly requestTimeoutMs: number;
   private api: {
-    save: (values: RatingEntryValues, revision: number | null) => Promise<RatingEntry>;
+    save: (values: RatingEntryValues, revision: number | null, signal: AbortSignal) => Promise<RatingEntry>;
     confirm: (values: RatingEntryValues, revision: number | null) => Promise<RatingEntry>;
-    load: () => Promise<RatingEntry | undefined>;
+    load: (signal: AbortSignal) => Promise<RatingEntry | undefined>;
   };
-  constructor(api: MoodDraftWriter['api'], entry?: RatingEntry) {
+  constructor(api: MoodDraftWriter['api'], entry?: RatingEntry, requestTimeoutMs = 6000) {
     this.api = api;
+    this.requestTimeoutMs = requestTimeoutMs;
     this.revision = entry?.revision ?? null;
     this.saved = entry ? JSON.stringify(cleanMoodValues(entry.values)) : null;
   }
@@ -62,14 +64,29 @@ export class MoodDraftWriter {
     this.tail = result.catch(() => undefined);
     return result;
   }
-  save(values: RatingEntryValues) {
+  private async withDeadline<T>(request: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const controller = new AbortController();
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timeout = setTimeout(() => {
+        reject(new Error('Saving your check-in took too long.'));
+        controller.abort();
+      }, this.requestTimeoutMs);
+    });
+    try {
+      return await Promise.race([request(controller.signal), deadline]);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  save(values: RatingEntryValues, queuedAutosave?: AbortSignal) {
     const clean = cleanMoodValues(values);
     return this.enqueue(async () => {
-      if (this.saved === JSON.stringify(clean)) return this.revision;
+      if (queuedAutosave?.aborted || this.saved === JSON.stringify(clean)) return this.revision;
       let entry: RatingEntry;
-      try { entry = await this.api.save(clean, this.revision); }
+      try { entry = await this.withDeadline(signal => this.api.save(clean, this.revision, signal)); }
       catch (error) {
-        const stored = await this.api.load().catch(() => undefined);
+        const stored = await this.withDeadline(signal => this.api.load(signal)).catch(() => undefined);
         // Compare only the submitted fields: the server may add defaults.
         if (!stored || stored.status !== 'draft' || !Object.entries(clean).every(([key, value]) =>
           JSON.stringify(stored.values[key as keyof RatingEntryValues]) === JSON.stringify(value))) throw error;

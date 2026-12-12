@@ -8,7 +8,7 @@ import { MoodResponseDots } from './MoodPreparationCloud';
 import { captureReflectionDraft, type MoodReflection } from './moodReflectionDomain';
 import { MEASUREMENTS, type MoodDraftWriter } from './moodWizardDomain';
 
-function ReflectionWait({ startedAt }: { startedAt?: string }) {
+function ReflectionWait({ startedAt, saving }: { startedAt?: string; saving: boolean }) {
   const [showDots, setShowDots] = useState(false);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -19,7 +19,7 @@ function ReflectionWait({ startedAt }: { startedAt?: string }) {
   }, [startedAt]);
   return <View style={styles.wait}>
     {showDots ? <MoodResponseDots /> : null}
-    {slow ? <Text accessibilityLiveRegion="polite" style={styles.secondaryText}>Taking a little longer…</Text> : null}
+    {slow ? <Text accessibilityLiveRegion="polite" style={styles.secondaryText}>{saving ? 'Saving your check-in…' : 'Taking a little longer…'}</Text> : null}
   </View>;
 }
 
@@ -47,6 +47,8 @@ export function MoodReflectionStep({
   const [cached] = useState(initial);
   const [reflection, setReflection] = useState<MoodReflection | null | undefined>(cached ?? undefined);
   const [retryCount, setRetryCount] = useState(0);
+  const [savingDraft, setSavingDraft] = useState(!cached);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [editingNote, setEditingNote] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const followReply = useRef(true);
@@ -57,10 +59,7 @@ export function MoodReflectionStep({
     if (manual || (!retryCount && (cached?.status === 'ready' || cached?.status === 'unavailable'))) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const deadline = setTimeout(() => {
-      controller.abort();
-      setReflection(null);
-    }, 46_000);
+    let deadline: ReturnType<typeof setTimeout> | undefined;
     const request = async (revision: number, retry: boolean) => {
       try {
         const saved = await prepareMoodReflection(actionId, entryId, revision, controller.signal, retry);
@@ -77,10 +76,19 @@ export function MoodReflectionStep({
       }
     };
     void writer.save(latest.current).then(revision => {
-      if (!controller.signal.aborted && revision !== null) void request(revision, retryCount > 0);
+      if (controller.signal.aborted) return;
+      if (revision === null) throw new Error('Missing check-in revision');
+      setSavingDraft(false);
+      deadline = setTimeout(() => {
+        controller.abort();
+        setReflection(null);
+      }, 46_000);
+      void request(revision, retryCount > 0);
     }).catch(() => {
-      clearTimeout(deadline);
-      if (!controller.signal.aborted) setReflection(null);
+      if (controller.signal.aborted) return;
+      setSavingDraft(false);
+      setSaveFailed(true);
+      setReflection(null);
     });
     return () => {
       controller.abort();
@@ -139,10 +147,15 @@ export function MoodReflectionStep({
           style={styles.question}>{formatMoodOpening(turn.question, timeZone)}</Text> : null}
         <View style={styles.answer}><Text accessibilityLabel={`You. ${turn.answer}`} style={styles.answerText}>{turn.answer}</Text></View>
       </View>)}
-      {pending ? <ReflectionWait key={retryCount} startedAt={reflection?.started_at} /> : null}
+      {pending ? <ReflectionWait key={retryCount} startedAt={reflection?.started_at} saving={savingDraft} /> : null}
       {unavailable ? <View style={styles.failure}>
-        <Text accessibilityLiveRegion="polite" style={styles.secondaryText}>Moodi couldn’t prepare a reply. You can try again or review your check-in.</Text>
+        <Text accessibilityLiveRegion="polite" style={styles.secondaryText}>
+          {saveFailed ? 'Couldn’t save your check-in. Try again to send it.'
+            : 'Moodi couldn’t prepare a reply. You can try again or review your check-in.'}
+        </Text>
         <Pressable accessibilityRole="button" disabled={locked} onPress={() => {
+          setSavingDraft(true);
+          setSaveFailed(false);
           setReflection(undefined);
           setRetryCount(count => count + 1);
         }} style={styles.link}><Text style={styles.linkText}>Try again</Text></Pressable>

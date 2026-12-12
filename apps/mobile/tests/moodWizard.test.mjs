@@ -68,3 +68,78 @@ test('conflicting saved answers are not overwritten during recovery; failed save
   fail = false;
   await writer.save(values);
 });
+
+test('a stalled autosave releases the queue and lets the submitted turn save', async () => {
+  const sent = { ...values, current_step: 'reflection', reflection_draft: null,
+    reflection_answers: [{ question_id: 'question', question: 'What shaped your day?', answer: 'A difficult conversation.' }] };
+  const previousDraft = { ...values, current_step: 'reflection', reflection_draft: 'A difficult' };
+  const entry = { values, revision: 1, status: 'draft' };
+  let stored = entry;
+  let stalledSignal;
+
+  const writer = new MoodDraftWriter({
+    save: async (draft, revision, signal) => {
+      if (draft.reflection_draft) {
+        stalledSignal = signal;
+        stored = { values: draft, revision: 2, status: 'draft' };
+        return new Promise(() => {});
+      }
+      assert.equal(revision, 2);
+      assert.deepEqual(draft.reflection_answers, sent.reflection_answers);
+      stored = { values: draft, revision: 3, status: 'draft' };
+      return stored;
+    },
+    load: async () => stored,
+    confirm: async () => undefined,
+  }, entry, 10);
+
+  const autosave = writer.save(previousDraft);
+  const submission = writer.save(sent);
+  assert.equal(await autosave, 2);
+  assert.equal(await submission, 3);
+  assert.equal(stalledSignal.aborted, true);
+  assert.deepEqual(stored.values.reflection_answers, sent.reflection_answers);
+});
+
+test('a stalled draft recovery also releases the queue', async () => {
+  let calls = 0;
+  let recoverySignal;
+  const writer = new MoodDraftWriter({
+    save: async (draft, revision) => {
+      assert.equal(revision, 1);
+      if (++calls === 1) return new Promise(() => {});
+      return { values: draft, revision: 2, status: 'draft' };
+    },
+    load: signal => {
+      recoverySignal = signal;
+      return new Promise(() => {});
+    },
+    confirm: async () => undefined,
+  }, { values, revision: 1, status: 'draft' }, 10);
+
+  const first = writer.save({ ...values, energy_value: 4 });
+  const second = writer.save({ ...values, energy_value: 8 });
+  await assert.rejects(first, /Saving your check-in took too long/);
+  assert.equal(await second, 2);
+  assert.equal(recoverySignal.aborted, true);
+});
+
+test('superseded autosaves waiting in the queue do not delay submission', async () => {
+  const writes = [];
+  const writer = new MoodDraftWriter({
+    save: async (draft, revision) => {
+      writes.push(draft.reflection_draft ?? 'submitted');
+      return { values: draft, revision: revision + 1, status: 'draft' };
+    },
+    load: async () => undefined,
+    confirm: async () => undefined,
+  }, { values, revision: 1, status: 'draft' });
+  const autosave = new AbortController();
+  const outdated = writer.save({ ...values, reflection_draft: 'old partial reply' }, autosave.signal);
+  autosave.abort();
+  const turn = writer.save({ ...values, reflection_draft: null,
+    reflection_answers: [{ question_id: 'question', question: 'What shaped your day?', answer: 'A difficult conversation.' }] });
+  assert.equal(await outdated, 1);
+  assert.equal(await turn, 2);
+  assert.deepEqual(writes, ['submitted']);
+});

@@ -451,10 +451,10 @@ export async function prepareMoodSummary(
   ));
 }
 
-export async function listRatingEntries(actionId: string, options?: ActionReadOptions): Promise<RatingEntry[]> {
+export async function listRatingEntries(actionId: string, options?: ActionReadOptions & { signal?: AbortSignal }): Promise<RatingEntry[]> {
   const path = `/actions/${actionId}/entries`;
-  return actionReads.read(path, async () => {
-    const payload = await requestJson(path);
+  const load = async () => {
+    const payload = await requestJson(path, { signal: options?.signal });
     if (
       !payload ||
       typeof payload !== 'object' ||
@@ -464,7 +464,8 @@ export async function listRatingEntries(actionId: string, options?: ActionReadOp
       throw new ActionsApiError('The Moodi backend returned invalid rating entries.');
     }
     return (payload as { entries: RatingEntry[] }).entries;
-  }, options?.reuseRecent ?? false);
+  };
+  return options?.signal ? load() : actionReads.read(path, load, options?.reuseRecent ?? false);
 }
 
 function requireRatingEntry(value: unknown): RatingEntry {
@@ -479,15 +480,18 @@ export async function saveRatingEntryDraft({
   entryId,
   values,
   expectedRevision,
+  signal,
 }: {
   actionId: string;
   entryId: string;
   values: RatingEntryValues;
   expectedRevision: number | null;
+  signal?: AbortSignal;
 }): Promise<RatingEntry> {
   return requireRatingEntry(
     await requestJson(`/actions/${actionId}/entries/${entryId}/draft`, {
       method: 'PUT',
+      signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ values, expected_revision: expectedRevision }),
     }),
