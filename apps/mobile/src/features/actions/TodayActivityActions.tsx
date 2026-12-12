@@ -25,9 +25,13 @@ async function loadActions() {
   }));
 }
 
-export function TodayActivityActions({ refreshKey }: { refreshKey: number }) {
+export function useTodayActivityActions(refreshKey: number) {
+  return useFocusedActionData(loadActions, refreshKey);
+}
+
+export function TodayActivityActions({ result }: { result: ReturnType<typeof useTodayActivityActions> }) {
   const { openActivityCheckIn } = useMoodiPanel();
-  const { data: items = [], loading, error, retry } = useFocusedActionData(loadActions, refreshKey);
+  const { data: items = [], loading, error, retry } = result;
   const message = error instanceof Error ? error.message : error ? 'Could not load your activities.' : null;
 
   function open(action: ActivityAction) {

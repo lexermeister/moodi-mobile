@@ -36,6 +36,7 @@ export function useFocusedActionData<T>(load: () => Promise<T>, refreshKey = 0) 
     data: current?.data,
     error: settled ? current.error : undefined,
     loading: current?.data === undefined && !settled,
+    settled,
     retry: () => setRetryVersion(version => version + 1),
   };
 }

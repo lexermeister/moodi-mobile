@@ -26,10 +26,17 @@ async function loadActions() {
   return { actions, items: rows.filter(row => !row.completedToday) };
 }
 
-export function TodayMoodActions({ refreshKey }: { refreshKey: number }) {
+export function useTodayMoodActions(refreshKey: number) {
+  return useFocusedActionData(loadActions, refreshKey);
+}
+
+export function TodayMoodActions({ result, refreshKey }: {
+  result: ReturnType<typeof useTodayMoodActions>;
+  refreshKey: number;
+}) {
   const router = useRouter();
   const { openMoodCheckIn } = useMoodiPanel();
-  const { data, loading, error, retry } = useFocusedActionData(loadActions, refreshKey);
+  const { data, loading, error, retry } = result;
   const [preferenceVersion, setPreferenceVersion] = useState(0);
   const feed = useMoodReminders(refreshKey + preferenceVersion);
   const [updating, setUpdating] = useState<string | null>(null);

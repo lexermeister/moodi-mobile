@@ -21,9 +21,13 @@ async function loadActions() {
   }));
 }
 
-export function TodayPracticeActions({ refreshKey }: { refreshKey: number }) {
+export function useTodayPracticeActions(refreshKey: number) {
+  return useFocusedActionData(loadActions, refreshKey);
+}
+
+export function TodayPracticeActions({ result }: { result: ReturnType<typeof useTodayPracticeActions> }) {
   const { openPracticeCheckIn } = useMoodiPanel();
-  const { data: items = [], loading, error, retry } = useFocusedActionData(loadActions, refreshKey);
+  const { data: items = [], loading, error, retry } = result;
   const message = error instanceof Error ? error.message : error ? 'Could not load your practices.' : null;
 
   function open(action: PracticeAction) {

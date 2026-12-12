@@ -1,11 +1,13 @@
-import { TodayPracticeActions } from '../actions/TodayPracticeActions';
+import { TodayPracticeActions, useTodayPracticeActions } from '../actions/TodayPracticeActions';
 import { StyleSheet, Text, View } from 'react-native';
 import { Page, typography } from '@/ui/components';
 import { useMoodiPanel } from './MoodiPanel';
 import { RecentMoodChart } from './RecentMoodChart';
-import { TodayMoodActions } from '../actions/TodayMoodActions';
-import { TodayActivityActions } from '../actions/TodayActivityActions';
+import { TodayMoodActions, useTodayMoodActions } from '../actions/TodayMoodActions';
+import { TodayActivityActions, useTodayActivityActions } from '../actions/TodayActivityActions';
 import { MoodEntriesSection } from '../actions/MoodEntriesSection';
+import { sortedSessions } from '../journey/sessionPresentation';
+import { useSessionReviewStatus } from '../journey/useSessionReviewStatus';
 import { ReviewSessionTodo } from './ReviewSessionTodo';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { TodoRow } from '@/ui/TodoRow';
@@ -17,11 +19,23 @@ import { isTodoAction } from '../actions/todoTypes';
 export function MoodiScreen() {
   const { entryVersion, openRecordingPrompt, openTodoAction } = useMoodiPanel();
   const library = useSharedRecordingLibrary();
-  const { data: actions, error: actionsError } = useFocusedActionData(listActions, entryVersion);
-  const todos = actions?.filter(isTodoAction) ?? [];
+  const actions = useFocusedActionData(listActions, entryVersion);
+  const mood = useTodayMoodActions(entryVersion);
+  const activities = useTodayActivityActions(entryVersion);
+  const practices = useTodayPracticeActions(entryVersion);
+  const todos = actions.data?.filter(isTodoAction) ?? [];
   const recordingActive = library.hasActiveSession;
-  const firstSession = !recordingActive && !library.isLoading && !library.recordingsLoadFailed &&
-    !library.isRestartingDemo && library.recordings.length === 0 && !actionsError && actions?.length === 0;
+  const recording = recordingActive ? undefined : sortedSessions(library.recordings)[0];
+  const review = useSessionReviewStatus(recording);
+  const recordingsReady = !library.isLoading && !library.recordingsLoadFailed && !library.isRestartingDemo;
+  const firstSession = !recordingActive && recordingsReady && library.recordings.length === 0 &&
+    !actions.error && actions.data?.length === 0;
+  const actionsReady = [actions, mood, activities, practices].every(result => result.settled && !result.error);
+  const caughtUp = recordingsReady && !recordingActive && !firstSession && actionsReady &&
+    !review.error && review.needsReview === false && mood.data?.items.length === 0 &&
+    activities.data?.length === 0 && practices.data?.length === 0 &&
+    todos.every(todo => todo.completed_at !== null);
+
   return <Page>
     <View><Text style={typography.body}>{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</Text>
       <Text style={typography.title}>Today</Text></View>
@@ -29,10 +43,11 @@ export function MoodiScreen() {
       {recordingActive ? <TodoRow kind="recording" title={library.isStopping ? 'Saving your recording…' : library.isPaused ? 'Recording paused' : library.isStarting ? 'Preparing the microphone…' : 'Recording in progress'}
         subtitle="Open recording controls" onPress={openRecordingPrompt} /> : firstSession ?
         <TodoRow kind="moodi" title="Start with Moodi" subtitle="Get ready to record your first session."
-          onPress={openRecordingPrompt} /> : <ReviewSessionTodo />}
-      <TodayMoodActions refreshKey={entryVersion} />
-      <TodayActivityActions refreshKey={entryVersion} />
-      <TodayPracticeActions refreshKey={entryVersion} />
+          onPress={openRecordingPrompt} /> : <ReviewSessionTodo recording={recording} status={review} />}
+      <TodayMoodActions result={mood} refreshKey={entryVersion} />
+      <TodayActivityActions result={activities} />
+      <TodayPracticeActions result={practices} />
+      {caughtUp ? <Text style={typography.body}>You’re all caught up.</Text> : null}
       {todos.length ? <TodoActionsSections actions={todos} onOpen={openTodoAction} embedded /> : null}
     </View>
     <RecentMoodChart refreshKey={entryVersion} />
