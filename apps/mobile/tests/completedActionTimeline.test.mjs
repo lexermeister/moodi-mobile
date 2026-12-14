@@ -36,6 +36,20 @@ test('an amendment keeps the original confirmation date in Journey', () => {
   assert.deepEqual(completedActionTimeline([], [], [amended])[0].map(row => row.id), ['activity:one']);
 });
 
+test('completed to-dos are grouped by completion time alongside other recorded actions', () => {
+  const sessions = [session('recent', '2026-11-16T14:00:00Z'), session('past', '2026-11-06T16:30:00Z')];
+  const todos = [
+    { id: 'done', created_at: '2026-11-06T16:30:00Z', completed_at: '2026-11-17T09:00:00Z' },
+    { id: 'earlier', created_at: '2026-11-06T16:30:00Z', completed_at: '2026-11-15T09:00:00Z' },
+    { id: 'open', created_at: '2026-11-17T09:00:00Z', completed_at: null },
+  ];
+  const groups = completedActionTimeline(sessions, [mood('check-in', '2026-11-16T15:00:00Z')], [], [], todos);
+  assert.deepEqual(groups.map(group => group.map(row => row.id)), [
+    ['todo:done', 'mood:check-in'], ['todo:earlier'], [],
+  ]);
+  assert.equal(groups[0][0].action, todos[0]);
+});
+
 
 function withThought(entry, note) {
   return { ...entry, values: { ...entry.values, session_note: note } };

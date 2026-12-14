@@ -29,8 +29,11 @@ export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, 
     if (Platform.OS === 'android') {
       DateTimePickerAndroid.open({ mode, value: initialValue, maximumDate: mode === 'date' ? maximumDate : undefined,
         onValueChange: (_, picked) => update(mode, picked) });
+    } else if (picker?.mode === mode) {
+      setPicker(null);
     } else {
-      setPicker(picker?.mode === mode ? null : { mode, initialValue });
+      if (!selected && !dateOnly) update(mode, initialValue);
+      setPicker({ mode, initialValue });
     }
   }
 
@@ -48,10 +51,10 @@ export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, 
         <DateTimePicker accessibilityLabel={dateOptional && mode === 'date' ? dateLabel : `Session ${mode}`} mode={mode} display="spinner"
           maximumDate={mode === 'date' ? maximumDate : undefined}
           disabled={disabled} themeVariant="light" value={pickerValue} onValueChange={(_, picked) => update(mode, picked)} />
-        <Pressable accessibilityRole="button" disabled={disabled} style={styles.confirm}
+        {dateOnly ? <Pressable accessibilityRole="button" disabled={disabled} style={styles.confirm}
           onPress={() => { if (!value) update(mode, pickerValue); setPicker(null); }}>
-          <Text style={styles.value}>Use {mode}</Text>
-        </Pressable>
+          <Text style={styles.value}>Done</Text>
+        </Pressable> : null}
       </View> : null}
     </View>;
   }

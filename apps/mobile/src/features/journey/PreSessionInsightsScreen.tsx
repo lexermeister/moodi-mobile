@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, Card, Page, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
-import { generatePreSessionBrief } from '../recordings/recordingApi';
+import { generatePreSessionBrief, loadPreSessionBrief, MoodiApiError, savePreSessionReview } from '../recordings/recordingApi';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
-import { briefHeadings, type PreSessionBrief } from './preSessionBrief';
+import { briefHeadings, briefSectionPoints, type PreSessionBrief } from './preSessionBrief';
+import { PreSessionInsightsEditor } from './PreSessionInsightsEditor';
 import { loadPreSessionNote, savePreSessionNote } from './preSessionNoteStorage';
 import { sortedSessions } from './sessionPresentation';
 import { UpcomingSessionEditor } from './UpcomingSession';
@@ -83,8 +84,14 @@ function BriefContent({ noteKey, recordingId, startedAt }: {
   noteKey: string; recordingId: string | null; startedAt: string | null;
 }) {
   const [brief, setBrief] = useState<PreSessionBrief | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const briefId = brief?.brief_id;
+  const revision = brief?.revision;
+  const [error, setError] = useState<{ message: string; source: 'load' | 'generate' } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [generating, setGenerating] = useState(false);
+  const [editingBrief, setEditingBrief] = useState(false);
+  const [briefConflict, setBriefConflict] = useState(false);
   const generation = useRef<{ controller: AbortController; timeout: ReturnType<typeof setTimeout> } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -100,6 +107,22 @@ function BriefContent({ noteKey, recordingId, startedAt }: {
     clearTimeout(pending.timeout);
     pending.controller.abort();
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12_000);
+    void loadPreSessionBrief(recordingId, startedAt, controller.signal).then(value => {
+      if (active) setBrief(value);
+    }).catch(cause => {
+      if (active) setError({ source: 'load', message: controller.signal.aborted
+        ? 'Loading your brief took too long.' : cause instanceof MoodiApiError ? cause.message : 'Could not load your brief.' });
+    }).finally(() => {
+      clearTimeout(timeout);
+      if (active) setLoading(false);
+    });
+    return () => { active = false; controller.abort(); clearTimeout(timeout); };
+  }, [recordingId, startedAt, loadAttempt]);
 
   useEffect(() => {
     let active = true;
@@ -121,8 +144,8 @@ function BriefContent({ noteKey, recordingId, startedAt }: {
       if (generation.current === pending) setBrief(result);
     } catch (cause) {
       if (generation.current === pending) {
-        setError(controller.signal.aborted ? 'The brief took too long to generate.' :
-          cause instanceof Error ? cause.message : 'Could not generate your brief.');
+        setError({ source: 'generate', message: controller.signal.aborted ? 'The brief took too long to generate.' :
+          cause instanceof MoodiApiError ? cause.message : 'Could not generate your brief.' });
       }
     } finally {
       clearTimeout(pending.timeout);
@@ -131,6 +154,12 @@ function BriefContent({ noteKey, recordingId, startedAt }: {
         setGenerating(false);
       }
     }
+  }
+
+  function reloadBrief() {
+    setError(null);
+    setLoading(true);
+    setLoadAttempt(value => value + 1);
   }
 
   async function saveNote() {
@@ -153,27 +182,55 @@ function BriefContent({ noteKey, recordingId, startedAt }: {
 
   return <>
     {error ? <Card>
-      <Text accessibilityRole="alert" style={typography.error}>{error}</Text>
-      <Button secondary label="Try again" onPress={() => void generateBrief()} />
-    </Card> : generating ? <View style={styles.loading} accessibilityLiveRegion="polite">
+      <Text accessibilityRole="alert" style={typography.error}>{error.message}</Text>
+      <Button secondary label="Try again" onPress={error.source === 'load' ? reloadBrief : () => void generateBrief()} />
+    </Card> : loading ? <ActivityIndicator accessibilityLabel="Loading your brief" color={theme.colors.accent} />
+      : generating ? <View style={styles.loading} accessibilityLiveRegion="polite">
       <ActivityIndicator color={theme.colors.accent} />
       <Text style={typography.body}>Preparing your brief…</Text>
     </View> : !brief ? <Button label="Generate insights" onPress={() => void generateBrief()} /> : <>
       <Text style={typography.body} accessibilityLabel={`Brief covers ${briefPeriodLabel(brief.period_start, brief.period_end)}`}>
         Brief covers · {briefPeriodLabel(brief.period_start, brief.period_end, true)}
       </Text>
-      {brief.sections.map(section => <View key={section.key}
-        style={[styles.section, section.key === 'carry_forward' && styles.followUp]}>
-        <Text accessibilityRole="header" style={typography.heading}>{briefHeadings[section.key]}</Text>
-        {section.key === 'last_session' && !!section.bullets?.length
-          ? <View role="list" style={styles.recapList}>
-            {section.bullets.map(point => <View key={point} role="listitem" style={styles.recapItem}>
-              <Text aria-hidden style={styles.bullet}>•</Text>
-              <Text style={[styles.prose, styles.recapText]}>{point}</Text>
-            </View>)}
-          </View>
-          : <Text style={styles.prose}>{section.text}</Text>}
-      </View>)}
+      {briefId && revision ? <View style={styles.editBrief}>
+        <Button secondary label="Edit summary" onPress={() => setEditingBrief(true)} />
+      </View> : null}
+      {brief.sections.map(section => {
+        const points = briefSectionPoints(brief, section);
+        if (!points.length) return null;
+        return <View key={section.key} style={[styles.section, section.key === 'carry_forward' && styles.followUp]}>
+          <Text accessibilityRole="header" style={typography.heading}>{briefHeadings[section.key]}</Text>
+          {points.length > 1 || !!section.bullets?.length
+            ? <View role="list" style={styles.recapList}>
+              {points.map((point, index) => <View key={index} role="listitem" style={styles.recapItem}>
+                <Text aria-hidden style={styles.bullet}>•</Text>
+                <Text style={[styles.prose, styles.recapText]}>{point}</Text>
+              </View>)}
+            </View>
+            : <Text style={styles.prose}>{points[0]}</Text>}
+        </View>;
+      })}
+      {editingBrief && briefId && revision ? <PreSessionInsightsEditor brief={brief}
+        onCancel={() => {
+          setEditingBrief(false);
+          if (briefConflict) { setBriefConflict(false); reloadBrief(); }
+        }} onSave={async (edits, signal) => {
+          try {
+            const updated = await savePreSessionReview(recordingId, startedAt, {
+              brief_id: briefId, expected_revision: revision, reviewed_sections: edits,
+            }, signal);
+            if (signal.aborted) return;
+            setBrief(updated);
+            setBriefConflict(false);
+            setEditingBrief(false);
+          } catch (cause) {
+            if (!signal.aborted && cause instanceof MoodiApiError && cause.status === 409) {
+              setBriefConflict(true);
+              throw new Error('The brief changed. Close the editor to reload it before making more edits.');
+            }
+            throw cause;
+          }
+        }} /> : null}
     </>}
     {noteError ? <Text accessibilityRole="alert" style={typography.error}>{noteError}</Text> : null}
     {note === null ? noteError ? <Button secondary label="Retry loading note"
@@ -208,6 +265,7 @@ const styles = StyleSheet.create({
   appointmentLabel: { fontSize: 13, fontWeight: '600', color: theme.colors.accent },
   appointmentDate: { fontSize: 20, fontWeight: '700', color: theme.colors.ink },
   appointmentTime: { fontSize: 14, color: theme.colors.muted },
+  editBrief: { alignSelf: 'flex-start' },
   section: { borderTopWidth: 1, borderColor: theme.colors.line, paddingTop: 16, gap: 8 },
   followUp: { borderTopWidth: 0, borderRadius: theme.radius.card, padding: 16, backgroundColor: theme.colors.soft },
   prose: { fontSize: 16, lineHeight: 25, color: theme.colors.ink },

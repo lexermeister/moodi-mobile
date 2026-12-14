@@ -23,8 +23,8 @@ import { maxMoodiPanelWidth, moodiLauncherWidth, useMoodiRecordingMotion } from 
 
 type MoodSession = { action: RatingAction; draft?: RatingEntry; reminder?: MoodReminder };
 const activityDialogHeights: Record<ActivityFlowStep, number> = {
-  agreement: 400, choose: 420, time: 320, ready: 280,
-  outcome: 420, feelings: 310, review: 420, saved: 260,
+  agreement: 480, choose: 580, time: 430, ready: 440,
+  outcome: 600, feelings: 430, review: 620, saved: 360,
 };
 const practiceDialogHeights: Record<PracticeFlowStep, number> = {
   agreement: 480, choice: 420, timer: 420, outcome: 530, tension: 640, notes: 480, review: 560,
@@ -143,8 +143,7 @@ export function MoodiPanel() {
       : active ? 'Open recording controls' : 'Ask Moodi';
   useRecordingAnnouncement(open && showRecordingControls && !showHandoff ? recordingStatus : null);
   const errorMessage = library.error ? <Text accessibilityRole="alert" aria-live="assertive" style={styles.copy}>{library.error}</Text> : null;
-  const recordingPanelOpen = open && !practiceSession && !moodSession && !activityActionId && !todoAction;
-  const motion = useMoodiRecordingMotion(recordingPanelOpen);
+  const motion = useMoodiRecordingMotion(open);
   const launcher = useRef<ComponentRef<typeof Pressable>>(null);
   const closePanel = useCallback(() => {
     Keyboard.dismiss();
@@ -179,8 +178,8 @@ export function MoodiPanel() {
         onClose={closePracticeCheckIn} onSaved={practiceSaved} onStepChange={setPracticeStep} />
     </View> : moodSession ? <View style={[styles.moodPanel, styles.checkInPanel, !open && styles.hidden]}>
       <MoodEntryWizard key={moodSession.draft?.id ?? moodSession.action.id} action={moodSession.action} draft={moodSession.draft!} onClose={closeMoodCheckIn} />
-    </View> : activityActionId ? <View style={[styles.moodPanel, styles.activityPanel,
-      { height: activityDialogHeights[activityStep] }, !open && styles.hidden]}>
+    </View> : activityActionId ? <View style={[styles.moodPanel, styles.activityPanel, styles.checkInPanel,
+      { height: activityDialogHeights[activityStep], maxHeight: '100%' }, !open && styles.hidden]}>
       <ActivityActionFlow key={activityActionId} actionId={activityActionId}
         onClose={closeActivityCheckIn} onStepChange={setActivityStep} />
     </View> : todoAction ? <View style={[styles.moodPanel, styles.activityPanel, styles.todoPanel, !open && styles.hidden]}>
@@ -227,10 +226,8 @@ export function MoodiPanel() {
       </View>
     </Animated.View> : null}
     {open ? <>
-      <Animated.View pointerEvents="none" accessible={false} style={[styles.panelTailBorder,
-        recordingPanelOpen && { right: undefined, left: 15, opacity: motion.tailOpacity }]} />
-      <Animated.View pointerEvents="none" accessible={false} style={[styles.panelTail,
-        recordingPanelOpen && { right: undefined, left: 17, opacity: motion.tailOpacity }]} />
+      <Animated.View pointerEvents="none" accessible={false} style={[styles.panelTailBorder, { opacity: motion.tailOpacity }]} />
+      <Animated.View pointerEvents="none" accessible={false} style={[styles.panelTail, { opacity: motion.tailOpacity }]} />
     </> : null}
     <Animated.View style={{ transform: [{ translateX: motion.launcherX }] }}>
       <Pressable ref={launcher} accessibilityRole="button" accessibilityLabel={launcherLabel}
@@ -251,14 +248,14 @@ const styles = StyleSheet.create({
   panelReveal: { alignSelf: 'flex-start', width: '100%', maxWidth: maxMoodiPanelWidth, flexShrink: 1, minHeight: 0 },
   panel: { backgroundColor: theme.colors.panel, borderRadius: 24, padding: 14, width: '100%', flexShrink: 1, minHeight: 0,
     borderWidth: 1, borderColor: '#4A4655', shadowColor: '#19151F', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.26, shadowRadius: 18, elevation: 10 },
-  moodPanel: { backgroundColor: theme.colors.panel, borderRadius: 22, width: '100%', maxWidth: 400, height: 560, maxHeight: '100%', overflow: 'hidden',
+  moodPanel: { alignSelf: 'flex-start', backgroundColor: theme.colors.panel, borderRadius: 22, width: '100%', maxWidth: maxMoodiPanelWidth, height: 560, maxHeight: '100%', overflow: 'hidden',
     borderWidth: 1, borderColor: '#4A4655' },
   checkInPanel: { flexShrink: 1, minHeight: 0 },
-  panelTailBorder: { position: 'absolute', right: 15, bottom: 56, width: 0, height: 0,
+  panelTailBorder: { position: 'absolute', left: 15, bottom: 56, width: 0, height: 0,
     borderLeftWidth: 12, borderRightWidth: 12, borderTopWidth: 12,
     borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: '#4A4655',
     zIndex: 1, elevation: 11 },
-  panelTail: { position: 'absolute', right: 17, bottom: 58, width: 0, height: 0,
+  panelTail: { position: 'absolute', left: 17, bottom: 58, width: 0, height: 0,
     borderLeftWidth: 10, borderRightWidth: 10, borderTopWidth: 10,
     borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: theme.colors.panel,
     zIndex: 2, elevation: 12 },

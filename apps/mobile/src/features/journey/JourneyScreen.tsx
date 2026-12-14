@@ -12,6 +12,7 @@ import { useFocusedActionData } from '../actions/useFocusedActionData';
 import { outcomeLabels } from '../actions/activityFlowDomain';
 import { MoodEntryDetail } from '../actions/MoodEntriesSection';
 import { entryTimeLabel } from '../actions/moodEntryPresentation';
+import { todoTitle } from '../actions/todoTypes';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { useMoodiPanel } from '../shell/MoodiPanel';
 import { ActivityAttemptDetail } from './ActivityAttemptDetail';
@@ -40,7 +41,8 @@ function TimelinePeriod(props: TimelinePeriodProps) {
 
 function RecordedActions({ period, entries, onSelect, initiallyOpen = false }: TimelinePeriodProps) {
   return <TimelineSection title="Recorded actions" period={period} count={entries.length} initiallyOpen={initiallyOpen}>
-    {entries.length ? entries.map(item => item.kind === 'mood' ? <Pressable key={item.id} accessibilityRole="button"
+    {entries.length ? entries.map(item => item.kind === 'todo' ? <RecordedTodoRow key={item.id} item={item} onSelect={onSelect} />
+      : item.kind === 'mood' ? <Pressable key={item.id} accessibilityRole="button"
       accessibilityLabel={`Mood check-in, ${item.entry.values.mood_value} out of 10, ${entryTimeLabel(item.entry)}`}
       onPress={() => onSelect(item)} style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.6 }]}>
       <View style={styles.moodIcon}><MoodiWave color={theme.colors.accent} width={20} /></View>
@@ -60,18 +62,40 @@ function RecordedActions({ period, entries, onSelect, initiallyOpen = false }: T
   </TimelineSection>;
 }
 
+function RecordedTodoRow({ item, onSelect }: {
+  item: Extract<JourneyActionEntry, { kind: 'todo' }>;
+  onSelect: TimelinePeriodProps['onSelect'];
+}) {
+  const title = todoTitle(item.action.title, item.action.settings.exact_task);
+  const date = new Date(item.occurredAt).toLocaleString(undefined, {
+    month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
+  });
+  return <Pressable accessibilityRole="button" accessibilityLabel={`Completed to-do, ${title}, ${date}`}
+    onPress={() => onSelect(item)} style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.6 }]}>
+    <View style={styles.moodIcon}><SymbolView name={{ ios: 'checkmark', android: 'check', web: 'check' }}
+      size={20} tintColor={theme.colors.accent} /></View>
+    <View style={styles.copy}><Text style={styles.actionName}>{title}</Text>
+      <Text style={styles.period}>Completed · {date}</Text></View>
+  </Pressable>;
+}
+
 export function JourneyScreen() {
   const library = useSharedRecordingLibrary();
-  const { entryVersion, openPracticeCheckIn } = useMoodiPanel();
+  const { entryVersion, openPracticeCheckIn, openTodoAction } = useMoodiPanel();
   const router = useRouter();
-  const [selected, setSelected] = useState<JourneyActionEntry | null>(null);
+  const [selected, setSelected] = useState<Exclude<JourneyActionEntry, { kind: 'todo' }> | null>(null);
   const { data, error, loading: actionsLoading, retry } = useFocusedActionData(loadRecordedActions, entryVersion);
   const actionsError = error || data?.incomplete;
   const showHistoryFeedback = library.isLoading || actionsLoading || actionsError || library.error;
   const sessions = sortedSessions(library.recordings);
   const { needsReview, error: reviewError } = useSessionReviewStatus(sessions[0]);
-  const groups = completedActionTimeline(sessions, data?.entries ?? [], data?.activityAttempts ?? [], data?.practiceAttempts ?? []);
+  const groups = completedActionTimeline(sessions, data?.entries ?? [], data?.activityAttempts ?? [],
+    data?.practiceAttempts ?? [], data?.actions.filter(action => action.type === 'todo') ?? []);
   const shortDate = (index: number) => sessionDate(sessions[index]).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  function selectAction(item: JourneyActionEntry) {
+    if (item.kind === 'todo') openTodoAction(item.action);
+    else setSelected(item);
+  }
   return <Page>
     <Text style={typography.title}>Journey</Text>
     <View style={[styles.timeline, !sessions.length && styles.timelineWithoutHistory]}>
@@ -94,7 +118,7 @@ export function JourneyScreen() {
           {data && (!data.incomplete || groups[index].length > 0) ? <TimelinePeriod
             initiallyOpen={index === 0}
             period={index === 0 ? `Since ${shortDate(0)}` : `${shortDate(index)} – ${shortDate(index - 1)}`}
-            entries={groups[index]} onSelect={setSelected}
+            entries={groups[index]} onSelect={selectAction}
           /> : null}
           <JourneySessionCard
             variant={index === 0 ? 'recent' : 'past'}
@@ -109,7 +133,7 @@ export function JourneyScreen() {
       })}
       {!actionsLoading && groups[sessions.length].length ? <TimelinePeriod
         period={sessions.length ? `Before ${shortDate(sessions.length - 1)}` : 'Your action history'}
-        entries={groups[sessions.length]} onSelect={setSelected} initiallyOpen={!sessions.length}
+        entries={groups[sessions.length]} onSelect={selectAction} initiallyOpen={!sessions.length}
       /> : null}
     </View>
     {!library.isLoading && !actionsLoading && !actionsError && !sessions.length && !groups[0].length ? <Card>

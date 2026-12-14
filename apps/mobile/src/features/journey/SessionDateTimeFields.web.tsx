@@ -31,8 +31,7 @@ export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateO
       onSelect={date => onChange({ ...read(), date })} />}
     {dateOnly ? null : <label style={field}>
       <span>Time</span>
-      <input ref={timeInput} type="text" style={timeStyle} required defaultValue={schedule.time ?? ''} disabled={disabled}
-        placeholder="14:30" aria-description="Enter a time, for example 14:30." autoComplete="off" spellCheck={false}
+      <input ref={timeInput} type="time" style={input} required defaultValue={schedule.time ?? ''} disabled={disabled}
         onInput={reportChange} onChange={reportChange} />
     </label>}
   </div>;
@@ -49,4 +48,3 @@ const input: CSSProperties = {
   minHeight: 28, maxWidth: '100%', paddingBlock: 0, boxSizing: 'border-box', border: 0, background: 'transparent',
   color: theme.colors.accent, font: 'inherit', textAlign: 'right',
 };
-const timeStyle: CSSProperties = { ...input, width: '9ch' };

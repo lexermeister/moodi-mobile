@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 16, paddingTop: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   brand: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
   close: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
-  content: { padding: 16, gap: 16, paddingBottom: 24 },
+  content: { paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
   back: { minHeight: 36, alignSelf: 'flex-start', justifyContent: 'center' },
   link: { color: '#C9B7FF', fontSize: 13, fontWeight: '700' },
   title: { color: '#FAF9FF', fontSize: 25, fontWeight: '800', letterSpacing: -0.7 },

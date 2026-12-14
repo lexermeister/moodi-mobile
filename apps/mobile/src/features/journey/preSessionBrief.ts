@@ -1,4 +1,4 @@
-import { isCalendarDate } from './upcomingSessionDateTime';
+import { isCalendarDate } from './upcomingSessionDateTime.ts';
 
 export const briefHeadings = {
   last_session: 'Where we left off',
@@ -7,14 +7,35 @@ export const briefHeadings = {
   carry_forward: 'To carry into this session',
 } as const;
 const sectionKeys = Object.keys(briefHeadings);
+type BriefSectionKey = keyof typeof briefHeadings;
+export type BriefSection = { key: BriefSectionKey; text: string; bullets?: string[] };
+export type BriefEdits = Partial<Record<BriefSectionKey, string[]>>;
+export const MAX_BRIEF_SECTION_POINTS = 20;
 
 export type PreSessionBrief = {
   session_date: string | null;
   period_start: string;
   period_end: string;
   has_interval_records: boolean;
-  sections: { key: keyof typeof briefHeadings; text: string; bullets?: string[] }[];
+  sections: BriefSection[];
+  brief_id?: string;
+  revision?: number;
+  reviewed_sections?: BriefEdits;
 };
+
+export function generatedBriefPoints(section: BriefSection): string[] {
+  return section.bullets?.length ? section.bullets : [section.text];
+}
+
+export function briefSectionPoints(brief: PreSessionBrief, section: BriefSection): string[] {
+  return brief.reviewed_sections?.[section.key] ?? generatedBriefPoints(section);
+}
+
+function validEdits(value: unknown): value is BriefEdits {
+  return !!value && typeof value === 'object' && !Array.isArray(value) && Object.entries(value).every(([key, points]) =>
+    sectionKeys.includes(key) && Array.isArray(points) && points.length <= MAX_BRIEF_SECTION_POINTS &&
+    points.every(point => typeof point === 'string' && !!point.trim() && point.length <= 4000));
+}
 
 export function isPreSessionBrief(value: unknown): value is PreSessionBrief {
   if (!value || typeof value !== 'object') return false;
@@ -22,6 +43,9 @@ export function isPreSessionBrief(value: unknown): value is PreSessionBrief {
   return (item.session_date === null || isCalendarDate(item.session_date)) &&
     isCalendarDate(item.period_start) && isCalendarDate(item.period_end) &&
     typeof item.has_interval_records === 'boolean' &&
+    (item.brief_id === undefined || (typeof item.brief_id === 'string' && /^[a-f0-9]{64}$/.test(item.brief_id))) &&
+    (item.revision === undefined || (Number.isInteger(item.revision) && item.revision >= 1)) &&
+    (item.reviewed_sections === undefined || validEdits(item.reviewed_sections)) &&
     Array.isArray(item.sections) && item.sections.length === sectionKeys.length &&
     item.sections.every((section, index) =>
       section && section.key === sectionKeys[index] && typeof section.text === 'string' && !!section.text.trim() &&

@@ -191,8 +191,8 @@ export function SessionInsightsEditor({ insights, review, onCancel, onSave, onDi
   return layout ? layout(content, footer) : <View style={styles.container}>{content}{footer}</View>;
 }
 
-function SummaryPoint({ item, label, disabled, autoFocus, onChange, onToggleRemoved }: {
-  item: EditableItem;
+export function SummaryPoint({ item, label, disabled, autoFocus, onChange, onToggleRemoved }: {
+  item: Pick<EditableItem, 'originalText' | 'removed' | 'text'>;
   label: string;
   disabled: boolean;
   autoFocus: boolean;

@@ -1,6 +1,6 @@
 import type { DemoTranscriptCase } from './demoTranscripts';
 import { resetActionReads } from '../actions/actionReadCache';
-import { isPreSessionBrief, type PreSessionBrief } from '../journey/preSessionBrief';
+import { isPreSessionBrief, type BriefEdits, type PreSessionBrief } from '../journey/preSessionBrief';
 import { restartDemoRequest } from './demoResetApi';
 import { AudioUploadError, SavedAudioUnavailableError } from './audioUploadError';
 import { noSpeechDetail } from './recordingRecovery';
@@ -271,27 +271,57 @@ export async function generateSessionInsights(
   }
 }
 
+function preSessionInputs(recordingId: string | null, sessionStartedAt: string | null) {
+  return {
+    recording_id: recordingId,
+    session_started_at: sessionStartedAt,
+    time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+  };
+}
+
+async function parsePreSessionResponse(response: Response, message: string, allowEmpty: true): Promise<PreSessionBrief | null>;
+async function parsePreSessionResponse(response: Response, message: string): Promise<PreSessionBrief>;
+async function parsePreSessionResponse(response: Response, message: string, allowEmpty = false) {
+  const body = await response.text();
+  if (!response.ok) throw new MoodiApiError(errorMessage(body, message), response.status);
+  const payload = parseJson(body);
+  if (allowEmpty && payload === null) return null;
+  if (!isPreSessionBrief(payload)) {
+    throw new MoodiApiError('The Moodi backend returned an invalid pre-session brief.');
+  }
+  return payload;
+}
+
+export async function loadPreSessionBrief(recordingId: string | null, sessionStartedAt: string | null, signal: AbortSignal) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(preSessionInputs(recordingId, sessionStartedAt))) {
+    if (value !== null) query.set(key, value);
+  }
+  const response = await fetch(`${getApiUrl()}/pre-session-insights?${query}`, { signal, cache: 'no-store' });
+  if (response.status === 405) return null;
+  return parsePreSessionResponse(response, 'Could not load your brief.', true);
+}
+
 export async function generatePreSessionBrief(recordingId: string | null, sessionStartedAt: string | null,
   signal: AbortSignal): Promise<PreSessionBrief> {
   const response = await fetch(`${getApiUrl()}/pre-session-insights`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      recording_id: recordingId,
-      session_started_at: sessionStartedAt,
-      time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-    }),
+    body: JSON.stringify(preSessionInputs(recordingId, sessionStartedAt)),
     signal,
   });
-  const body = await response.text();
-  if (!response.ok) {
-    throw new MoodiApiError(errorMessage(body, 'Could not generate your brief.'), response.status);
-  }
-  const payload = parseJson(body);
-  if (!isPreSessionBrief(payload)) {
-    throw new MoodiApiError('The Moodi backend returned an invalid pre-session brief.');
-  }
-  return payload;
+  return parsePreSessionResponse(response, 'Could not generate your brief.');
+}
+
+export async function savePreSessionReview(recordingId: string | null, sessionStartedAt: string | null,
+  review: { brief_id: string; expected_revision: number; reviewed_sections: BriefEdits }, signal: AbortSignal) {
+  const response = await fetch(`${getApiUrl()}/pre-session-insights`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...preSessionInputs(recordingId, sessionStartedAt), ...review }),
+    signal,
+  });
+  return parsePreSessionResponse(response, 'Could not save your changes.');
 }
 
 export async function getSessionInsightsReview(
