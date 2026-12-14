@@ -1,6 +1,7 @@
 import type { RatingEntryValues } from './actionTypes';
 
 export const MAX_REFLECTION_QUESTIONS = 5;
+export const MOOD_SUMMARY_TIMEOUT_MS = 46_000;
 
 export type MoodReflectionAnswer = {
   question_id: string | null;

@@ -9,6 +9,16 @@ export const MEASUREMENTS = [
   { id: 'motivation', field: 'motivation_value', label: 'Motivation' },
 ] as const;
 
+export function moodRatingsSummary(values: RatingEntryValues) {
+  const mood = values.mood_value == null ? values.mood_label?.trim() : `${values.mood_value}/10`;
+  const ratings = mood ? [`Mood ${mood}`] : [];
+  for (const { field, label } of MEASUREMENTS) {
+    const score = values[field];
+    if (score != null) ratings.push(`${label} ${score}/10`);
+  }
+  return ratings.join(' · ');
+}
+
 export function cleanMoodValues(values: RatingEntryValues): RatingEntryValues {
   const custom = values.custom_feeling?.trim() || null;
   return { ...values, mood_label: values.mood_label?.trim() || null, custom_feeling: custom, context: values.context?.trim() || null,

@@ -39,7 +39,7 @@ export function MoodEntryDetail({ entry, onClose }: { entry: RatingEntry; onClos
             {values.motivation_value != null ? <DetailRow label="Motivation" value={`${values.motivation_value} / 10`} /> : null}
             {values.sleep_quality_value != null ? <DetailRow label="Sleep quality" value={`${values.sleep_quality_value} / 10`} /> : null}
             {values.feeling_intensity != null ? <DetailRow label="Feeling intensity" value={`${values.feeling_intensity} / 10`} /> : null}
-            {hasMoodSummaryContent(values) ? <MoodConversationSummary
+            {entry.adaptive || hasMoodSummaryContent(values) ? <MoodConversationSummary
               key={`${entry.id}:${entry.revision}`} entry={entry} /> : null}
             {values.session_note ? <View style={styles.reflectionRow}>
               <Text style={styles.detailLabel}>For your next session</Text>

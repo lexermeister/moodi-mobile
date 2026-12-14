@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { prepareMoodSummary } from './actionsApi';
 import type { MoodSummary, RatingEntry, RatingEntryValues } from './actionTypes';
-import type { MoodDraftWriter } from './moodWizardDomain';
+import { hasMoodSummaryContent, MOOD_SUMMARY_TIMEOUT_MS } from './moodReflectionDomain';
+import { moodRatingsSummary, type MoodDraftWriter } from './moodWizardDomain';
 
 type DraftProps = {
   actionId: string;
@@ -10,6 +11,7 @@ type DraftProps = {
   values: RatingEntryValues;
   writer: MoodDraftWriter;
   locked: boolean;
+  allowAI: boolean;
 };
 
 export function MoodConversationSummary(props: DraftProps | { entry: RatingEntry }) {
@@ -21,7 +23,9 @@ export function MoodConversationSummary(props: DraftProps | { entry: RatingEntry
   const initialSummary = savedEntry?.ai_summary;
   const writer = draft?.writer;
   const values = draft?.values;
+  const checkInValues = 'entry' in props ? props.entry.values : props.values;
   const locked = draft?.locked ?? false;
+  const canGenerate = (draft?.allowAI ?? true) && hasMoodSummaryContent(checkInValues);
   const autoGenerate = !savedEntry || savedEntry.ai_preparation?.status === 'ready' ||
     Boolean(savedEntry.values.reflection_answers?.some(answer => answer.question_id));
   const [summary, setSummary] = useState<MoodSummary | null | undefined>(initialSummary ?? undefined);
@@ -29,14 +33,14 @@ export function MoodConversationSummary(props: DraftProps | { entry: RatingEntry
   const idle = !autoGenerate && !initialSummary && requestCount === 0;
 
   useEffect(() => {
-    if (idle || (!requestCount && initialSummary && initialSummary.status !== 'pending')) return;
+    if (!canGenerate || idle || (!requestCount && initialSummary && initialSummary.status !== 'pending')) return;
 
     const controller = new AbortController();
     let poll: ReturnType<typeof setTimeout> | undefined;
     const deadline = setTimeout(() => {
       controller.abort();
       setSummary(null);
-    }, 46_000);
+    }, MOOD_SUMMARY_TIMEOUT_MS);
 
     async function request(revision: number, retry: boolean) {
       const entry = await prepareMoodSummary(actionId, entryId, revision, controller.signal, retry);
@@ -66,16 +70,20 @@ export function MoodConversationSummary(props: DraftProps | { entry: RatingEntry
       clearTimeout(poll);
       clearTimeout(deadline);
     };
-  }, [actionId, entryId, idle, initialSummary, requestCount, savedRevision, values, writer]);
+  }, [actionId, canGenerate, entryId, idle, initialSummary, requestCount, savedRevision, values, writer]);
 
-  const pending = !idle && (summary === undefined || summary?.status === 'pending');
-  const text = pending ? 'Summarizing your check-in…'
-    : summary?.status === 'ready' ? summary.text : 'Moodi couldn’t summarize this check-in.';
+  const pending = canGenerate && !idle && (summary === undefined || summary?.status === 'pending');
+  const ready = summary?.status === 'ready';
+  const text = ready ? summary.text : moodRatingsSummary(checkInValues);
+  const canRetry = canGenerate && !pending && !ready;
+  if (!canGenerate && !text) return null;
 
   return <View style={styles.summary}>
     <Text accessibilityRole="header" style={styles.label}>Check-in summary</Text>
-    {!idle ? <Text accessibilityLiveRegion="polite" style={styles.text}>{text}</Text> : null}
-    {!pending && summary?.status !== 'ready' ?
+    {text ? <Text accessibilityLiveRegion="polite" style={styles.text}>{text}</Text> : null}
+    {pending ? <Text accessibilityLiveRegion="polite" style={styles.status}>Summarizing your answers…</Text> : null}
+    {canRetry && !idle ? <Text accessibilityLiveRegion="polite" style={styles.status}>Moodi couldn’t summarize your answers.</Text> : null}
+    {canRetry ?
       <Pressable accessibilityRole="button" disabled={locked} onPress={() => {
         setSummary(undefined);
         setRequestCount(count => count + 1);
@@ -91,6 +99,7 @@ const styles = StyleSheet.create({
   },
   label: { color: '#D2C1FF', fontSize: 13, fontWeight: '700' },
   text: { color: '#F4EFF9', fontSize: 15, lineHeight: 22 },
+  status: { color: '#C7C0D3', fontSize: 13, lineHeight: 20 },
   retry: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   retryText: { color: '#D2C1FF', fontSize: 13, fontWeight: '700' },
 });

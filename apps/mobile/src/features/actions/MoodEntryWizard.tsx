@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { confirmRatingEntry, listRatingEntries, saveRatingEntryDraft } from './actionsApi';
+import { confirmRatingEntry, listRatingEntries, prepareMoodSummary, saveRatingEntryDraft } from './actionsApi';
 import type { RatingAction, RatingEntry, RatingEntryValues } from './actionTypes';
 import { dayKeyAtCapturedOffset } from './ratingDomain';
 import { cleanMoodValues, FEELINGS, MEASUREMENTS, MoodDraftWriter, moodSteps, skipMoodStep, type MoodStep } from './moodWizardDomain';
@@ -9,7 +9,7 @@ import { contextualMoodQuestionText, formatMoodOpening, localMoodDate, moodQuest
 import { MoodScale } from './MoodScale';
 import { MoodConversationSummary } from './MoodConversationSummary';
 import { MoodReflectionStep } from './MoodReflectionStep';
-import { captureReflectionDraft, hasMoodSummaryContent, moodReflectionKey } from './moodReflectionDomain';
+import { captureReflectionDraft, hasMoodSummaryContent, moodReflectionKey, MOOD_SUMMARY_TIMEOUT_MS } from './moodReflectionDomain';
 import { MoodiWave } from '@/ui/MoodiWave';
 
 const titles: Record<Exclude<MoodStep, 'reflection'>, string> = {
@@ -149,7 +149,14 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
       await writer.save(finalValues);
       if (confirm) {
         setConfirmAttempted(true);
-        await writer.confirm(finalValues);
+        const saved = await writer.confirm(finalValues);
+        // Review may close before its request starts. Summarize the confirmed revision in that case.
+        if (!saved.ai_summary && !continueWithoutAI && hasMoodSummaryContent(saved.values)) {
+          const controller = new AbortController();
+          const deadline = setTimeout(() => controller.abort(), MOOD_SUMMARY_TIMEOUT_MS);
+          void prepareMoodSummary(action.id, entryId, saved.revision, controller.signal, false)
+            .catch(() => undefined).finally(() => clearTimeout(deadline));
+        }
       }
       onClose();
     } catch (cause) { setError(describeError(cause)); }
@@ -178,7 +185,7 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
       <MoodReflectionStep key={reflectionKey} actionId={action.id} entryId={entryId} writer={writer}
         values={values} initial={initialReflection} timeZone={zone} preparation={preparation} ratingPrompt={ratingPrompt}
         manual={continueWithoutAI || (preparation?.status === 'unavailable' && !initialReflection)}
-        busy={busy} locked={locked} error={error} update={update}
+        locked={locked} error={error} update={update}
         onBack={() => move(steps[stepIndex - 1] ?? 'mood')}
         onReview={answers => reviewFrom('reflection', answers)} /> : <>
     <ScrollView key={step} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
@@ -246,8 +253,9 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
         })}
         {!adaptive && values.feeling_intensity != null
           ? reviewItem('Feeling intensity', `${values.feeling_intensity} / 10`) : null}
-        {hasMoodSummaryContent(values) && !continueWithoutAI ? <MoodConversationSummary
-          actionId={action.id} entryId={entryId} values={values} writer={writer} locked={locked} /> : null}
+        {adaptive || (hasMoodSummaryContent(values) && !continueWithoutAI) ? <MoodConversationSummary
+          actionId={action.id} entryId={entryId} values={values} writer={writer} locked={locked}
+          allowAI={!continueWithoutAI} /> : null}
         {values.session_note ? reviewItem('For your next session', values.session_note) : null}
       </View> : null}
       {error ? <><Text accessibilityRole="alert" style={styles.error}>{error}</Text>

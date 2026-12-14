@@ -33,7 +33,6 @@ type Props = {
   ratingPrompt: string;
   preparation: MoodPreparation | null | undefined;
   manual: boolean;
-  busy: boolean;
   locked: boolean;
   error: string | null;
   update: (patch: Partial<RatingEntryValues>) => void;
@@ -42,7 +41,7 @@ type Props = {
 };
 
 export function MoodReflectionStep({
-  actionId, entryId, writer, values, initial, timeZone, preparation, ratingPrompt, manual, busy, locked, error, update, onBack, onReview,
+  actionId, entryId, writer, values, initial, timeZone, preparation, ratingPrompt, manual, locked, error, update, onBack, onReview,
 }: Props) {
   const [cached] = useState(initial);
   const [reflection, setReflection] = useState<MoodReflection | null | undefined>(cached ?? undefined);
@@ -103,6 +102,8 @@ export function MoodReflectionStep({
   const question = reply?.kind === 'question' ? formatMoodOpening(reply.text, timeZone) : null;
   const pending = !manual && (reflection === undefined || reflection?.status === 'pending');
   const unavailable = !manual && (reflection === null || reflection?.status === 'unavailable');
+  const reviewLabel = question && !values.reflection_draft?.trim() ? 'Skip question and review'
+    : pending ? 'Review without waiting' : 'Review check-in';
   const canAddNote = (manual || unavailable) && answers.length === 0;
   const proposed = reply?.kind === 'note' ? reply.text : null;
   const complete = reply?.kind === 'note' || reply?.kind === 'finish';
@@ -203,8 +204,8 @@ export function MoodReflectionStep({
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     </ScrollView>
     <View style={styles.footer}>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={review} style={[styles.finish, busy && styles.disabled]}>
-        <Text style={styles.finishText}>Review check-in</Text>
+      <Pressable accessibilityRole="button" disabled={locked} onPress={review} style={[styles.finish, locked && styles.disabled]}>
+        <Text style={styles.finishText}>{reviewLabel}</Text>
       </Pressable>
     </View>
   </>;
