@@ -1,4 +1,4 @@
-import { useImperativeHandle, useRef, type CSSProperties } from 'react';
+import { useImperativeHandle, useRef, useState, type CSSProperties } from 'react';
 import { theme } from '@/ui/theme';
 import { SessionDatePicker } from './SessionDatePicker.web';
 import { calendarDateValue, parseSessionTime, type SessionDateTimeFieldsProps } from './upcomingSessionDateTime';
@@ -7,15 +7,31 @@ export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateO
   maximumDate }: SessionDateTimeFieldsProps) {
   const dateInput = useRef<HTMLInputElement>(null);
   const timeInput = useRef<HTMLInputElement>(null);
+  const [initialTime] = useState(schedule.time ?? '');
+  const selectedTime = useRef(schedule.time);
 
   function read() {
     return {
       date: dateInput.current?.value ?? schedule.date,
-      time: timeInput.current ? parseSessionTime(timeInput.current.value) : schedule.time,
+      time: dateOnly ? schedule.time : parseSessionTime(timeInput.current?.value ?? '') ?? selectedTime.current,
     };
   }
 
-  useImperativeHandle(ref, () => ({ read }));
+  useImperativeHandle(ref, () => ({
+    read() {
+      // Commit the active time segment before reading it in the Save handler.
+      timeInput.current?.blur();
+      return read();
+    },
+  }));
+
+  function reportTime(input: HTMLInputElement) {
+    const value = parseSessionTime(input.value);
+    if (value !== null || (input.value === '' && !input.validity.badInput)) {
+      selectedTime.current = value;
+    }
+    onChange(read());
+  }
 
   function reportChange() {
     onChange(read());
@@ -31,8 +47,8 @@ export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateO
       onSelect={date => onChange({ ...read(), date })} />}
     {dateOnly ? null : <label style={field}>
       <span>Time</span>
-      <input ref={timeInput} type="time" style={input} required defaultValue={schedule.time ?? ''} disabled={disabled}
-        onInput={reportChange} onChange={reportChange} />
+      <input ref={timeInput} type="time" style={input} required defaultValue={initialTime} disabled={disabled}
+        onInput={event => reportTime(event.currentTarget)} onChange={event => reportTime(event.currentTarget)} />
     </label>}
   </div>;
 }
