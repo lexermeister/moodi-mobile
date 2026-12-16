@@ -1,4 +1,4 @@
-import type { DemoTranscriptCase } from './demoTranscripts';
+import { createDemoRecording, type DemoTranscriptCase } from './demoTranscripts';
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
 
 import { SavedAudioUnavailableError } from './audioUploadError';
@@ -8,6 +8,14 @@ export type { RecordingMetadata, RecordingFailedStage, RecordingProcessingStatus
 
 const recordingsDirectory = new Directory(Paths.document, 'recordings');
 const indexFile = new File(recordingsDirectory, 'index.json');
+const recordingExtensions = ['.m4a', '.demo-session'];
+let pendingIndex = Promise.resolve();
+
+function withRecordingIndex<T>(operation: () => Promise<T>): Promise<T> {
+  const result = pendingIndex.then(operation);
+  pendingIndex = result.then(() => undefined, () => undefined);
+  return result;
+}
 
 function ensureRecordingsDirectory() {
   recordingsDirectory.create({ idempotent: true, intermediates: true });
@@ -72,7 +80,7 @@ export function getRecordingUri(recording: Pick<RecordingMetadata, 'fileName'>) 
   return new File(recordingsDirectory, recording.fileName).uri;
 }
 
-export async function loadRecordings(): Promise<RecordingMetadata[]> {
+async function readIndex(): Promise<RecordingMetadata[]> {
   ensureRecordingsDirectory();
   if (!indexFile.exists) {
     return [];
@@ -93,11 +101,8 @@ export async function loadRecordings(): Promise<RecordingMetadata[]> {
 
   let needsRewrite = false;
   const valid = parsed
-    .filter(item => isRecordingMetadata(item))
-    .filter((recording) => {
-      const file = new File(recordingsDirectory, recording.fileName);
-      return isVerifiedM4A(file);
-    })
+    .filter(item => isRecordingMetadata(item, recordingExtensions))
+    .filter(recording => recording.demoCase || isVerifiedM4A(new File(recordingsDirectory, recording.fileName)))
     .map((recording) => {
       if (
         recording.sessionInsights !== undefined &&
@@ -135,6 +140,18 @@ export async function loadRecordings(): Promise<RecordingMetadata[]> {
   }
 
   return valid;
+}
+
+export function loadRecordings() {
+  return withRecordingIndex(readIndex);
+}
+
+async function addRecording(recording: RecordingMetadata) {
+  await withRecordingIndex(async () => {
+    const existing = await readIndex();
+    await writeIndex([recording, ...existing.filter(item => item.id !== recording.id)]);
+  });
+  return recording;
 }
 
 export async function persistFinalizedRecording({
@@ -176,8 +193,7 @@ export async function persistFinalizedRecording({
   };
 
   try {
-    const existing = await loadRecordings();
-    await writeIndex([recording, ...existing.filter((item) => item.id !== recording.id)]);
+    await addRecording(recording);
   } catch (error) {
     destination.delete();
     throw error;
@@ -197,32 +213,36 @@ export async function persistFinalizedRecording({
 export async function updatePersistedRecording(
   recording: RecordingMetadata,
 ): Promise<RecordingMetadata> {
-  const existing = await loadRecordings();
-  if (!existing.some((item) => item.id === recording.id)) {
-    throw new SavedAudioUnavailableError('The local recording no longer exists.');
-  }
+  return withRecordingIndex(async () => {
+    const existing = await readIndex();
+    if (!existing.some((item) => item.id === recording.id)) {
+      throw new SavedAudioUnavailableError('The local recording no longer exists.');
+    }
 
-  await writeIndex(existing.map((item) => (item.id === recording.id ? recording : item)));
-  return recording;
+    await writeIndex(existing.map((item) => (item.id === recording.id ? recording : item)));
+    return recording;
+  });
 }
 
-export async function deletePersistedRecording(recording: RecordingMetadata) {
-  const file = new File(recordingsDirectory, recording.fileName);
-  if (file.exists) {
-    file.delete();
-  }
-
-  const existing = await loadRecordings();
-  await writeIndex(existing.filter((item) => item.id !== recording.id));
+export function deletePersistedRecording(recording: RecordingMetadata) {
+  return withRecordingIndex(async () => {
+    if (!recording.demoCase) {
+      const file = new File(recordingsDirectory, recording.fileName);
+      if (file.exists) file.delete();
+    }
+    const existing = await readIndex();
+    await writeIndex(existing.filter((item) => item.id !== recording.id));
+  });
 }
 
 export function clearPersistedRecordings() {
-  if (recordingsDirectory.exists) {
-    recordingsDirectory.delete();
-  }
-  ensureRecordingsDirectory();
+  return withRecordingIndex(async () => {
+    if (recordingsDirectory.exists) recordingsDirectory.delete();
+    ensureRecordingsDirectory();
+  });
 }
 
-export async function persistDemoRecording(_testCase: DemoTranscriptCase): Promise<RecordingMetadata> {
-  throw new Error('Demo transcripts are available only on the web app.');
+export function persistDemoRecording(testCase: DemoTranscriptCase) {
+  const createdAt = new Date();
+  return addRecording(createDemoRecording(testCase, createId(createdAt), createdAt));
 }

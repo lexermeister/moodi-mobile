@@ -1,3 +1,4 @@
+import { workspaceStorageKey } from '../demo/workspaceSession.ts';
 import { SavedAudioUnavailableError } from './audioUploadError';
 import type { RecordingMetadata } from './recordingMetadata';
 
@@ -10,7 +11,7 @@ function openDatabase(): Promise<IDBDatabase> {
     return Promise.reject(new Error('Browser storage is unavailable. Allow site storage and try again.'));
   }
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 1);
+    const request = indexedDB.open(workspaceStorageKey(DATABASE), 1);
     request.onupgradeneeded = () => {
       request.result.createObjectStore(STORE, { keyPath: 'metadata.id' });
     };

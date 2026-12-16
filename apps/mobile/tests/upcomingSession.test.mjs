@@ -39,7 +39,10 @@ test('normalizes typed times without relying on browser time picker segments', (
   assert.equal(parseSessionTime('12 am'), '00:00');
   assert.equal(parseSessionTime('12:30 PM'), '12:30');
   assert.equal(parseSessionTime('00:00'), '00:00');
-  for (const input of ['', '14', '24:00', '12:60', '14:30 PM', '0am']) {
+  assert.equal(parseSessionTime('09:35:01'), '09:35');
+  assert.equal(parseSessionTime('23:59:59.123'), '23:59');
+  assert.equal(parseSessionTime('00:00:00'), '00:00');
+  for (const input of ['', '14', '24:00', '12:60', '14:30 PM', '0am', '24:00:00', '09:35:60']) {
     assert.equal(parseSessionTime(input), null, input);
   }
 });

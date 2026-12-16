@@ -5,7 +5,7 @@ import {
   isSessionInsightsReviewResponse,
   type SessionInsightsReviewResponse,
 } from './sessionInsightsReviewTypes';
-import type { DemoTranscriptCase } from './demoTranscripts';
+import { workspaceTranscriptCases, type DemoTranscriptCase } from './demoTranscripts';
 import { isTranscriptTurn, type TranscriptTurn } from './transcriptionTypes';
 
 export type RecordingMetadata = {
@@ -63,9 +63,9 @@ export function isRecordingMetadata(value: unknown, extensions: readonly string[
     typeof item.id === 'string' &&
     typeof item.fileName === 'string' &&
     (item.demoCase === undefined
-      ? extensions.some(extension => item.fileName!.endsWith(extension))
+      ? extensions.some(extension => extension !== '.demo-session' && item.fileName!.endsWith(extension))
       : extensions.includes('.demo-session') && item.fileName === `${item.id}.demo-session` &&
-        ['low-mood', 'social-anxiety', 'perfectionism'].includes(item.demoCase)) &&
+        workspaceTranscriptCases.some(testCase => testCase.id === item.demoCase)) &&
     typeof item.createdAt === 'string' &&
     Number.isFinite(Date.parse(item.createdAt)) &&
     (item.sessionDate === undefined || /^\d{4}-\d{2}-\d{2}$/.test(item.sessionDate)) &&

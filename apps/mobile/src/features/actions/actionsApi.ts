@@ -1,3 +1,4 @@
+import { workspaceApiUrl, moodiFetch } from '../demo/workspaceSession';
 import { actionReads } from './actionReadCache';
 import { isTodoAction, type TodoAction, type TodoActionSettings } from './todoTypes';
 import { isMoodReminder, type MoodReminder } from './moodReminderDomain';
@@ -33,6 +34,8 @@ export function isMissingRecordingForActionReview(error: unknown, recordingId: s
 }
 
 function getApiUrl() {
+  const workspaceUrl = workspaceApiUrl();
+  if (workspaceUrl) return workspaceUrl;
   const value = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
   if (!value) {
     throw new ActionsApiError(
@@ -62,7 +65,7 @@ function errorMessage(body: string, fallback: string) {
 async function requestJson(path: string, init?: RequestInit): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch(`${getApiUrl()}${path}`, init);
+    response = await moodiFetch(`${getApiUrl()}${path}`, init);
   } catch {
     throw new ActionsApiError('Could not reach the Moodi backend.');
   }

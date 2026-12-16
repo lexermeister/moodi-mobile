@@ -1,3 +1,4 @@
+import { finishWorkspaceReset, workspacesEnabled } from '../demo/workspaceSession';
 import { Alert } from '@/ui/alert';
 import { useState } from 'react';
 import { SymbolView } from 'expo-symbols';
@@ -19,6 +20,10 @@ export function DemoResetButton() {
     setBusy(true);
     try {
       await library.restartDemo();
+      if (workspacesEnabled()) {
+        finishWorkspaceReset();
+        return;
+      }
       resetPanel();
       router.navigate('/moodi');
       Alert.alert('Demo restarted', 'Sessions, actions, mood entries, and recordings have been cleared.');
@@ -36,7 +41,8 @@ export function DemoResetButton() {
     }
     Alert.alert(
       'Restart demo?',
-      'Permanently delete all sessions, actions, mood entries, and recordings from the demo backend and this device?',
+      workspacesEnabled() ? 'Start fresh and clear the sessions, actions, and mood entries in this workspace?'
+        : 'Permanently delete all sessions, actions, mood entries, and recordings from the demo backend and this device?',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Restart demo', style: 'destructive', onPress: () => void restart() },

@@ -6,7 +6,6 @@ import { isSessionStarting } from '../journey/upcomingSessionDateTime';
 import { loadUpcomingSession } from '../journey/upcomingSessionStorage';
 import { useSharedRecordingLibrary } from './RecordingLibraryProvider';
 import { DemoTranscriptPicker } from './DemoTranscriptPicker';
-import { canUseDemoTranscripts } from './demoTranscripts';
 import { useRecordingAnnouncement } from './useRecordingAnnouncement';
 
 const consentLabel = 'Everyone agrees to be recorded';
@@ -25,8 +24,7 @@ export function RecordingConsentPrompt({ onDismiss }: { onDismiss: () => void })
   const nativeCheckbox = useRef<ComponentRef<typeof Pressable>>(null);
   const errorId = useId();
   const web = Platform.OS === 'web';
-  const showDemo = canUseDemoTranscripts(Platform.OS, process.env.EXPO_PUBLIC_DEMO_TRANSCRIPTS,
-    process.env.EXPO_PUBLIC_API_URL, typeof window === 'undefined' ? undefined : window.location.hostname);
+  const showDemo = library.demoTranscriptsEnabled;
   const micDenied = confirmed && attempted && library.microphoneDenied;
   const needsSettings = !web && !library.permission.canAskAgain;
   const denialGuidance = web ? 'Allow it in your browser settings, then try again.'

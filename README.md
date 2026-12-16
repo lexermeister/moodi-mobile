@@ -44,6 +44,11 @@ npx expo run:ios
 
 Use `npx expo run:ios` for the initial development build. Later JavaScript-only changes can use `npm start` with the installed development client.
 
+For the iOS or Android demo, set `EXPO_PUBLIC_DEMO_TRANSCRIPTS=1` in `apps/mobile/.env.local`
+and restart Metro. Use a Moodi backend that supports `POST /demo/transcripts`. The app accepts a
+reachable HTTPS backend or a local development backend on the same network. Open Moodi Wave and
+tap **Demo only · Use a sample transcript** to load a fictional session without opening the microphone.
+
 ## Web demo
 
 Web and mobile share the same routes, screens, and processing workflow in `apps/mobile`.
@@ -92,8 +97,14 @@ single-page web export into `dist` and routes deep links back to `index.html`. C
 `EXPO_PUBLIC_API_URL` in Vercel and the deployed website origin in the backend CORS list,
 then rebuild. Provider API keys belong only on the backend.
 
-The live app uses a single-installation backend. Use the standalone jury build for a public
-link. CORS enables browser access but does not isolate sessions or authenticate testers.
+The standard web build uses a single-installation backend. For a public demo,
+use the anonymous workspace build below so each browser has its own data.
+
+To use the fictional development transcript in the recording demo, point the web build's
+`EXPO_PUBLIC_API_URL` to the fixture-enabled demo backend and allow the web app's origin in the
+backend's `CORS_ALLOWED_ORIGINS`. The backend's **Use the fixture in the web demo** instructions
+cover both the local setup and a separate hosted demo. Record a short sample to exercise the
+normal upload and summary flow with the fixture transcript.
 
 Browser smoke checks:
 
@@ -104,7 +115,7 @@ Browser smoke checks:
 5. Review insights and actions; verify discard/delete dialogs require confirmation.
 6. Repeat on Safari and Chrome, including microphone denial and mobile-width layouts.
 
-### Jury reminder walkthrough
+### Standalone reminder walkthrough
 
 Open `/demo/reminders` in a local web build to preview the walkthrough. Select **Try a
 reminder**, then open the prepared check-in, enter a rating, review it, and finish. Closing
@@ -116,7 +127,7 @@ From `apps/mobile`, create the standalone web export with:
 EXPO_NO_DOTENV=1 EXPO_PUBLIC_API_URL= EXPO_PUBLIC_REMINDER_DEMO=1 npm run build:web
 ```
 
-Deploy `dist` to a separate static site and share its root URL with jurors. For Vercel, use a
+Deploy `dist` to a separate static site and share its root URL with reviewers. For Vercel, use a
 separate project with `apps/mobile` as the root and the command above as its build command.
 Every route in this build opens the fictional reminder walkthrough. It has no backend
 connection, login, or notification permissions. Each browser tab starts its own replay.
@@ -167,3 +178,17 @@ If recording remains on **Preparing microphone…** and Core Audio reports no in
 ## Physical iPhone checks
 
 Before release, repeat recording with the built-in microphone and wired/Bluetooth audio routes on a physical iPhone. Verify interruptions from calls, Siri, alarms, route changes, the hardware silent switch during playback, the share sheet, and behavior while the device locks. Call and route-change behavior cannot be validated faithfully in the Simulator.
+
+### Anonymous workspace demo
+
+Anyone can open the link and start a private workspace to record a session or
+try a fictional transcript. Each visitor can resume their progress in the same
+browser profile. From `apps/mobile`, export the site:
+
+```bash
+EXPO_NO_DOTENV=1 EXPO_PUBLIC_WORKSPACES=1 npm run build:web
+```
+
+Serve the resulting `dist` from the workspace backend so the site and its
+`/api` routes share one origin. See the backend repository's anonymous workspace
+setup for the combined image and local testing.

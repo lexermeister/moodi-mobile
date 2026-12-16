@@ -1,3 +1,4 @@
+import { workspacesEnabled } from '../demo/workspaceSession';
 import {
   RecordingPresets,
   setAudioModeAsync,
@@ -298,9 +299,11 @@ export function useRecordingLibrary() {
     [saveRecordingUpdate],
   );
 
+  const demoTranscriptsEnabled = workspacesEnabled() || canUseDemoTranscripts(Platform.OS, process.env.EXPO_PUBLIC_DEMO_TRANSCRIPTS,
+    process.env.EXPO_PUBLIC_API_URL, Platform.OS === 'web' ? globalThis.location?.hostname : undefined);
+
   const startDemoTranscript = useCallback(async (testCase: DemoTranscriptCase) => {
-    if (!canUseDemoTranscripts(Platform.OS, process.env.EXPO_PUBLIC_DEMO_TRANSCRIPTS,
-      process.env.EXPO_PUBLIC_API_URL, typeof window === 'undefined' ? undefined : window.location.hostname) ||
+    if (!demoTranscriptsEnabled ||
       busyRef.current || resettingDemoRef.current || session.phase !== 'idle' || isLoading) return;
     busyRef.current = true;
     setIsPreparingDemo(true);
@@ -317,7 +320,7 @@ export function useRecordingLibrary() {
       busyRef.current = false;
       setIsPreparingDemo(false);
     }
-  }, [isLoading, processRecording, session]);
+  }, [demoTranscriptsEnabled, isLoading, processRecording, session]);
 
   const finishRecording = useCallback(
     async (reason: StopReason, event?: RecordingStatus): Promise<RecordingMetadata | null> => {
@@ -730,6 +733,7 @@ export function useRecordingLibrary() {
 
   return {
     clearRecordingHandoff,
+    demoTranscriptsEnabled,
     deleteRecording,
     durationMs: phase === 'recording'
       ? Math.max(session.durationMs, recorderState.durationMillis) : session.durationMs,

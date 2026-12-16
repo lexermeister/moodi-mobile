@@ -1,4 +1,4 @@
-import type { DemoTranscriptCase } from './demoTranscripts';
+import { createDemoRecording, type DemoTranscriptCase } from './demoTranscripts';
 import { isSessionInsightsResponse } from './sessionInsightsTypes';
 import { isRecordingMetadata, type RecordingMetadata } from './recordingMetadata';
 import {
@@ -70,11 +70,7 @@ export async function persistFinalizedRecording({ sourceUri, createdAt, duration
 }
 
 export async function persistDemoRecording(testCase: DemoTranscriptCase): Promise<RecordingMetadata> {
-  const id = crypto.randomUUID();
-  const recording: RecordingMetadata = {
-    id, demoCase: testCase, fileName: `${id}.demo-session`, createdAt: new Date().toISOString(),
-    durationMs: 0, sizeBytes: 0, processingStatus: 'local',
-  };
+  const recording = createDemoRecording(testCase, crypto.randomUUID(), new Date());
   await saveBrowserRecording(recording, null);
   return recording;
 }

@@ -1,3 +1,4 @@
+import { moodiFetch } from '../demo/workspaceSession.ts';
 import { AudioUploadError, SavedAudioUnavailableError } from './audioUploadError';
 import { prepareBrowserAudio } from './browserAudio';
 import { browserAudioExtension } from './browserRecordingFormat';
@@ -18,6 +19,6 @@ export async function uploadAudioFile(uri: string, url: string, signal: AbortSig
   // Safari may label an audio-only MP4 blob as video/mp4. Normalize the upload MIME type.
   const file = new Blob([upload], { type: extension === '.m4a' ? 'audio/mp4' : 'audio/wav' });
   body.append('file', file, extension === '.m4a' ? 'recording.m4a' : 'recording.wav');
-  const response = await fetch(url, { method: 'POST', body, signal });
+  const response = await moodiFetch(url, { method: 'POST', body, signal });
   return { status: response.status, body: await response.text() };
 }

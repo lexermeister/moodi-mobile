@@ -55,7 +55,12 @@ export function clockTimeValue(date: Date) {
 }
 
 export function parseSessionTime(text: string): string | null {
-  const match = /^(\d{1,2})(?:[:.]?([0-5]\d))?\s*(am|pm)?$/i.exec(text.trim());
+  const value = text.trim();
+  // Some browser time controls include seconds, but appointments store whole minutes.
+  const browserTime = /^((?:[01]\d|2[0-3]):[0-5]\d):[0-5]\d(?:\.\d{1,3})?$/.exec(value);
+  if (browserTime) return browserTime[1];
+
+  const match = /^(\d{1,2})(?:[:.]?([0-5]\d))?\s*(am|pm)?$/i.exec(value);
   if (!match) return null;
 
   const [, hourText, minutes, period] = match;
