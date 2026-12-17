@@ -2,16 +2,83 @@ const lastWorkspaceKey = 'moodi.workspace';
 const workspaceHeader = 'X-Moodi-Workspace';
 
 let workspaceId: string | undefined;
+const guestChoiceKey = 'moodi.useDemo';
+const privateApi = '/private-api';
+
+type Account = {
+  userId: string;
+  accessToken: () => Promise<string | undefined>;
+  signOut: () => Promise<void>;
+};
+
+let account: Account | undefined;
+let leaving = false;
+
+export function privateEntryEnabled() {
+  return typeof document !== 'undefined' && process.env.EXPO_PUBLIC_PRIVATE_ACCESS === '1';
+}
+
+export function isPrivateSession() {
+  return !!account;
+}
+
+export function rememberDemo() {
+  try { sessionStorage.setItem(guestChoiceKey, '1'); } catch { /* Optional reload hint. */ }
+}
+
+export function continuingDemo() {
+  try { return sessionStorage.getItem(guestChoiceKey) === '1'; } catch { return false; }
+}
+
+export async function leaveWorkspace() {
+  if (leaving) return;
+  leaving = true;
+  try {
+    try { sessionStorage.removeItem(guestChoiceKey); } catch { /* Nothing to restore. */ }
+    if (account) {
+      // Always drop page memory, including recording URLs and cached action reads.
+      await Promise.race([account.signOut(), new Promise(resolve => setTimeout(resolve, 2000))]);
+    }
+  } catch {
+    // The offline browser must still discard this tab's in-memory credentials.
+  } finally {
+    window.location.replace('/moodi');
+  }
+}
+
+async function privateRequest(identity: Account, path: string, init?: RequestInit) {
+  const token = await identity.accessToken();
+  if (!token) {
+    if (account) void leaveWorkspace();
+    throw new Error('Please sign in again.');
+  }
+  const headers = new Headers(init?.headers);
+  headers.delete(workspaceHeader);
+  headers.set('Authorization', 'Bearer ' + token);
+  return fetch(path, { ...init, headers, credentials: 'omit', redirect: 'error', cache: 'no-store' });
+}
+
+export async function startPrivateSession(identity: Account) {
+  if (!privateEntryEnabled() || workspaceId || account || leaving) throw new Error('Reopen Moodi.');
+  const response = await privateRequest(identity, privateApi + '/session');
+  if (response.status === 403) throw new Error('An invitation is required. Check with your host.');
+  if (!response.ok || (await response.json()).user_id !== identity.userId) {
+    throw new Error('Could not sign in to your private workspace. Please try again.');
+  }
+  account = identity;
+}
 
 export function workspacesEnabled() {
-  return typeof document !== 'undefined' && process.env.EXPO_PUBLIC_WORKSPACES === '1';
+  return privateEntryEnabled() || (typeof document !== 'undefined' && process.env.EXPO_PUBLIC_WORKSPACES === '1');
 }
 
 export function workspaceApiUrl() {
+  if (account) return privateApi;
   return workspacesEnabled() ? '/api' : undefined;
 }
 
 export function workspaceStorageKey(key: string) {
+  if (account) throw new Error('Private history requires account storage.');
   return workspaceId ? `${key}.${workspaceId}` : key;
 }
 
@@ -36,6 +103,7 @@ async function openWorkspace() {
 }
 
 export function openWorkspaceSession() {
+  if (account || leaving) throw new Error('Leave your account before opening the demo.');
   // Tabs share cookies. Serialize the first visit so two tabs can reuse the same session.
   return navigator.locks
     ? navigator.locks.request('moodi-workspace', openWorkspace)
@@ -44,6 +112,20 @@ export function openWorkspaceSession() {
 
 export async function moodiFetch(url: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   if (!workspacesEnabled()) return fetch(url, init);
+  if (leaving) throw new Error('Closing this workspace.');
+  if (account) {
+    if (typeof url !== 'string' || !url.startsWith(privateApi + '/') ||
+        !new URL(url, 'https://moodi.invalid').pathname.startsWith(privateApi + '/') ||
+        url.startsWith(privateApi + '/demo/')) {
+      throw new Error('Invalid private request.');
+    }
+    const response = await privateRequest(account, url, init);
+    if (response.status === 401 || response.status === 403) {
+      void leaveWorkspace();
+      throw new Error('Please sign in again.');
+    }
+    return response;
+  }
   if (!workspaceId) throw new Error('Wait for your demo workspace to open.');
   const headers = new Headers(init?.headers);
   headers.set(workspaceHeader, workspaceId);
@@ -56,7 +138,7 @@ export async function moodiFetch(url: RequestInfo | URL, init?: RequestInit): Pr
 }
 
 export function finishWorkspaceReset() {
-  if (!workspacesEnabled()) return;
+  if (!workspacesEnabled() || account) return;
   localStorage.removeItem(workspaceStorageKey('moodi.upcoming-session'));
   localStorage.removeItem(lastWorkspaceKey);
   window.location.replace('/moodi');

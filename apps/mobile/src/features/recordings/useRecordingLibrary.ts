@@ -1,4 +1,4 @@
-import { workspacesEnabled } from '../demo/workspaceSession';
+import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
 import {
   RecordingPresets,
   setAudioModeAsync,
@@ -221,7 +221,7 @@ export function useRecordingLibrary() {
             processingError: undefined,
             processingStatus: 'uploading',
           });
-          const uploaded = await uploadRecording(getRecordingUri(current));
+          const uploaded = await uploadRecording(await getRecordingUri(current));
           backendRecordingId = uploaded.id;
         }
 
@@ -299,8 +299,8 @@ export function useRecordingLibrary() {
     [saveRecordingUpdate],
   );
 
-  const demoTranscriptsEnabled = workspacesEnabled() || canUseDemoTranscripts(Platform.OS, process.env.EXPO_PUBLIC_DEMO_TRANSCRIPTS,
-    process.env.EXPO_PUBLIC_API_URL, Platform.OS === 'web' ? globalThis.location?.hostname : undefined);
+  const demoTranscriptsEnabled = !isPrivateSession() && (workspacesEnabled() || canUseDemoTranscripts(Platform.OS, process.env.EXPO_PUBLIC_DEMO_TRANSCRIPTS,
+    process.env.EXPO_PUBLIC_API_URL, Platform.OS === 'web' ? globalThis.location?.hostname : undefined));
 
   const startDemoTranscript = useCallback(async (testCase: DemoTranscriptCase) => {
     if (!demoTranscriptsEnabled ||
@@ -509,7 +509,7 @@ export function useRecordingLibrary() {
           shouldPlayInBackground: false,
           shouldRouteThroughEarpiece: false,
         });
-        player.replace({ uri: getRecordingUri(recording), name: 'Moodi recording' });
+        player.replace({ uri: await getRecordingUri(recording), name: 'Moodi recording' });
         setPlayingId(recording.id);
         player.play();
       } catch (playbackError) {
@@ -539,7 +539,7 @@ export function useRecordingLibrary() {
         await deletePersistedRecording(recording);
         setRecordings((current) => current.filter((item) => item.id !== recording.id));
         setFinishedRecordingId(current => current === recording.id ? null : current);
-        setNotice('Recording deleted');
+        setNotice(isPrivateSession() ? 'Session removed from history' : 'Recording deleted');
         setError(null);
       } catch (deleteError) {
         setError(messageFrom(deleteError, 'The recording could not be deleted.'));

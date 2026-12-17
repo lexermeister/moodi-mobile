@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { workspacesEnabled, openWorkspaceSession } from './workspaceSession';
+import { workspacesEnabled, openWorkspaceSession, privateEntryEnabled, leaveWorkspace } from './workspaceSession';
 
 export function WorkspaceGate({ children }: { children: ReactNode }) {
   if (!workspacesEnabled()) return children;
@@ -42,6 +42,9 @@ function WorkspaceStartup({ children }: { children: ReactNode }) {
       <Pressable accessibilityRole="button" onPress={() => { setError(''); setAttempt(value => value + 1); }}>
         <Text style={styles.button}>Try again</Text>
       </Pressable>
+      {privateEntryEnabled() ? <Pressable accessibilityRole="button" onPress={() => void leaveWorkspace()}>
+        <Text style={styles.button}>Back to welcome</Text>
+      </Pressable> : null}
     </> : <>
       <ActivityIndicator />
       <Text accessibilityLiveRegion="polite">Opening your demo workspace…</Text>
