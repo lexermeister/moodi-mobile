@@ -1,0 +1,177 @@
+// Run against the temporary, offline tests.web_review fixture only.
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+assert.match(process.argv[2] ?? '', /^[0-9]+$/, 'Launch via tests.web_review');
+const origin = 'http://127.0.0.1:' + process.argv[2];
+const guestOnly = process.env.MOODI_REVIEW_DEMO_ONLY === '1';
+const auth = 'https://auth.example.invalid';
+const id = letter => '00000000-0000-0000-0000-00000000000' + (letter === 'A' ? 1 : 2);
+const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
+const text = (page, value) => page.getByText(value, { exact: true }).first();
+const errors = [];
+let current;
+
+async function start(browser, letter, mobile = false) {
+  const context = await browser.newContext({
+    locale: 'en-US', viewport: mobile ? { width: 375, height: 780 } : { width: 1120, height: 800 },
+    serviceWorkers: 'block',
+  });
+  const page = current = await context.newPage();
+  page.setDefaultTimeout(7000);
+  page.on('pageerror', error => errors.push(error.message));
+  await context.route('**/*', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin === origin) {
+      if (!letter && url.pathname.includes('privateAuth-')) errors.push('guest loaded Auth');
+      if (url.pathname.startsWith('/private-api/') && request.headers().cookie) errors.push('private cookie');
+      if (url.pathname.startsWith('/api/') && request.headers().authorization) errors.push('guest bearer');
+      return route.continue();
+    }
+    if (!letter || url.origin !== auth) {
+      errors.push('unexpected external call ' + url.origin);
+      return route.abort();
+    }
+    const headers = { 'access-control-allow-origin': origin, 'access-control-allow-headers': '*',
+      'access-control-allow-methods': 'POST, OPTIONS' };
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    const body = request.postDataJSON() ?? {};
+    if (url.pathname === '/auth/v1/otp') {
+      if (body.create_user !== false) errors.push('public signup requested');
+      return route.fulfill({ json: {}, headers });
+    }
+    if (url.pathname === '/auth/v1/verify' && body.type === 'email' && body.token === '123456') {
+      return route.fulfill({ headers, json: { access_token: letter, refresh_token: 'fictional',
+        token_type: 'bearer', expires_in: 3600, user: { id: id(letter), email: body.email } } });
+    }
+    if (url.pathname === '/auth/v1/logout') return route.fulfill({ json: {}, headers });
+    errors.push('unexpected Auth request ' + url.pathname);
+    return route.abort();
+  });
+  await page.goto(origin + '/moodi');
+  if (guestOnly) await button(page, 'Restart demo').waitFor();
+  else await button(page, 'Try the demo').waitFor();
+  return page;
+}
+
+async function signIn(browser, letter, previous) {
+  const page = current = previous ?? await start(browser, letter);
+  await button(page, 'Sign in').click();
+  await page.getByLabel('Email address').fill(letter.toLowerCase() + '@example.invalid');
+  await button(page, 'Send code').click();
+  await page.getByLabel('Email code').fill('123456');
+  await button(page, 'Verify code').click();
+  if (letter === 'uninvited') {
+    await page.getByRole('alert').filter({ hasText: 'invitation' }).waitFor();
+    assert.equal(await button(page, 'Restart demo').count(), 0);
+    return page;
+  }
+  await button(page, 'Sign out').waitFor();
+  assert.equal(await button(page, 'Restart demo').count(), 0);
+  return page;
+}
+
+async function schedule(page, day, time) {
+  await text(page, 'Journey').click();
+  await button(page, /Set date, next session/).click();
+  await button(page, 'Date: Pick a date').click();
+  await button(page, 'Next month').click();
+  await page.getByRole('group', { name: 'Calendar' }).getByText(String(day), { exact: true }).click();
+  await page.getByLabel('Time', { exact: true }).fill(time);
+  await button(page, 'Save').click();
+  await button(page, new RegExp('Open pre-session insights.* ' + day + ',')).click();
+  await button(page, 'Add something of your own').click();
+  await page.getByLabel('Anything you’d like to add?').fill('Fictional note ' + day);
+  await button(page, 'Save note').click();
+  await text(page, 'Fictional note ' + day).waitFor();
+  await button(page, 'Back to Journey').click();
+}
+
+async function syntheticRecording(page, privateMode) {
+  await text(page, 'Start with Moodi').click();
+  await button(page, 'Start recording').waitFor();
+  assert.equal(await button(page, /Use a sample transcript/).count(), privateMode ? 0 : 1);
+  await page.getByRole('checkbox').check();
+  await button(page, 'Start recording').click();
+  await button(page, 'End recording').waitFor();
+  if (!guestOnly) assert.equal(await button(page, privateMode ? 'Sign out' : 'Exit demo').isDisabled(), true);
+  await page.getByLabel(/Recorded duration 00:0[1-9]/).waitFor();
+  await button(page, 'End recording').click();
+  await button(page, 'Review summary draft').waitFor({ timeout: 15000 });
+  await button(page, 'Minimize Moodi').first().click();
+}
+
+async function run(browser) {
+  const demo = await start(browser, null, true);
+  assert.equal((await demo.request.get(origin + '/private-api/library')).status(), 401);
+  if (!guestOnly) await button(demo, 'Try the demo').click();
+  await text(demo, 'Start with Moodi').click();
+  await button(demo, 'Start recording').waitFor();
+  await button(demo, /Use a sample transcript/).click();
+  await button(demo, /Low mood/).click();
+  await button(demo, 'Review summary draft').waitFor({ timeout: 15000 });
+  await demo.reload();
+  await text(demo, 'Review session').waitFor();
+  assert.equal((await demo.request.get(origin + '/private-api/library')).status(), 401);
+  const otherGuest = await start(browser);
+  if (!guestOnly) await button(otherGuest, 'Try the demo').click();
+  await text(otherGuest, 'Start with Moodi').waitFor();
+  console.log('PASS anonymous denial, no-login demo, sample summary, reload, second guest isolation');
+
+  if (guestOnly) {
+    await syntheticRecording(otherGuest, false);
+    demo.once('dialog', dialog => dialog.accept());
+    await button(demo, 'Restart demo').click();
+    await text(demo, 'Start with Moodi').waitFor();
+    await otherGuest.reload();
+    await text(otherGuest, 'Review session').waitFor();
+    assert.deepEqual(errors, []);
+    console.log('PASS original workspace-only export, recording, reset isolation and resume without Auth');
+    return;
+  }
+  const uninvited = await signIn(browser, 'uninvited');
+  await uninvited.context().close();
+  const first = await start(browser, 'A');
+  await button(first, 'Try the demo').click();
+  await text(first, 'Start with Moodi').waitFor();
+  await button(first, 'Exit demo').click();
+  await signIn(browser, 'A', first);
+  await syntheticRecording(first, true);
+  await schedule(first, 12, '13:30');
+  await button(first, 'Sign out').click();
+  await button(first, 'Try the demo').waitFor();
+  await button(first, 'Try the demo').click();
+  await text(first, 'Start with Moodi').waitFor();
+  const second = await signIn(browser, 'B');
+  await text(second, 'Start with Moodi').waitFor();
+  await schedule(second, 18, '16:00');
+  await second.context().close();
+  console.log('PASS uninvited denied, A and B save separate dates and notes, guest and account switching');
+
+  current = demo;
+  demo.once('dialog', dialog => dialog.accept());
+  await button(demo, 'Restart demo').click();
+  await text(demo, 'Start with Moodi').waitFor();
+  for (const [letter, day] of [['A', 12], ['B', 18]]) {
+    const returning = await signIn(browser, letter);
+    await text(returning, letter === 'A' ? 'Review session' : 'Start with Moodi').waitFor();
+    await text(returning, 'Journey').click();
+    await button(returning, new RegExp('Open pre-session insights.* ' + day + ',')).click();
+    await text(returning, 'Fictional note ' + day).waitFor();
+  }
+  current = otherGuest;
+  await syntheticRecording(otherGuest, false);
+  console.log('PASS simulated microphone and summary for guest and private A, A alone sees private session on return');
+  assert.deepEqual(errors, []);
+  console.log('PASS both users return in fresh browser contexts after guest reset');
+}
+
+(async () => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true,
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  try { await run(browser); }
+  catch (error) {
+    console.error(errors, await current?.locator('body').innerText().catch(() => ''));
+    throw error;
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

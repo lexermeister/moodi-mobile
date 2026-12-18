@@ -133,12 +133,12 @@ function isTranscriptionResponse(value: unknown): value is TranscriptionResponse
   );
 }
 
-export async function uploadRecording(uri: string): Promise<UploadRecordingResponse> {
+export async function uploadRecording(uri: string, details?: { sessionDate: string; durationMs: number }): Promise<UploadRecordingResponse> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
 
   try {
-    const result = await uploadAudioFile(uri, `${getApiUrl()}/recordings`, controller.signal);
+    const result = await uploadAudioFile(uri, `${getApiUrl()}/recordings`, controller.signal, details);
 
     if (result.status < 200 || result.status >= 300) {
       const UploadError = [400, 413, 415, 422].includes(result.status) ? RecordingUploadRejectedError : MoodiApiError;

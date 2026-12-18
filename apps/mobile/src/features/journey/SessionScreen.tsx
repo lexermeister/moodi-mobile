@@ -1,3 +1,4 @@
+import { isPrivateSession } from '../demo/workspaceSession';
 import { useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -105,12 +106,13 @@ function RecordingDetails({ recording }: { recording: RecordingMetadata }) {
     {optionsOpen ? <View style={styles.recording}>
       {showRefresh ? <Button secondary label="Refresh insights" disabled={busy} onPress={() => library.generateInsights(recording)} /> : null}
       {canPlay ? <Button secondary label="Export recording" disabled={busy || isProcessing(recording)} onPress={() => void library.shareRecording(recording)} /> : null}
-      <Button secondary label={recording.demoCase ? 'Delete demo session' : 'Delete recording'} disabled={busy || isProcessing(recording)}
-        onPress={() => Alert.alert(recording.demoCase ? 'Delete demo session?' : 'Delete recording?',
-          recording.demoCase ? 'This removes the saved demo session from this device.'
+      <Button secondary label={isPrivateSession() ? 'Remove from history' : recording.demoCase ? 'Delete demo session' : 'Delete recording'} disabled={busy || isProcessing(recording)}
+        onPress={() => Alert.alert(isPrivateSession() ? 'Remove from history?' : recording.demoCase ? 'Delete demo session?' : 'Delete recording?',
+          isPrivateSession() ? 'This hides the session across devices. Audio, summaries, and linked actions stay on the server.'
+            : recording.demoCase ? 'This removes the saved demo session from this device.'
             : 'This removes the audio and saved session details from this device.', [
             { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete', style: 'destructive', onPress: () => void library.deleteRecording(recording) },
+            { text: isPrivateSession() ? 'Remove' : 'Delete', style: 'destructive', onPress: () => void library.deleteRecording(recording) },
           ])} />
     </View> : null}
   </View>;

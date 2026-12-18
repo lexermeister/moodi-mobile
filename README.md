@@ -192,3 +192,35 @@ EXPO_NO_DOTENV=1 EXPO_PUBLIC_WORKSPACES=1 npm run build:web
 Serve the resulting `dist` from the workspace backend so the site and its
 `/api` routes share one origin. See the backend repository's anonymous workspace
 setup for the combined image and local testing.
+
+### One web entry with invitation-only accounts
+
+Use this opt-in build for the review described in the companion backend repository's
+`docs/private-web.md`. Existing workspace-only exports still open directly into the guest demo.
+The normal web routes, including `/moodi`, stay the same.
+
+From `apps/mobile`, these fictional settings are for the offline browser fixture only.
+
+```sh
+EXPO_NO_DOTENV=1 EXPO_PUBLIC_WORKSPACES=1 EXPO_PUBLIC_PRIVATE_ACCESS=1 \
+  EXPO_PUBLIC_SUPABASE_URL=https://auth.example.invalid \
+  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_fictional npm run build:web
+```
+
+- **Try the demo** creates or resumes the usual guest workspace via same-origin `/api`.
+  Guests can record or use a sample without any Auth request. **Exit demo** returns to the
+  welcome page. **Restart demo** still clears only that guest workspace.
+- **Sign in** requests a code for an invited address and disables automatic user creation.
+  The Supabase Auth client loads on demand. Use only a publishable key. Disable signups
+  on the Auth project and configure the backend UUID allowlist before any staging test.
+- The private API must be routed at `/private-api` on the same origin, with a separate
+  backend volume. A signed-in tab sends a bearer token and omits cookies. On sign-out or
+  reload, another code is required. Private history is read from the server. Guest and legacy
+  browser data are never imported. Removing a private session from history leaves source
+  files on the server. Use fictional information only.
+
+Run `npm test`, `npm run typecheck`, `npm run lint` and `npm run doctor`. The paired backend
+fixture `python -m tests.web_review` runs `scripts/check_private_web.cjs` against both local
+FastAPI targets using temporary storage, fictional OTP responses and simulated Chrome audio.
+Follow the backend guide for the exact Playwright installation, guest-only regression build,
+combined build, and staging review gate. No production service or live email is needed.
