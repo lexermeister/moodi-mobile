@@ -73,13 +73,13 @@ async function signIn(browser, letter, previous) {
 
 async function schedule(page, day, time) {
   await text(page, 'Journey').click();
-  await button(page, /Set date, next session/).click();
+  await button(page, 'Next session, Set date & time').click();
   await button(page, 'Date: Pick a date').click();
   await button(page, 'Next month').click();
   await page.getByRole('group', { name: 'Calendar' }).getByText(String(day), { exact: true }).click();
   await page.getByLabel('Time', { exact: true }).fill(time);
   await button(page, 'Save').click();
-  await button(page, new RegExp('Open pre-session insights.* ' + day + ',')).click();
+  await button(page, new RegExp('^Next session, .* ' + day + ', .*Prepare for session$')).click();
   await button(page, 'Add something of your own').click();
   await page.getByLabel('Anything you’d like to add?').fill('Fictional note ' + day);
   await button(page, 'Save note').click();
@@ -156,7 +156,7 @@ async function run(browser) {
     const returning = await signIn(browser, letter);
     await text(returning, letter === 'A' ? 'Review session' : 'Start with Moodi').waitFor();
     await text(returning, 'Journey').click();
-    await button(returning, new RegExp('Open pre-session insights.* ' + day + ',')).click();
+    await button(returning, new RegExp('^Next session, .* ' + day + ', .*Prepare for session$')).click();
     await text(returning, 'Fictional note ' + day).waitFor();
   }
   current = otherGuest;

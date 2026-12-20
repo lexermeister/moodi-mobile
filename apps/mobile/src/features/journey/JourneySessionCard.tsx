@@ -1,69 +1,67 @@
 import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { theme } from '@/ui/theme';
+import { TimelineMarker } from './TimelineMarker';
 
 type JourneySessionCardProps = {
   variant: 'upcoming' | 'recent' | 'past';
   title: string;
-  label: string;
-  time?: string;
+  subtitle?: string;
+  action?: string;
   status?: string;
   accessibilityLabel: string;
   disabled?: boolean;
+  last?: boolean;
   onPress: () => void;
 };
 
 const calendar = { ios: 'calendar', android: 'calendar_today', web: 'calendar_today' } as const;
 const document = { ios: 'doc.text', android: 'description', web: 'description' } as const;
 
-export function JourneySessionCard({ variant, title, label, time, status, accessibilityLabel,
-  disabled, onPress }: JourneySessionCardProps) {
+export function JourneySessionCard({ variant, title, subtitle, action, status, accessibilityLabel,
+  disabled, last, onPress }: JourneySessionCardProps) {
   const upcoming = variant === 'upcoming';
   const recent = variant === 'recent';
+  const past = variant === 'past';
 
-  return <View style={styles.session}>
-    {upcoming ? <View style={styles.lineCover} /> : null}
-    <View style={[styles.dot, upcoming && styles.upcomingDot, recent && styles.activeDot]} />
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [styles.row, upcoming && styles.upcomingRow, pressed && styles.pressed]}>
-      <View style={[styles.iconBox, upcoming && styles.upcomingIcon, recent && styles.recentIcon]}>
-        <SymbolView name={upcoming ? calendar : document} size={22}
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel}
+    accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [styles.session, pressed && styles.pressed]}>
+    <TimelineMarker first={upcoming} last={last} past={past}>
+      <View style={[styles.icon, upcoming && styles.upcomingIcon, recent && styles.recentIcon]}>
+        <SymbolView name={upcoming ? calendar : document} size={past ? 20 : 23}
           tintColor={upcoming ? theme.colors.accent : recent ? '#287453' : theme.colors.muted} />
       </View>
+    </TimelineMarker>
+    <View style={[styles.card, upcoming && styles.upcomingCard]}>
       <View style={styles.copy}>
-        <Text style={styles.date}>{title}</Text>
-        <Text style={styles.subtitle}>
-          <Text style={[styles.sessionLabel, upcoming && styles.upcomingLabel]}>{label}</Text>
-          {time ? ` · ${time}` : ''}
-        </Text>
+        <Text style={[styles.title, past && styles.pastTitle]}>{title}</Text>
+        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        {action ? <Text style={styles.action}>{action}</Text> : null}
         {status ? <Text style={styles.status}>{status}</Text> : null}
       </View>
-      <Text style={styles.arrow}>›</Text>
-    </Pressable>
-  </View>;
+      {disabled ? null : <Text aria-hidden style={[styles.arrow, upcoming && styles.upcomingArrow]}>›</Text>}
+    </View>
+  </Pressable>;
 }
 
 const styles = StyleSheet.create({
-  session: { paddingLeft: 12 },
-  lineCover: { position: 'absolute', left: -1, top: 0, width: 2, height: '50%', backgroundColor: theme.colors.background },
-  dot: { position: 'absolute', left: -6, top: '50%', transform: [{ translateY: -6 }], width: 12,
-    height: 12, borderRadius: 6, borderWidth: 2, borderColor: '#ACA0C7', backgroundColor: theme.colors.background },
-  upcomingDot: { borderColor: theme.colors.accent },
-  activeDot: { borderColor: theme.colors.accent, backgroundColor: theme.colors.accent },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14,
-    borderWidth: 1, borderColor: theme.colors.line, backgroundColor: theme.colors.surface, minHeight: 64 },
-  upcomingRow: { borderColor: theme.colors.lavender, backgroundColor: theme.colors.soft },
-  pressed: { opacity: 0.6 },
-  iconBox: { width: 34, height: 36, borderRadius: 10, backgroundColor: '#F0EFF4',
+  session: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  pressed: { opacity: 0.65 },
+  icon: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#F0EFF4',
     alignItems: 'center', justifyContent: 'center' },
-  upcomingIcon: { backgroundColor: theme.colors.lavender },
-  recentIcon: { backgroundColor: '#E5F4ED' },
-  copy: { flex: 1, gap: 3 },
-  date: { fontSize: 15, fontWeight: '700', color: theme.colors.ink },
-  subtitle: { fontSize: 12, lineHeight: 18, color: theme.colors.muted },
-  sessionLabel: { fontWeight: '600' },
-  upcomingLabel: { color: theme.colors.accent },
-  status: { color: theme.colors.accent, fontSize: 13, fontWeight: '600' },
-  arrow: { fontSize: 28, color: theme.colors.muted },
+  upcomingIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: theme.colors.lavender },
+  recentIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#E5F4ED' },
+  card: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small,
+    marginVertical: theme.spacing.small, paddingHorizontal: theme.spacing.medium, paddingVertical: 12,
+    borderRadius: theme.radius.card, borderWidth: 1, borderColor: theme.colors.line, backgroundColor: theme.colors.surface },
+  upcomingCard: { marginTop: 0, borderColor: theme.colors.lavender, backgroundColor: theme.colors.soft },
+  copy: { flex: 1, minWidth: 0, gap: 3 },
+  title: { fontSize: 18, lineHeight: 23, fontWeight: '700', color: theme.colors.ink },
+  pastTitle: { fontSize: 16, lineHeight: 21 },
+  subtitle: { fontSize: 14, lineHeight: 20, color: theme.colors.muted },
+  action: { marginTop: 3, color: theme.colors.accent, fontSize: 15, lineHeight: 20, fontWeight: '700' },
+  status: { color: theme.colors.accent, fontSize: 14, lineHeight: 18, fontWeight: '600' },
+  arrow: { alignSelf: 'flex-start', fontSize: 24, lineHeight: 21, color: theme.colors.muted },
+  upcomingArrow: { color: theme.colors.accent },
 });

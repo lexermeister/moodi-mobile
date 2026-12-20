@@ -5,26 +5,27 @@ import { Button, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { JourneySessionCard } from './JourneySessionCard';
 import { SessionDateTimeFields } from './SessionDateTimeFields';
+import { sessionDateLabel } from './sessionPresentation';
 import {
-  appointmentDateLabel, isCalendarDate, isUpcomingSessionSchedule, localCalendarDate, sessionTimeLabel,
+  isCalendarDate, isUpcomingSessionSchedule, localCalendarDate, sessionTimeLabel,
   type SessionDateTimeFieldsHandle, type UpcomingSessionDraft, type UpcomingSessionSchedule,
 } from './upcomingSessionDateTime';
 import { saveUpcomingSession } from './upcomingSessionStorage';
 import { useUpcomingSessionSchedule } from './useUpcomingSessionSchedule';
 
-export function UpcomingSession({ onPrepare }: { onPrepare: () => void }) {
+export function UpcomingSession({ onPrepare, last }: { onPrepare: () => void; last: boolean }) {
   const { schedule, setSchedule, loadError, retry } = useUpcomingSessionSchedule();
   const [open, setOpen] = useState(false);
 
-  const date = schedule ? localCalendarDate(schedule.date) : null;
-  const time = schedule?.time ? sessionTimeLabel(schedule.time) : date ? 'Set time' : undefined;
+  const date = schedule && !loadError ? localCalendarDate(schedule.date) : null;
   const ready = !loadError && isUpcomingSessionSchedule(schedule);
   const loading = schedule === undefined && !loadError;
-  const title = loadError ? 'Retry loading date' : date ? appointmentDateLabel(date, { raisedOrdinal: true }) :
-    loading ? 'Loading date…' : 'Set date';
-  const accessibilityLabel = date && !loadError
-    ? `${ready ? 'Open pre-session insights' : 'Edit next session'}, ${date.toLocaleDateString(undefined, { dateStyle: 'full' })}${time ? `, ${time}` : ''}`
-    : `${title}, next session`;
+  const time = ready ? sessionTimeLabel(schedule.time) : undefined;
+  const action = loadError ? 'Retry loading date' : loading ? 'Loading date…' :
+    ready ? 'Prepare for session' : date ? 'Set time' : 'Set date & time';
+  const subtitle = date ? [sessionDateLabel(date), time].filter(Boolean).join(' · ') : undefined;
+  const accessibilityLabel = ['Next session', date?.toLocaleDateString(undefined, { dateStyle: 'full' }), time, action]
+    .filter(Boolean).join(', ');
 
   function openCard() {
     if (loadError) retry();
@@ -33,7 +34,7 @@ export function UpcomingSession({ onPrepare }: { onPrepare: () => void }) {
   }
 
   return <>
-    <JourneySessionCard variant="upcoming" title={title} label="Next session" time={loadError ? undefined : time}
+    <JourneySessionCard variant="upcoming" last={last} title="Next session" subtitle={subtitle} action={action}
       accessibilityLabel={accessibilityLabel} onPress={openCard} disabled={loading} />
     {open ? <UpcomingSessionEditor schedule={schedule ?? null} onClose={() => setOpen(false)}
       onSave={value => { setSchedule(value); setOpen(false); }} /> : null}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityAttemptTime, completedActionTimeline, recordedThoughtsInPeriod } from '../src/features/journey/completedActionTimeline.ts';
+import { activityAttemptTime, completedActionTimeline, hasRecordedThought } from '../src/features/journey/completedActionTimeline.ts';
 
 const session = (id, createdAt) => ({ id, createdAt });
 const mood = (id, entry_time, status = 'confirmed', mood_value = 0) => ({ id, status, updated_at: entry_time,
@@ -62,8 +62,8 @@ test('a newer session moves a thought into the interval between the recordings',
     ...withThought(mood('thought', '2026-11-27T16:00:00Z'), 'A walk helped.'),
     confirmed_at: '2026-11-30T11:00:00Z',
   };
-  const before = completedActionTimeline([earlier], [checkIn], []).map(recordedThoughtsInPeriod);
-  const after = completedActionTimeline([later, earlier], [checkIn], []).map(recordedThoughtsInPeriod);
+  const before = completedActionTimeline([earlier], [checkIn], []).map(group => group.filter(hasRecordedThought));
+  const after = completedActionTimeline([later, earlier], [checkIn], []).map(group => group.filter(hasRecordedThought));
   assert.deepEqual(before.map(items => items.map(item => item.entry.id)), [['thought'], []]);
   assert.deepEqual(after.map(items => items.map(item => item.entry.id)), [[], ['thought'], []]);
   assert.equal(after[1][0].entry, checkIn);
@@ -80,7 +80,7 @@ test('timeline thoughts show only marked notes from confirmed check-ins, newest 
     withThought(mood('blank', '2026-11-28T15:00:00Z'), ' '),
     { ...mood('proposal', '2026-11-27T14:00:00Z'), ai_reflection: { reply: { kind: 'note', text: 'AI proposal.' } } },
   ];
-  const thoughts = completedActionTimeline(sessions, moodEntries, []).map(recordedThoughtsInPeriod);
+  const thoughts = completedActionTimeline(sessions, moodEntries, []).map(group => group.filter(hasRecordedThought));
   assert.deepEqual(thoughts.map(items => items.map(item => item.entry.id)), [
     ['after'], ['later-thought', 'earlier-thought'], ['before'],
   ]);
