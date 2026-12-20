@@ -10,11 +10,8 @@ export type JourneyActionEntry =
   | { kind: 'activity'; id: string; occurredAt: string; attempt: ActivityAttempt }
   | { kind: 'todo'; id: string; occurredAt: string; action: TodoAction };
 
-export type JourneyMoodEntry = Extract<JourneyActionEntry, { kind: 'mood' }>;
-
-export function recordedThoughtsInPeriod(entries: readonly JourneyActionEntry[]): JourneyMoodEntry[] {
-  return entries.filter((item): item is JourneyMoodEntry =>
-    item.kind === 'mood' && Boolean(item.entry.values.session_note?.trim()));
+export function hasRecordedThought(item: JourneyActionEntry) {
+  return item.kind === 'mood' && Boolean(item.entry.values.session_note?.trim());
 }
 
 export function activityAttemptTime(attempt: Pick<ActivityAttempt, 'history' | 'updated_at'>): string {
