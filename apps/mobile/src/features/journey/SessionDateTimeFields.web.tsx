@@ -56,11 +56,11 @@ export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateO
 const fields: CSSProperties = { display: 'grid', gap: 8 };
 const field: CSSProperties = {
   display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', columnGap: 8,
-  minHeight: 48, padding: '8px 12px', boxSizing: 'border-box', borderRadius: 12,
+  minHeight: 48, padding: '2px 12px', boxSizing: 'border-box', borderRadius: 12,
   border: `1px solid ${theme.colors.line}`, backgroundColor: theme.colors.background,
-  color: theme.colors.ink, fontSize: 15, fontWeight: 600, lineHeight: '20px', fontFamily: 'system-ui, sans-serif',
+  color: theme.colors.ink, fontSize: theme.type.body.fontSize, fontWeight: 600, lineHeight: '20px', fontFamily: 'system-ui, sans-serif',
 };
 const input: CSSProperties = {
-  minHeight: 28, maxWidth: '100%', paddingBlock: 0, boxSizing: 'border-box', border: 0, background: 'transparent',
+  minHeight: theme.control.target, maxWidth: '100%', paddingBlock: 0, boxSizing: 'border-box', border: 0, background: 'transparent',
   color: theme.colors.accent, font: 'inherit', textAlign: 'right',
 };

@@ -38,8 +38,7 @@ export function JourneyScreen() {
     if (item.kind === 'todo') openTodoAction(item.action);
     else setSelected(item);
   }
-  return <Page>
-    <Text style={typography.title}>Journey</Text>
+  return <Page title="Journey">
     <View>
       <UpcomingSession last={!hasHistory} onPrepare={() => router.push('/journey/pre-session-insights')} />
       {showHistoryFeedback ? <View style={styles.feedbackRow}>
@@ -97,5 +96,5 @@ export function JourneyScreen() {
 const styles = StyleSheet.create({
   feedbackRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   historyFeedback: { flex: 1, paddingVertical: 10, gap: 10 },
-  emptyActions: { flex: 1, paddingVertical: 18, fontSize: 14, lineHeight: 21, color: theme.colors.muted },
+  emptyActions: { flex: 1, paddingVertical: theme.spacing.medium, ...typography.secondary },
 });

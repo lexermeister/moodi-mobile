@@ -1,8 +1,8 @@
 import { PracticeActionFlow, type PracticeFlowStep } from '../actions/PracticeActionFlow';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
-import { Animated, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
+import { Animated, BackHandler, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { Alert } from '@/ui/alert';
 import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { MoodEntryWizard } from '../actions/MoodEntryWizard';
@@ -19,7 +19,7 @@ import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement
 import { formatDuration } from '../journey/sessionPresentation';
 import { RecordingHandoff } from './RecordingHandoff';
 import { RecordingWaveform } from './RecordingWaveform';
-import { maxMoodiPanelWidth, moodiLauncherWidth, useMoodiRecordingMotion } from './useMoodiRecordingMotion';
+import type { MoodiDockMotion } from './useMoodiDockMotion';
 
 type MoodSession = { action: RatingAction; draft?: RatingEntry; reminder?: MoodReminder };
 const activityDialogHeights: Record<ActivityFlowStep, number> = {
@@ -34,7 +34,8 @@ type PanelState = {
   practiceStep: PracticeFlowStep;
   setPracticeStep: (step: PracticeFlowStep) => void;
   openPracticeCheckIn: (actionId: string, attemptId?: string) => void;
-  closePracticeCheckIn: () => void;
+  finishCheckIn: () => void;
+  finishing: boolean;
   practiceSaved: () => void;
   open: boolean;
   setOpen: (value: boolean) => void;
@@ -47,11 +48,9 @@ type PanelState = {
   moodOpening: boolean;
   moodOpenError: string | null;
   openActivityCheckIn: (actionId: string) => void;
-  closeMoodCheckIn: () => void;
-  closeActivityCheckIn: () => void;
   todoAction: TodoAction | null;
   openTodoAction: (action: TodoAction) => void;
-  closeTodoAction: () => void;
+  clearPanelFlow: () => void;
   todoSaved: (action: TodoAction) => void;
   resetPanel: () => void;
   entryVersion: number;
@@ -61,6 +60,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   const [practiceSession, setPracticeSession] = useState<{ actionId: string; attemptId?: string } | null>(null);
   const [practiceStep, setPracticeStep] = useState<PracticeFlowStep>('agreement');
   const [open, setOpen] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [moodSession, setMoodSession] = useState<MoodSession | null>(null);
   const [activityActionId, setActivityActionId] = useState<string | null>(null);
   const [activityStep, setActivityStep] = useState<ActivityFlowStep>('agreement');
@@ -69,27 +69,54 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   const moodRequest = useRef(0);
   const [moodOpening, setMoodOpening] = useState(false);
   const [moodOpenError, setMoodOpenError] = useState<string | null>(null);
+  // Minimizing keeps the current form mounted. Reopen it in place, and ask before
+  // replacing a work-in-progress form with a different task.
+  const switchTask = useCallback((start: () => void | Promise<void>) => {
+    const unfinished = moodSession || (activityActionId && activityStep !== 'agreement' && activityStep !== 'saved') ||
+      (practiceSession && practiceStep !== 'agreement');
+    if (!unfinished) return start();
+    Alert.alert('Switch check-ins?', 'Unsaved changes in your open check-in will be lost. Switch anyway?', [
+      { text: 'Keep working', style: 'cancel', onPress: () => setOpen(true) },
+      { text: 'Switch', style: 'destructive', onPress: start },
+    ]);
+  }, [activityActionId, activityStep, moodSession, practiceSession, practiceStep]);
   const openMoodCheckIn = async (session: MoodSession) => {
+    if (moodSession?.action.id === session.action.id && (!session.reminder ||
+      moodSession.draft?.id === session.reminder.entry_id)) { setOpen(true); return; }
+    await switchTask(() => loadMood(session));
+  };
+  async function loadMood(session: MoodSession) {
+    setPracticeSession(null); setActivityActionId(null); setMoodSession(null);
     const request = ++moodRequest.current;
     setMoodOpening(true); setMoodOpenError(null); setTodoAction(null); setOpen(true);
     try {
       const entry = session.reminder ? await openMoodReminder(session.reminder) : await openDailyMoodEntry(session.action.id);
       if (request !== moodRequest.current) return;
       if (entry.status === 'confirmed') { setEntryVersion(value => value + 1); setOpen(false); return; }
-      setPracticeSession(null); setActivityActionId(null);
       setMoodSession({ action: session.action, draft: entry });
     } catch (cause) {
       if (request === moodRequest.current) setMoodOpenError(cause instanceof Error ? cause.message : 'Could not open your check-in. Please try again.');
     } finally { if (request === moodRequest.current) setMoodOpening(false); }
+  }
+  const openActivityCheckIn = (actionId: string) => {
+    if (activityActionId === actionId) { setOpen(true); return; }
+    switchTask(() => {
+      clearPanelFlow();
+      setActivityStep('agreement'); setActivityActionId(actionId); setOpen(true);
+    });
   };
-  const openActivityCheckIn = (actionId: string) => { ++moodRequest.current; setMoodOpening(false); setPracticeSession(null); setMoodSession(null); setTodoAction(null); setActivityStep('agreement'); setActivityActionId(actionId); setOpen(true); };
-  const closeMoodCheckIn = () => { ++moodRequest.current; setMoodOpening(false); setMoodSession(null); setOpen(false); setEntryVersion(value => value + 1); };
-  const closeActivityCheckIn = () => { setActivityActionId(null); setOpen(false); setEntryVersion(value => value + 1); };
-  const openPracticeCheckIn = (actionId: string, attemptId?: string) => { ++moodRequest.current; setMoodOpening(false); setMoodSession(null); setActivityActionId(null); setTodoAction(null); setPracticeStep('agreement'); setPracticeSession({ actionId, attemptId }); setOpen(true); };
-  const closePracticeCheckIn = () => { setPracticeSession(null); setOpen(false); setEntryVersion(value => value + 1); };
+  const openPracticeCheckIn = (actionId: string, attemptId?: string) => {
+    if (practiceSession?.actionId === actionId && practiceSession.attemptId === attemptId) { setOpen(true); return; }
+    switchTask(() => {
+      clearPanelFlow();
+      setPracticeStep('agreement'); setPracticeSession({ actionId, attemptId }); setOpen(true);
+    });
+  };
+  const finishCheckIn = () => { setFinishing(true); setOpen(false); setEntryVersion(value => value + 1); };
   const practiceSaved = () => setEntryVersion(value => value + 1);
   const clearPanelFlow = useCallback(() => {
     ++moodRequest.current;
+    setFinishing(false);
     setMoodOpening(false);
     setMoodOpenError(null);
     setPracticeSession(null);
@@ -97,20 +124,19 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     setActivityActionId(null);
     setTodoAction(null);
   }, []);
-  const openTodoAction = useCallback((action: TodoAction) => {
-    clearPanelFlow();
-    setTodoAction(action);
-    setOpen(true);
-  }, [clearPanelFlow]);
-  const closeTodoAction = () => { setTodoAction(null); setOpen(false); };
+  const openTodoAction = (action: TodoAction) => switchTask(() => {
+    clearPanelFlow(); setTodoAction(action); setOpen(true);
+  });
   const todoSaved = (action: TodoAction) => {
     setTodoAction(current => current?.id === action.id ? action : current);
     setEntryVersion(value => value + 1);
   };
-  const openRecordingPrompt = useCallback(() => { clearPanelFlow(); setOpen(true); }, [clearPanelFlow]);
+  const openRecordingPrompt = useCallback(() => switchTask(() => {
+    clearPanelFlow(); setOpen(true);
+  }), [clearPanelFlow, switchTask]);
   const resetPanel = () => { clearPanelFlow(); setOpen(false); setEntryVersion(value => value + 1); };
-  return <PanelContext.Provider value={{ practiceSession, practiceStep, setPracticeStep, openPracticeCheckIn, closePracticeCheckIn, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityStep, setActivityStep, openMoodCheckIn,
-    openActivityCheckIn, closeMoodCheckIn, closeActivityCheckIn, todoAction, openTodoAction, closeTodoAction, todoSaved,
+  return <PanelContext.Provider value={{ practiceSession, practiceStep, setPracticeStep, openPracticeCheckIn, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityStep, setActivityStep, openMoodCheckIn,
+    openActivityCheckIn, todoAction, openTodoAction, clearPanelFlow, todoSaved,
     resetPanel, entryVersion, moodOpening, moodOpenError }}>{children}</PanelContext.Provider>;
 }
 export function useMoodiPanel() {
@@ -118,15 +144,21 @@ export function useMoodiPanel() {
   if (!value) throw new Error('Moodi panel provider is missing');
   return value;
 }
-export function MoodiPanel() {
-  const { practiceSession, practiceStep, setPracticeStep, closePracticeCheckIn, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityStep, setActivityStep, closeMoodCheckIn,
-    closeActivityCheckIn, todoAction, closeTodoAction, todoSaved, moodOpening, moodOpenError } = useMoodiPanel();
+export function MoodiPanel({ motion }: { motion: MoodiDockMotion }) {
+  const { practiceSession, practiceStep, setPracticeStep, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityStep, setActivityStep,
+    todoAction, clearPanelFlow, todoSaved, moodOpening, moodOpenError } = useMoodiPanel();
   const library = useSharedRecordingLibrary();
   const { finishedRecordingId, recordingSaveFailed } = library;
-  const insets = useSafeAreaInsets();
+  const { dock, insets, present, progress } = motion;
+  const [laneWidth, setLaneWidth] = useState<number>(theme.control.launcher);
+  const [newRecordingForId, setNewRecordingForId] = useState<string | null>(null);
+  // Defer teardown until the reverse motion ends. A save can also resolve while minimized.
+  useEffect(() => {
+    if (!present && (finishing || todoAction)) clearPanelFlow();
+  }, [clearPanelFlow, finishing, present, todoAction]);
+  if (!present && newRecordingForId !== null) setNewRecordingForId(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [waveformProgress] = useState(() => new Animated.Value(0));
-  const [newRecordingForId, setNewRecordingForId] = useState<string | null>(null);
   const active = library.hasActiveSession || library.isBusy;
   const showRecordingControls = library.hasActiveSession && !library.isStarting;
   const finishedRecording = library.recordings.find(recording => recording.id === finishedRecordingId);
@@ -143,23 +175,45 @@ export function MoodiPanel() {
       : active ? 'Open recording controls' : 'Ask Moodi';
   useRecordingAnnouncement(open && showRecordingControls && !showHandoff ? recordingStatus : null);
   const errorMessage = library.error ? <Text accessibilityRole="alert" aria-live="assertive" style={styles.copy}>{library.error}</Text> : null;
-  const motion = useMoodiRecordingMotion(open);
   const launcher = useRef<ComponentRef<typeof Pressable>>(null);
+  const trigger = useRef<HTMLElement | null>(null);
+  const overlay = useRef<ComponentRef<typeof View>>(null);
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web') return;
+    if (open) {
+      const focused = document.activeElement;
+      trigger.current = focused instanceof HTMLElement && focused !== document.body ? focused : null;
+      launcher.current?.focus();
+    }
+  }, [open]);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || present) return;
+    const previous = trigger.current;
+    trigger.current = null;
+    if (previous?.isConnected) previous.focus({ preventScroll: true });
+  }, [present]);
   const closePanel = useCallback(() => {
     Keyboard.dismiss();
-    setNewRecordingForId(null);
     setOpen(false);
     if (Platform.OS === 'web') launcher.current?.focus();
   }, [setOpen]);
   useFocusEffect(useCallback(() => {
-    if (Platform.OS !== 'web' || !open) return;
+    if (!open) return;
+    if (Platform.OS === 'android') {
+      const back = BackHandler.addEventListener('hardwareBackPress', () => { closePanel(); return true; });
+      return () => back.remove();
+    }
+    if (Platform.OS !== 'web') return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      // TextInput consumes key events during bubbling. Let a nested modal own its own Escape.
+      const root = overlay.current as unknown as HTMLElement | null;
+      if (event.target instanceof Node && event.target !== document.body && !root?.contains(event.target)) return;
       event.preventDefault();
       closePanel();
     }
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
   }, [closePanel, open]));
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', event => setKeyboardHeight(event.endCoordinates.height));
@@ -169,125 +223,116 @@ export function MoodiPanel() {
   useEffect(() => {
     if (recordingSaveFailed) openRecordingPrompt();
   }, [openRecordingPrompt, recordingSaveFailed]);
-  return <View pointerEvents="box-none" onLayout={event => motion.setLayerWidth(event.nativeEvent.layout.width)}
-    style={[styles.layer, { bottom: Math.max(64 + insets.bottom + 12, keyboardHeight + 8), top: insets.top + 16 }]}>
-    {practiceSession ? <View style={[styles.moodPanel, styles.activityPanel, { maxHeight: '90%' },
-      { height: practiceDialogHeights[practiceStep] }, !open && styles.hidden]}>
-      <PracticeActionFlow key={`${practiceSession.actionId}:${practiceSession.attemptId ?? 'new'}`}
-        actionId={practiceSession.actionId} initialAttemptId={practiceSession.attemptId}
-        onClose={closePracticeCheckIn} onSaved={practiceSaved} onStepChange={setPracticeStep} />
-    </View> : moodSession ? <View style={[styles.moodPanel, styles.checkInPanel, !open && styles.hidden]}>
-      <MoodEntryWizard key={moodSession.draft?.id ?? moodSession.action.id} action={moodSession.action} draft={moodSession.draft!} onClose={closeMoodCheckIn} />
-    </View> : activityActionId ? <View style={[styles.moodPanel, styles.activityPanel, styles.checkInPanel,
-      { height: activityDialogHeights[activityStep], maxHeight: '100%' }, !open && styles.hidden]}>
-      <ActivityActionFlow key={activityActionId} actionId={activityActionId}
-        onClose={closeActivityCheckIn} onStepChange={setActivityStep} />
-    </View> : todoAction ? <View style={[styles.moodPanel, styles.activityPanel, styles.todoPanel, !open && styles.hidden]}>
-      <TodoCheckIn key={todoAction.id} action={todoAction} onClose={closeTodoAction} onSaved={todoSaved} />
-    </View> : open ? <Animated.View
-      pointerEvents={motion.revealing ? 'none' : 'auto'}
-      aria-hidden={motion.revealing}
-      accessibilityElementsHidden={motion.revealing}
-      importantForAccessibility={motion.revealing ? 'no-hide-descendants' : 'auto'}
-      style={[styles.panelReveal, motion.revealing && { width: motion.revealWidth, overflow: 'hidden' }]}>
-      <View style={[styles.panel, motion.panelWidth > 0 && { width: motion.panelWidth }]}>
-        <View style={styles.header}>
-          {canStartAnother ? <Pressable accessibilityRole="button" onPress={startAnother} style={styles.newRecording}>
-            <Text style={styles.copy}>{finishedRecording.demoCase ? 'New session' : 'New recording'}</Text>
-          </Pressable> : null}
-          <Pressable accessibilityRole="button" accessibilityLabel="Minimize Moodi" onPress={closePanel} style={styles.close}>
-            <Text style={styles.copy}>−</Text>
-          </Pressable>
-        </View>
-        <ScrollView contentContainerStyle={styles.panelContent}>
-          {moodOpening ? <Text accessibilityLiveRegion="polite" style={styles.copy}>Opening your check-in…</Text> : null}
-          {moodOpenError ? <Text accessibilityRole="alert" style={styles.copy}>{moodOpenError}</Text> : null}
-          {recordingSaveFailed ? errorMessage : null}
-          {showHandoff ? <RecordingHandoff recording={finishedRecording} onRecordAgain={startAnother} /> : showRecordingControls ? <>
-            <Text accessibilityRole="header" aria-live="polite" style={styles.recordingStatus}>{recordingStatus}</Text>
-            <View style={styles.callCard}>
-              <RecordingWaveform progress={waveformProgress} animating={library.isRecording && !motion.reduceMotion} />
-              <Text accessibilityLabel={`Recorded duration ${recordedDuration}`} style={styles.timer}>{recordedDuration}</Text>
-            </View>
-          </> : <RecordingConsentPrompt onDismiss={closePanel} />}
-          {!recordingSaveFailed ? errorMessage : null}
-        </ScrollView>
-        {showRecordingControls ? <View style={styles.recordingFooter}>
-          <Pressable accessibilityRole="button" accessibilityLabel={library.isPaused ? 'Resume recording' : 'Pause recording'}
-            disabled={library.isBusy} onPress={() => void (library.isPaused ? library.resumeRecording() : library.pauseRecording())}
-            style={({ pressed }) => [styles.recordingButton, styles.pauseButton, (pressed || library.isBusy) && styles.pressed]}>
-            <Text style={styles.pauseText}>{library.isPaused ? 'Resume' : 'Pause'}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="End recording" disabled={library.isBusy} onPress={library.stopRecording}
-            style={({ pressed }) => [styles.recordingButton, styles.endButton, (pressed || library.isBusy) && styles.pressed]}>
-            <Text style={styles.endText}>{library.isStopping ? 'Saving…' : 'End recording'}</Text>
-          </Pressable>
-        </View> : null}
-      </View>
+  const translateX = motion.glide.interpolate({ inputRange: [0, 1], outputRange: [0, dock.launcherShift(laneWidth)] });
+  const backgroundColor = showRecordingControls ? theme.colors.panelAccent : progress.interpolate({
+    inputRange: [0, 1], outputRange: [theme.colors.panel, theme.colors.panelAccent],
+  });
+  return <View ref={overlay} pointerEvents="box-none" style={StyleSheet.absoluteFill} accessibilityViewIsModal={present}>
+    {present ? <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}>
+      <Pressable accessible={false} tabIndex={-1} onPress={closePanel} style={StyleSheet.absoluteFill} />
     </Animated.View> : null}
-    {open ? <>
-      <Animated.View pointerEvents="none" accessible={false} style={[styles.panelTailBorder, { opacity: motion.tailOpacity }]} />
-      <Animated.View pointerEvents="none" accessible={false} style={[styles.panelTail, { opacity: motion.tailOpacity }]} />
-    </> : null}
-    <Animated.View style={{ transform: [{ translateX: motion.launcherX }] }}>
-      <Pressable ref={launcher} accessibilityRole="button" accessibilityLabel={launcherLabel}
-        aria-expanded={open} onPress={open ? closePanel : active ? openRecordingPrompt : () => setOpen(true)}
-        style={[styles.launcher, showRecordingControls && styles.recordingLauncher]}>
-        <MoodiWave color={showRecordingControls ? '#33254B' : '#D7CCFF'} />
-        {library.isRecording ? <View style={styles.recordingIndicator} /> : null}
-        {library.isPaused ? <View aria-hidden style={styles.pausedIndicator}>
-          <View style={styles.pauseBar} />
-          <View style={styles.pauseBar} />
-        </View> : null}
-      </Pressable>
-    </Animated.View>
+    <View pointerEvents="box-none" onLayout={event => setLaneWidth(event.nativeEvent.layout.width)}
+      style={[styles.layer, {
+        left: dock.inset + insets.left, right: dock.inset + insets.right, top: insets.top + theme.spacing.small,
+        bottom: Math.max(dock.launcherBottom, keyboardHeight + theme.spacing.small),
+      }]}>
+      <Animated.View pointerEvents={open ? 'auto' : 'none'} style={[styles.panelReveal, motion.sheet, !present && styles.hidden]}>
+        {practiceSession ? <View style={[styles.moodPanel, styles.activityPanel,
+          { height: practiceDialogHeights[practiceStep] }]}>
+          <PracticeActionFlow key={`${practiceSession.actionId}:${practiceSession.attemptId ?? 'new'}`}
+            actionId={practiceSession.actionId} initialAttemptId={practiceSession.attemptId}
+            onClose={finishCheckIn} onSaved={practiceSaved} onStepChange={setPracticeStep} />
+        </View> : moodSession ? <View style={styles.moodPanel}>
+          <MoodEntryWizard key={moodSession.draft?.id ?? moodSession.action.id} action={moodSession.action} draft={moodSession.draft!} onClose={finishCheckIn} />
+        </View> : activityActionId ? <View style={[styles.moodPanel, styles.activityPanel,
+          { height: activityDialogHeights[activityStep] }]}>
+          <ActivityActionFlow key={activityActionId} actionId={activityActionId}
+            onClose={finishCheckIn} onStepChange={setActivityStep} />
+        </View> : todoAction ? <View style={[styles.panel, styles.todoPanel]}>
+          <TodoCheckIn key={todoAction.id} action={todoAction} onSaved={todoSaved} />
+        </View> : present ? <View style={styles.panel}>
+            <ScrollView style={styles.scroller} contentContainerStyle={styles.panelContent} keyboardShouldPersistTaps="handled">
+              {moodOpening ? <Text accessibilityLiveRegion="polite" style={styles.copy}>Opening your check-in…</Text> : null}
+              {moodOpenError ? <Text accessibilityRole="alert" style={styles.copy}>{moodOpenError}</Text> : null}
+              {recordingSaveFailed ? errorMessage : null}
+              {showHandoff ? <RecordingHandoff recording={finishedRecording} onRecordAgain={startAnother} /> : showRecordingControls ? <>
+                <Text accessibilityRole="header" aria-live="polite" style={styles.recordingStatus}>{recordingStatus}</Text>
+                <View style={styles.callCard}>
+                  <RecordingWaveform progress={waveformProgress} animating={library.isRecording && !motion.reduceMotion} />
+                  <Text accessibilityLabel={`Recorded duration ${recordedDuration}`} style={styles.timer}>{recordedDuration}</Text>
+                </View>
+              </> : !moodOpening ? <RecordingConsentPrompt /> : null}
+              {canStartAnother ? <Pressable accessibilityRole="button" onPress={startAnother} style={styles.newRecording}>
+                <Text style={styles.link}>{finishedRecording.demoCase ? 'New session' : 'New recording'}</Text>
+              </Pressable> : null}
+              {!recordingSaveFailed ? errorMessage : null}
+            </ScrollView>
+            {showRecordingControls ? <View style={styles.recordingFooter}>
+              <Pressable accessibilityRole="button" accessibilityLabel={library.isPaused ? 'Resume recording' : 'Pause recording'}
+                disabled={library.isBusy} onPress={() => void (library.isPaused ? library.resumeRecording() : library.pauseRecording())}
+                style={({ pressed }) => [styles.recordingButton, styles.pauseButton, (pressed || library.isBusy) && styles.pressed]}>
+                <Text style={styles.pauseText}>{library.isPaused ? 'Resume' : 'Pause'}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="End recording" disabled={library.isBusy} onPress={library.stopRecording}
+                style={({ pressed }) => [styles.recordingButton, styles.endButton, (pressed || library.isBusy) && styles.pressed]}>
+                <Text style={styles.endText}>{library.isStopping ? 'Saving…' : 'End recording'}</Text>
+              </Pressable>
+            </View> : null}
+          </View> : null}
+      </Animated.View>
+      <Animated.View style={[styles.launcher, { backgroundColor, transform: [{ translateX }] }]}>
+        <Pressable ref={launcher} accessibilityRole="button" accessibilityLabel={launcherLabel}
+          aria-expanded={open} disabled={finishing} onPress={open ? closePanel : active ? openRecordingPrompt : () => setOpen(true)}
+          style={styles.launcherButton}>
+          <MoodiWave color={motion.darkWave || showRecordingControls ? theme.colors.panelInk : theme.colors.panelAccent} />
+          {library.isRecording ? <View style={styles.recordingIndicator} /> : null}
+          {library.isPaused ? <View aria-hidden style={styles.pausedIndicator}>
+            <View style={styles.pauseBar} />
+            <View style={styles.pauseBar} />
+          </View> : null}
+        </Pressable>
+      </Animated.View>
+    </View>
   </View>;
 }
 const styles = StyleSheet.create({
-  layer: { position: 'absolute', right: 16, left: 16, justifyContent: 'flex-end', alignItems: 'flex-end', gap: 8 },
-  panelReveal: { alignSelf: 'flex-start', width: '100%', maxWidth: maxMoodiPanelWidth, flexShrink: 1, minHeight: 0 },
-  panel: { backgroundColor: theme.colors.panel, borderRadius: 24, padding: 14, width: '100%', flexShrink: 1, minHeight: 0,
-    borderWidth: 1, borderColor: '#4A4655', shadowColor: '#19151F', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.26, shadowRadius: 18, elevation: 10 },
-  moodPanel: { alignSelf: 'flex-start', backgroundColor: theme.colors.panel, borderRadius: 22, width: '100%', maxWidth: maxMoodiPanelWidth, height: 560, maxHeight: '100%', overflow: 'hidden',
-    borderWidth: 1, borderColor: '#4A4655' },
-  checkInPanel: { flexShrink: 1, minHeight: 0 },
-  panelTailBorder: { position: 'absolute', left: 15, bottom: 56, width: 0, height: 0,
-    borderLeftWidth: 12, borderRightWidth: 12, borderTopWidth: 12,
-    borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: '#4A4655',
-    zIndex: 1, elevation: 11 },
-  panelTail: { position: 'absolute', left: 17, bottom: 58, width: 0, height: 0,
-    borderLeftWidth: 10, borderRightWidth: 10, borderTopWidth: 10,
-    borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: theme.colors.panel,
-    zIndex: 2, elevation: 12 },
-  activityPanel: { maxHeight: '78%', borderWidth: 1, borderColor: '#4A4655',
+  backdrop: { backgroundColor: theme.colors.scrim },
+  layer: { position: 'absolute', gap: theme.spacing.compact, justifyContent: 'flex-end', alignItems: 'flex-end' },
+  panelReveal: { alignSelf: 'center', justifyContent: 'flex-end', width: '100%', maxWidth: 420, flexShrink: 1, minHeight: 0 },
+  panel: { backgroundColor: theme.colors.panel, borderRadius: theme.radius.sheet, padding: theme.spacing.medium,
+    paddingBottom: theme.spacing.small, width: '100%', flexShrink: 1, minHeight: 0,
+    borderWidth: 1, borderColor: theme.colors.panelLine, shadowColor: theme.colors.ink, shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.22, shadowRadius: 16, elevation: 10 },
+  moodPanel: { flexShrink: 1, minHeight: 0, backgroundColor: theme.colors.panel, borderRadius: theme.radius.sheet,
+    width: '100%', maxWidth: 420, height: 604, maxHeight: '100%', overflow: 'hidden',
+    borderWidth: 1, borderColor: theme.colors.panelLine },
+  scroller: { flexGrow: 0, flexShrink: 1 },
+  activityPanel: {
     shadowColor: '#19151F', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.26,
     shadowRadius: 18, elevation: 10 },
-  todoPanel: { height: 320 },
+  todoPanel: { padding: 0, paddingBottom: 0 },
   hidden: { display: 'none' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
-  newRecording: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
-  close: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
-  panelContent: { gap: 16, paddingBottom: 4, paddingTop: 8 },
-  recordingStatus: {
-    alignSelf: 'flex-start', backgroundColor: '#2C2835', color: theme.colors.panelText,
-    fontSize: 22, fontWeight: '700', letterSpacing: -0.4, borderRadius: 13, padding: 10,
-  },
-  copy: { color: theme.colors.panelMuted, fontSize: 15, lineHeight: 23 },
+  link: { ...theme.type.label, color: theme.colors.panelAccent },
+  newRecording: { minHeight: theme.control.target, justifyContent: 'center', alignItems: 'center' },
+  panelContent: { gap: theme.spacing.compact, paddingBottom: theme.spacing.small },
+  recordingStatus: { ...theme.type.detail, color: theme.colors.panelText },
+  copy: { ...theme.type.secondary, color: theme.colors.panelMuted },
   callCard: { backgroundColor: '#332E40', borderWidth: 1, borderColor: '#4A4259', borderRadius: 16,
     alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10 },
-  timer: { color: '#C6B4FF', fontSize: 46, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: 1 },
+  timer: { color: theme.colors.panelAccent, fontSize: 46, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: 1 },
   recordingFooter: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'stretch', gap: 8, paddingTop: 12 },
   recordingButton: { minWidth: 44, minHeight: 48, flexShrink: 1, borderRadius: 12,
     paddingHorizontal: 10, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
   pauseButton: { flexBasis: 88, borderWidth: 1, borderColor: '#51495E' },
   pauseText: { color: theme.colors.panelText, fontSize: 15, fontWeight: '700', textAlign: 'center' },
-  endButton: { flexBasis: 138, backgroundColor: '#C6B4FF' },
+  endButton: { flexBasis: 138, backgroundColor: theme.colors.panelAccent },
   endText: { color: '#282038', fontSize: 15, fontWeight: '700', textAlign: 'center' },
   pressed: { opacity: 0.65 },
-  launcher: { width: moodiLauncherWidth, height: moodiLauncherWidth, borderRadius: 19, backgroundColor: theme.colors.panel,
+  launcher: { width: theme.control.launcher, height: theme.control.launcher, borderRadius: theme.radius.pill, backgroundColor: theme.colors.panel,
     alignItems: 'center', justifyContent: 'center', shadowColor: '#19151F', shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.22, shadowRadius: 12, elevation: 7 },
-  recordingLauncher: { backgroundColor: '#C6B4FF' },
+  launcherButton: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center',
+    borderRadius: theme.radius.pill },
   recordingIndicator: { position: 'absolute', top: 1, right: 1, width: 11, height: 11, borderRadius: 6,
     backgroundColor: '#77C5A0', borderWidth: 2, borderColor: theme.colors.panel },
   pausedIndicator: { position: 'absolute', top: 1, right: 1, width: 16, height: 16, borderRadius: 8,

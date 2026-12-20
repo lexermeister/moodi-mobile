@@ -26,6 +26,7 @@ import { shareSummaryPdf } from '../recordings/shareSummaryPdf';
 import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
 import { SessionInsightsEditor } from '../recordings/SessionInsightsEditor';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
+import { SummaryPoints } from './SummaryPoints';
 import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
 import { formatDuration, hasSessionTranscript, isProcessing, sessionDate, sessionProcessingMessage } from './sessionPresentation';
 import { actionReviewComplete, activityCandidates, isActionResolved, reviewableActionCandidates, summaryReviewRequest } from './sessionReviewDomain';
@@ -41,7 +42,8 @@ function actionTitle(candidate: Candidate) {
   return candidate.agreed_activity || 'Do an enjoyable activity';
 }
 
-export function JourneySummary({ recording, onClose, onRecordAgain, initialTranscriptOpen, initialActivityCandidateId, recordingDetails, transcript }: {
+export function JourneySummary({ navigation, recording, onClose, onRecordAgain, initialTranscriptOpen, initialActivityCandidateId, recordingDetails, transcript }: {
+  navigation: ReactNode;
   recording: RecordingMetadata;
   onClose: () => void;
   onRecordAgain: () => void;
@@ -244,8 +246,8 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
   }
 
   if (transcriptOpen) {
-    return <SessionReviewLayout>
-      {!initialTranscriptOpen ? <SessionBack label="Session review" onPress={() => setTranscriptOpen(false)} /> : null}
+    return <SessionReviewLayout navigation={initialTranscriptOpen ? navigation :
+      <SessionBack label="Session review" onPress={() => setTranscriptOpen(false)} />}>
       <Text accessibilityRole="header" style={styles.title}>Transcript</Text>
       {transcript}
     </SessionReviewLayout>;
@@ -253,7 +255,7 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
 
   if (editing && insights && draftId && reviewRequest && !processing && !failed) {
     return <SessionInsightsEditor insights={{ ...insights, draft_id: draftId }} review={review}
-      layout={(content, footer) => <SessionReviewLayout avoidKeyboard footer={footer}>{content}</SessionReviewLayout>}
+      layout={(content, footer) => <SessionReviewLayout navigation={navigation} avoidKeyboard footer={footer}>{content}</SessionReviewLayout>}
       onCancel={closeEditor} onDirtyChange={setEditorDirty}
       onSave={async request => {
         try {
@@ -273,14 +275,13 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
       onResolved: closeAction,
       layout: (content: ReactNode, footer?: ReactNode) => <>
         <View style={sourceOpen ? styles.hidden : styles.fill}>
-          <SessionReviewLayout footer={footer}>
-            <SessionBack label="Session review" onPress={closeAction} />
+          <SessionReviewLayout footer={footer} navigation={<SessionBack label="Session review" onPress={closeAction} />}>
             <Text style={styles.meta}>Action {candidates.indexOf(selected) + 1} of {candidates.length}</Text>
             {content}
           </SessionReviewLayout>
         </View>
-        {sourceOpen ? <SessionReviewLayout>
-          <SessionBack label={states[selected.id]?.approvedTitle ?? actionTitle(selected)} onPress={() => setSourceId(undefined)} />
+        {sourceOpen ? <SessionReviewLayout navigation={
+          <SessionBack label={states[selected.id]?.approvedTitle ?? actionTitle(selected)} onPress={() => setSourceId(undefined)} />}>
           <Text accessibilityRole="header" style={styles.title}>Transcript</Text>
           {transcript}
         </SessionReviewLayout> : null}
@@ -319,18 +320,20 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
     missingServerRecording ? <Button label="Done" onPress={onClose} /> :
     summaryReviewed && (!candidates.length || confirmed) ? <Button label="Done" onPress={onClose} /> : undefined;
 
-  return <SessionReviewLayout footer={footer} scrollRef={scroll}>
+  return <SessionReviewLayout footer={footer} scrollRef={scroll} navigation={<>
+    {navigation}
+    {hasSessionTranscript(recording) ? <Button variant="tertiary" label="View transcript" onPress={() => setTranscriptOpen(true)} /> : null}
+  </>}>
     <View style={styles.header}>
-      <Text style={styles.meta}>{date}</Text>
       <Text accessibilityRole="header" style={styles.title}>Session review</Text>
+      <Text style={typography.secondary}>{date}</Text>
       <Text style={styles.meta}>{recording.demoCase ? 'Fictional demo · no audio' : `${time} · ${formatDuration(recording.durationMs)}`}</Text>
+      {showActions ? <View style={styles.jump}>
+        <Button variant="tertiary" label="Review actions" onPress={jumpToActions}
+          icon={<SymbolView name={{ ios: 'arrow.down', android: 'arrow_downward', web: 'arrow_downward' }}
+            size={16} tintColor={theme.colors.accent} />} />
+      </View> : null}
     </View>
-    {showActions || hasSessionTranscript(recording) || reviewRequest ? <View style={styles.tools}>
-      {showActions ? <ReviewTool label="Review actions" onPress={jumpToActions} /> : null}
-      {hasSessionTranscript(recording) ? <ReviewTool label="View transcript" onPress={() => setTranscriptOpen(true)} /> : null}
-      {!processing && !failed && reviewRequest ? <ReviewTool label="Edit summary" disabled={summaryBusy || summaryConflict}
-        onPress={() => setEditing(true)} /> : null}
-    </View> : null}
 
     {processing || failed ? <View style={styles.status} aria-live="polite">
       <View style={styles.row}>
@@ -349,38 +352,30 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
     {insights ? <>
       <View style={styles.group}>
         <View style={styles.heading}>
-          <Text accessibilityRole="header" style={[typography.heading, styles.copy]}>Session summary</Text>
-          <Text style={styles.badge}>{limited ? 'Limited summary' : `${summaryReviewed ? '' : 'Draft · '}Revision ${revision}`}</Text>
+          <View style={styles.copy}>
+            <Text accessibilityRole="header" style={typography.heading}>Session summary</Text>
+            <Text style={styles.meta}>{limited ? 'Limited summary' : `${summaryReviewed ? '' : 'Draft · '}Revision ${revision}`}</Text>
+          </View>
+          {!processing && !failed && reviewRequest ? <Button variant="tertiary" label="Edit summary"
+            disabled={summaryBusy || summaryConflict} onPress={() => setEditing(true)} /> : null}
         </View>
-        <Card>
+        <View style={styles.reading}>
           {insights.result.coverage_note ? <Text style={[styles.meta, styles.coverage]}>{insights.result.coverage_note}</Text> : null}
           {limited ? <Text style={typography.body}>There wasn’t enough recorded information for a reliable summary.</Text> :
-            visibleSections.map((section, index) => <View key={section.key} style={[styles.section, index > 0 && styles.divider]}>
-              <Text accessibilityRole="header" style={styles.label}>{section.heading}</Text>
-              {section.bullets.map((bullet, bulletIndex) => <View key={bulletIndex} style={styles.bullet}>
-                <Text style={styles.actionStatus}>•</Text><Text selectable style={styles.bulletText}>{bullet}</Text>
-              </View>)}
-            </View>)}
+            visibleSections.map((section, index) => <SummaryPoints key={`${revision}:${section.key}`}
+              first={index === 0} collapsible={visibleSections.length > 2} heading={section.heading} bullets={section.bullets} />)}
           {!limited && !visibleSections.length ? <Text style={typography.body}>No summary points are available.</Text> : null}
-        </Card>
+        </View>
         {summaryAvailable && !processing && !failed ? <View style={styles.summaryControls}>
-          <View style={styles.summaryDecisions}>
-            <View style={styles.summaryDecision}>
-              {summaryReviewed ? <Pressable accessibilityRole="button" accessibilityLabel="Summary reviewed"
-                accessibilityState={{ disabled: true }} disabled style={styles.summaryReviewed}>
-                <Text aria-hidden accessible={false} style={[styles.summaryReviewedText, styles.summaryReviewedMark]}>✓</Text>
-                <Text accessibilityLiveRegion="polite" numberOfLines={1} style={styles.summaryReviewedText}>Summary reviewed</Text>
-              </Pressable> : <Button label={summaryOperation === 'review' ? 'Saving…' : 'Mark summary reviewed'}
-                disabled={summaryBusy || summaryConflict} onPress={() => void markReviewed()} />}
-            </View>
-            <View style={styles.summaryDecision}>
-              <Button secondary label={summaryOperation === 'pdf' ? 'Preparing PDF…' :
-                exported || (exportedHere?.draftId === draftId && exportedHere?.revision === revision)
-                  ? 'Download PDF again' : 'Download summary PDF'}
-                disabled={summaryBusy || summaryConflict} onPress={() => void exportPdf()} />
-            </View>
-          </View>
-          <Text style={styles.meta}>You can share this PDF with your therapist.</Text>
+          {summaryReviewed ? <View style={styles.summaryReviewed}>
+            <Text aria-hidden style={styles.summaryReviewedText}>✓</Text>
+            <Text accessibilityLiveRegion="polite" style={styles.summaryReviewedText}>Summary reviewed</Text>
+          </View> : <Button label={summaryOperation === 'review' ? 'Saving…' : 'Mark summary reviewed'}
+            disabled={summaryBusy || summaryConflict} onPress={() => void markReviewed()} />}
+          <Button variant="tertiary" label={summaryOperation === 'pdf' ? 'Preparing PDF…' :
+            exported || (exportedHere?.draftId === draftId && exportedHere?.revision === revision)
+              ? 'Download PDF again' : 'Download summary PDF'}
+            disabled={summaryBusy || summaryConflict} onPress={() => void exportPdf()} />
           {reviewError ? <Text accessibilityRole="alert" style={typography.error}>{reviewError}</Text> : null}
           {summaryConflict ? <Button secondary label="Reload latest summary" disabled={refreshingSummary}
             onPress={() => { setReviewError(null); setSummaryRefresh(value => value + 1); }} /> : null}
@@ -454,25 +449,18 @@ export function JourneySummary({ recording, onClose, onRecordAgain, initialTrans
   </SessionReviewLayout>;
 }
 
-function ReviewTool({ label, disabled = false, onPress }: { label: string; disabled?: boolean; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [styles.tool, (pressed || disabled) && styles.dim]}>
-    <Text style={styles.actionStatus}>{label}</Text>
-  </Pressable>;
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   hidden: { display: 'none' },
-  header: { gap: 4 },
-  title: { color: theme.colors.ink, fontSize: 32, fontWeight: '800', letterSpacing: -1.1 },
-  meta: { color: theme.colors.muted, fontSize: 13, lineHeight: 19 },
-  label: { color: theme.colors.ink, fontSize: 15, fontWeight: '700' },
+  header: { gap: theme.spacing.tiny },
+  title: typography.detail,
+  meta: typography.caption,
+  label: typography.card,
   copy: { flex: 1 },
-  group: { gap: 10 },
-  tools: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tool: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: theme.colors.line, borderRadius: 12 },
-  dim: { opacity: 0.65 },
+  group: { gap: theme.spacing.compact },
+  jump: { alignSelf: 'flex-start' },
+  reading: { paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.small,
+    backgroundColor: theme.colors.surface, borderRadius: theme.radius.card, borderWidth: 1, borderColor: theme.colors.line },
   coverage: { backgroundColor: theme.colors.soft, borderLeftWidth: 2, borderLeftColor: theme.colors.accent, padding: 10 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -480,17 +468,10 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: 1, borderTopColor: theme.colors.line, paddingTop: 12 },
   status: { gap: 10, borderRadius: theme.radius.button, padding: 14, backgroundColor: theme.colors.soft },
   icon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.soft },
-  summaryControls: { gap: 6 },
-  summaryDecisions: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
-  summaryDecision: { flex: 1, minWidth: 0 },
-  summaryReviewed: { flex: 1, flexDirection: 'row', gap: 2, minHeight: 48, borderRadius: theme.radius.button,
-    justifyContent: 'center', alignItems: 'center', backgroundColor: '#E7F5E9', paddingHorizontal: 2, paddingVertical: 8 },
-  summaryReviewedText: { color: '#23613A', fontSize: 12, lineHeight: 16, letterSpacing: -0.4,
-    fontWeight: '700', textAlign: 'center', flexShrink: 1 },
-  summaryReviewedMark: { fontSize: 10 },
-  badge: { color: theme.colors.accent, backgroundColor: theme.colors.soft, fontSize: 12, fontWeight: '700', borderRadius: 7, padding: 6, overflow: 'hidden' },
-  actionStatus: { color: theme.colors.accent, fontSize: 13, fontWeight: '700', flexShrink: 1 },
-  section: { gap: 6 },
-  bullet: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  bulletText: { flex: 1, color: theme.colors.ink, fontSize: 15, lineHeight: 22 },
+  summaryControls: { gap: theme.spacing.tiny },
+  summaryReviewed: { flexDirection: 'row', gap: theme.spacing.small, minHeight: theme.control.target,
+    borderRadius: theme.radius.button, justifyContent: 'center', alignItems: 'center',
+    backgroundColor: theme.colors.successSurface, padding: theme.spacing.small },
+  summaryReviewedText: { ...theme.type.label, color: theme.colors.success, flexShrink: 1 },
+  actionStatus: { ...theme.type.secondary, color: theme.colors.accent, fontWeight: '600', maxWidth: '43%' },
 });

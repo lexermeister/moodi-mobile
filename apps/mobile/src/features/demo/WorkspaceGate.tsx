@@ -1,3 +1,4 @@
+import { theme } from '@/ui/theme';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { workspacesEnabled, openWorkspaceSession, privateEntryEnabled, leaveWorkspace } from './workspaceSession';
@@ -54,6 +55,6 @@ function WorkspaceStartup({ children }: { children: ReactNode }) {
 
 const styles = StyleSheet.create({
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
-  notice: { padding: 12, gap: 4, backgroundColor: '#F2EBFF' },
-  button: { color: '#4D3673', fontWeight: '700', paddingVertical: 8 },
+  notice: { padding: 12, gap: 4, backgroundColor: theme.colors.soft },
+  button: { ...theme.type.label, color: theme.colors.accent, paddingVertical: theme.spacing.compact },
 });

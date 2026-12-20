@@ -12,11 +12,11 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: theme.colors.line },
   row: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.line },
-  title: { flex: 1, color: theme.colors.ink, fontSize: 14, fontWeight: '600' },
-  badge: { backgroundColor: '#E1F5EB', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 4 },
-  badgeText: { fontSize: 11, color: '#256748', fontWeight: '600' },
+  title: { flex: 1, color: theme.colors.ink, ...theme.type.label },
+  badge: { backgroundColor: theme.colors.successSurface, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 4 },
+  badgeText: { ...theme.type.caption, color: theme.colors.success, fontWeight: '600' },
   icon: { width: 34, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  mood: { backgroundColor: '#EEE8FF' }, leaf: { backgroundColor: '#E1F5EB' },
+  mood: { backgroundColor: '#EEE8FF' }, leaf: { backgroundColor: theme.colors.successSurface },
 });
 
 const skills = [

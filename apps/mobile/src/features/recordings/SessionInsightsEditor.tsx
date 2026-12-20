@@ -146,7 +146,7 @@ export function SessionInsightsEditor({ insights, review, onCancel, onSave, onDi
   const content = (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text accessibilityRole="header" style={[typography.title, styles.title]}>Edit summary</Text>
+        <Text accessibilityRole="header" style={typography.detail}>Edit summary</Text>
         <Text style={typography.body}>Add, edit, or remove points in each section.</Text>
       </View>
 
@@ -225,7 +225,6 @@ export function SummaryPoint({ item, label, disabled, autoFocus, onChange, onTog
 const styles = StyleSheet.create({
   container: { gap: 20 },
   header: { gap: 4, paddingTop: 8 },
-  title: { fontSize: 32, letterSpacing: -1.1 },
   reviewFlags: { backgroundColor: theme.colors.soft, borderLeftWidth: 2, borderLeftColor: theme.colors.accent, gap: 6, padding: 12 },
   reviewFlagsTitle: { color: theme.colors.ink, fontSize: 14, fontWeight: '700' },
   reviewFlagText: { color: theme.colors.muted, fontSize: 13, lineHeight: 19 },

@@ -1,6 +1,6 @@
-import { ActionReviewButtons, actionSetupLight as light, type ActionSetupLayout } from './ActionSetupLayout';
+import { ActionReviewButtons, agreementStyles as styles, actionSetupLight as light, type ActionSetupLayout } from './ActionSetupLayout';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { getActivityCandidateResolution, reviewActivityCandidate } from './actionsApi';
 import type { ActivityCandidate, ActivitySettings } from './activityTypes';
 
@@ -66,7 +66,7 @@ export function ActivitySetupCard({ candidate, recordingId, draftId, sourceVersi
       {layout && candidate.frequency ? <Text style={light.muted}>Frequency · {candidate.frequency}</Text> : null}
       {layout && candidate.timing ? <Text style={light.muted}>When · {candidate.timing}</Text> : null}
       {layout && candidate.reference_period ? <Text style={light.muted}>Period · {candidate.reference_period}</Text> : null}
-      {onViewSource ? <Pressable accessibilityRole="button" onPress={onViewSource}>
+      {onViewSource ? <Pressable accessibilityRole="button" onPress={onViewSource} style={light.sourceButton}>
         <Text style={[styles.source, layout && light.link]}>View transcript{layout ? '' : ' · ' + candidate.source_ids.join(', ')}</Text>
       </Pressable> : <Text style={[styles.source, layout && light.link]}>From transcript {candidate.source_ids.join(', ')}</Text>}
     </View>
@@ -89,17 +89,3 @@ export function ActivitySetupCard({ candidate, recordingId, draftId, sourceVersi
     ? <ActionReviewButtons busy={busy} onAdd={() => void submit('activate')} onSkip={() => void submit('reject')} />
     : undefined) : content;
 }
-
-const styles = StyleSheet.create({
-  card: { gap: 12 }, title: { color: '#fff', fontSize: 26, fontWeight: '800' },
-  body: { color: '#CBC6D3', fontSize: 15 },
-  agreement: { borderColor: '#504B5C', borderWidth: 1, borderRadius: 16, padding: 16, gap: 10, backgroundColor: '#2E2B36' },
-  badge: { color: '#BFE8CB', fontSize: 12, fontWeight: '800' },
-  agreementText: { color: '#fff', fontSize: 15, lineHeight: 22 },
-  source: { color: '#C9B7FF', fontSize: 12, fontWeight: '700' },
-  buttons: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  primary: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#C9B7FF' },
-  primaryText: { color: '#272032', fontWeight: '800' },
-  secondary: { minHeight: 48, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderColor: '#625C6C', borderWidth: 1 },
-  secondaryText: { color: '#fff', fontWeight: '700' }, error: { color: '#FFB4AB', fontSize: 12 },
-});

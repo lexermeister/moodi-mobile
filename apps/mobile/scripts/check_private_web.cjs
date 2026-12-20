@@ -94,11 +94,23 @@ async function syntheticRecording(page, privateMode) {
   await page.getByRole('checkbox').check();
   await button(page, 'Start recording').click();
   await button(page, 'End recording').waitFor();
+  await button(page, 'Minimize Moodi').click();
+  const controls = button(page, /Open recording controls, Recording in progress/);
+  await controls.waitFor();
   if (!guestOnly) assert.equal(await button(page, privateMode ? 'Sign out' : 'Exit demo').isDisabled(), true);
+  await controls.click();
+  await button(page, 'Pause recording').click();
+  await button(page, 'Resume recording').waitFor();
+  await page.keyboard.press('Escape');
+  await button(page, /Open recording controls, Recording paused/).click();
+  await button(page, 'Resume recording').click();
   await page.getByLabel(/Recorded duration 00:0[1-9]/).waitFor();
   await button(page, 'End recording').click();
   await button(page, 'Review summary draft').waitFor({ timeout: 15000 });
-  await button(page, 'Minimize Moodi').first().click();
+  await button(page, 'Minimize Moodi').click();
+  await button(page, 'Open recording update in Moodi').click();
+  await button(page, 'Review summary draft').waitFor();
+  await button(page, 'Minimize Moodi').click();
 }
 
 async function run(browser) {

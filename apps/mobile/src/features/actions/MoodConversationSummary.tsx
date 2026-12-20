@@ -1,3 +1,5 @@
+import { theme } from '@/ui/theme';
+import { typography } from '@/ui/components';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { prepareMoodSummary } from './actionsApi';
@@ -78,6 +80,7 @@ export function MoodConversationSummary(props: DraftProps | { entry: RatingEntry
   const canRetry = canGenerate && !pending && !ready;
   if (!canGenerate && !text) return null;
 
+  const styles = savedEntry ? reading : agent;
   return <View style={styles.summary}>
     <Text accessibilityRole="header" style={styles.label}>Check-in summary</Text>
     {text ? <Text accessibilityLiveRegion="polite" style={styles.text}>{text}</Text> : null}
@@ -93,13 +96,22 @@ export function MoodConversationSummary(props: DraftProps | { entry: RatingEntry
   </View>;
 }
 
-const styles = StyleSheet.create({
+const agent = StyleSheet.create({
   summary: {
-    gap: 5, borderTopWidth: 1, borderTopColor: '#514D5A', paddingVertical: 10,
+    gap: 5, borderTopWidth: 1, borderTopColor: theme.colors.panelLine, paddingVertical: 10,
   },
-  label: { color: '#D2C1FF', fontSize: 13, fontWeight: '700' },
-  text: { color: '#F4EFF9', fontSize: 15, lineHeight: 22 },
-  status: { color: '#C7C0D3', fontSize: 13, lineHeight: 20 },
+  label: { color: theme.colors.panelAccent, ...theme.type.secondary, fontWeight: '600' },
+  text: { color: theme.colors.panelText, ...theme.type.body },
+  status: { color: theme.colors.panelMuted, fontSize: 13, lineHeight: 20 },
   retry: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
-  retryText: { color: '#D2C1FF', fontSize: 13, fontWeight: '700' },
+  retryText: { color: theme.colors.panelAccent, ...theme.type.secondary, fontWeight: '600' },
+});
+
+const reading = StyleSheet.create({
+  summary: { ...agent.summary, borderTopColor: theme.colors.line },
+  label: typography.card,
+  text: typography.body,
+  status: typography.secondary,
+  retry: agent.retry,
+  retryText: { ...theme.type.label, color: theme.colors.accent },
 });

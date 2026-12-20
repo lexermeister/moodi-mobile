@@ -79,7 +79,7 @@ export function UpcomingSessionEditor({ schedule, onClose, onSave }: {
   return <Modal visible transparent animationType="fade" onRequestClose={cancel}>
     <SafeAreaView style={styles.overlay}>
       <View accessibilityViewIsModal style={styles.dialog}>
-        <Text accessibilityRole="header" style={typography.heading}>Next session</Text>
+        <Text accessibilityRole="header" style={typography.detail}>Next session</Text>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.fields} keyboardShouldPersistTaps="handled">
           <SessionDateTimeFields ref={fields} schedule={draft} onChange={setDraft} disabled={saving} />
           {validationMessage ? <Text accessibilityRole="alert" style={typography.error}>{validationMessage}</Text> : null}

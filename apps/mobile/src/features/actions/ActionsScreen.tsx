@@ -1,4 +1,6 @@
-import { useCallback, useRef, useState } from 'react';
+import { theme } from '@/ui/theme';
+import { DockClearance, typography } from '@/ui/components';
+import { useCallback, useContext, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
@@ -113,6 +115,7 @@ function PastActionCard({ overview }: { overview: ActionOverview }) {
 }
 
 export function ActionsScreen() {
+  const clearance = useContext(DockClearance);
   const router = useRouter();
   const { entryVersion, openTodoAction } = useMoodiPanel();
   const lastLoadedVersion = useRef(entryVersion);
@@ -156,12 +159,13 @@ export function ActionsScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: clearance }]}
+        scrollIndicatorInsets={{ bottom: clearance }}
         refreshControl={
           <RefreshControl
             onRefresh={() => void load(true)}
             refreshing={refreshing}
-            tintColor={colors.accentDark}
+            tintColor={colors.accent}
           />
         }>
         <View style={styles.header}>
@@ -173,7 +177,7 @@ export function ActionsScreen() {
         </View>
 
         {loading ? (
-          <ActivityIndicator color={colors.accentDark} style={styles.loading} />
+          <ActivityIndicator color={colors.accent} style={styles.loading} />
         ) : error ? (
           <View style={styles.messageCard}>
             <Text style={styles.errorText}>{error}</Text>
@@ -229,78 +233,76 @@ export function ActionsScreen() {
   );
 }
 
-const colors = {
-  background: '#fbf8f2',
-  ink: '#1e2421',
-  muted: '#68716b',
-  accentDark: '#ca3d28',
-  line: '#e5ded2',
-};
+const { colors, control, radius, spacing, type } = theme;
 
 const styles = StyleSheet.create({
   safeArea: { backgroundColor: colors.background, flex: 1 },
-  content: { gap: 24, paddingBottom: 36, paddingHorizontal: 18, paddingTop: 18 },
-  header: { gap: 6 },
-  eyebrow: { color: colors.accentDark, fontSize: 12, fontWeight: '900', letterSpacing: 2 },
-  title: { color: colors.ink, fontSize: 32, fontWeight: '900' },
-  subtitle: { color: colors.muted, fontSize: 14, lineHeight: 21 },
+  content: { gap: spacing.large, paddingBottom: spacing.section, paddingHorizontal: spacing.medium, paddingTop: spacing.medium },
+  header: { gap: spacing.tiny },
+  eyebrow: { ...type.caption, color: colors.accent },
+  title: typography.title,
+  subtitle: typography.secondary,
   loading: { marginTop: 60 },
-  section: { gap: 12 },
-  sectionTitle: { color: colors.ink, fontSize: 18, fontWeight: '900' },
+  section: { gap: spacing.compact },
+  sectionTitle: typography.heading,
   card: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     borderColor: colors.line,
-    borderRadius: 16,
+    borderRadius: radius.card,
     borderWidth: 1,
-    gap: 8,
-    padding: 16,
+    gap: spacing.small,
+    padding: spacing.medium,
   },
-  cardTitle: { color: colors.ink, fontSize: 18, fontWeight: '900' },
-  schedule: { color: colors.muted, fontSize: 13 },
-  progressText: { color: colors.muted, fontSize: 12 },
-  todayStatus: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+  cardTitle: typography.card,
+  schedule: typography.caption,
+  progressText: typography.caption,
+  todayStatus: { ...type.label, color: colors.ink },
   primaryButton: {
+    minHeight: control.button,
+    justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: colors.accentDark,
-    borderRadius: 11,
+    backgroundColor: colors.lavender,
+    borderRadius: radius.button,
     marginTop: 4,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingHorizontal: spacing.compact,
+    paddingVertical: spacing.compact,
   },
-  primaryButtonText: { color: '#fff', fontSize: 14, fontWeight: '900' },
+  primaryButtonText: { ...type.label, color: colors.ink },
   pastCard: {
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     borderColor: colors.line,
-    borderRadius: 14,
+    borderRadius: radius.card,
     borderWidth: 1,
     flexDirection: 'row',
-    gap: 10,
-    padding: 14,
+    gap: spacing.small,
+    padding: spacing.compact,
   },
-  pastCopy: { flex: 1, gap: 3 },
-  pastTitle: { color: colors.ink, fontSize: 15, fontWeight: '900' },
-  pastMeta: { color: colors.muted, fontSize: 12 },
-  historyButton: { paddingHorizontal: 6, paddingVertical: 8 },
-  historyButtonText: { color: colors.accentDark, fontSize: 12, fontWeight: '800' },
-  todayEmptyCard: { backgroundColor: '#fff', borderRadius: 14, gap: 4, padding: 15 },
-  todayEmptyTitle: { color: colors.ink, fontSize: 15, fontWeight: '800' },
-  todayEmptyText: { color: colors.muted, fontSize: 13, lineHeight: 18 },
-  emptyCard: { backgroundColor: '#fff8e8', borderRadius: 16, gap: 10, padding: 18 },
-  emptyTitle: { color: colors.ink, fontSize: 18, fontWeight: '900' },
-  emptyBody: { color: colors.muted, fontSize: 14, lineHeight: 21 },
+  pastCopy: { flex: 1, gap: spacing.tiny },
+  pastTitle: typography.card,
+  pastMeta: typography.caption,
+  historyButton: { minHeight: control.target, minWidth: control.target, justifyContent: 'center', paddingHorizontal: spacing.tiny, paddingVertical: spacing.small },
+  historyButtonText: { ...type.label, color: colors.accent },
+  todayEmptyCard: { backgroundColor: colors.surface, borderRadius: radius.card, gap: spacing.tiny, padding: spacing.medium },
+  todayEmptyTitle: typography.card,
+  todayEmptyText: typography.secondary,
+  emptyCard: { backgroundColor: colors.soft, borderRadius: radius.card, gap: spacing.small, padding: spacing.medium },
+  emptyTitle: typography.heading,
+  emptyBody: typography.secondary,
   secondaryButton: {
+    minHeight: control.target,
+    justifyContent: 'center',
     alignSelf: 'flex-start',
-    borderColor: colors.accentDark,
-    borderRadius: 10,
+    borderColor: colors.accent,
+    borderRadius: radius.small,
     borderWidth: 1,
-    paddingHorizontal: 13,
-    paddingVertical: 9,
+    paddingHorizontal: spacing.compact,
+    paddingVertical: spacing.small,
   },
-  secondaryButtonText: { color: colors.accentDark, fontSize: 13, fontWeight: '800' },
-  messageCard: { backgroundColor: '#fff', borderRadius: 14, gap: 10, padding: 16 },
-  errorText: { color: '#982e22', fontSize: 13, lineHeight: 18 },
-  retryButton: { alignSelf: 'flex-start', paddingVertical: 4 },
-  retryText: { color: colors.accentDark, fontSize: 13, fontWeight: '800' },
+  secondaryButtonText: { ...type.label, color: colors.accent },
+  messageCard: { backgroundColor: colors.surface, borderRadius: radius.card, gap: spacing.small, padding: spacing.medium },
+  errorText: typography.error,
+  retryButton: { minHeight: control.target, minWidth: control.target, justifyContent: 'center', alignSelf: 'flex-start', paddingVertical: spacing.tiny },
+  retryText: { ...type.label, color: colors.accent },
   pressed: { opacity: 0.68 },
 });

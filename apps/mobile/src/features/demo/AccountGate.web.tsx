@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { Button, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
@@ -76,10 +76,7 @@ function Entry({ children }: { children: ReactNode }) {
         <View style={styles.demo}>
           <Text style={typography.heading}>Explore a sample session</Text>
           <Text style={styles.copy}>Try a fictional transcript in a temporary workspace. No email or microphone needed.</Text>
-          <Pressable accessibilityRole="button" onPress={() => { rememberDemo(); setMode('guest'); }}
-            style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
-            <Text style={styles.action}>Try the demo</Text>
-          </Pressable>
+          <Button label="Try the demo" onPress={() => { rememberDemo(); setMode('guest'); }} />
         </View>
         <View style={styles.private}>
           <Text style={typography.heading}>Have an invitation?</Text>
@@ -104,7 +101,7 @@ function Entry({ children }: { children: ReactNode }) {
           </button>
         </form>
         {step === 'code' ? <Button secondary disabled={busy} label="Request a new code" onPress={() => go('email')} /> : null}
-        <Button label="Back to welcome" secondary disabled={busy} onPress={() => { setEmail(''); go('choose'); }} />
+        <Button label="Back to welcome" variant="tertiary" disabled={busy} onPress={() => { setEmail(''); go('choose'); }} />
       </>}
       <Text style={styles.warning}>For testing only. Please use fictional information in both workspaces.</Text>
     </View>
@@ -119,17 +116,14 @@ const submitButton = { border: 0, minHeight: 50, backgroundColor: theme.colors.a
 const styles = StyleSheet.create({
   page: { backgroundColor: theme.colors.background },
   layout: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20, paddingVertical: 36 },
-  content: { width: '100%', maxWidth: 420, gap: 18 },
+  content: { width: '100%', maxWidth: 420, gap: theme.spacing.large },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
   mark: { width: 44, height: 44, borderRadius: 14, backgroundColor: theme.colors.panel, alignItems: 'center', justifyContent: 'center' },
-  wordmark: { color: theme.colors.ink, fontSize: 29, fontWeight: '800', letterSpacing: -1.3 },
+  wordmark: { color: theme.colors.ink, ...theme.type.detail },
   dot: { color: theme.colors.accent },
-  demo: { backgroundColor: theme.colors.soft, padding: 20, gap: 12, borderRadius: 20 },
+  demo: { backgroundColor: theme.colors.soft, padding: theme.spacing.medium, gap: theme.spacing.compact, borderRadius: theme.radius.card },
   private: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.line,
-    padding: 20, gap: 12, borderRadius: 20 },
-  copy: { fontSize: 16, lineHeight: 23, color: '#514D5E' },
-  primary: { backgroundColor: theme.colors.accent, minHeight: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  pressed: { opacity: 0.8 },
-  action: { color: 'white', fontSize: 16, fontWeight: '700' },
-  warning: { color: theme.colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center' },
+    padding: theme.spacing.medium, gap: theme.spacing.compact, borderRadius: theme.radius.card },
+  copy: typography.body,
+  warning: { ...typography.caption, textAlign: 'center' },
 });

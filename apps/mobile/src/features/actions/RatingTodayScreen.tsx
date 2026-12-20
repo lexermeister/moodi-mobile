@@ -1,3 +1,5 @@
+import { theme } from '@/ui/theme';
+import { typography } from '@/ui/components';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
 import {
@@ -123,14 +125,14 @@ function RatingEntryComposer({
 
   if (entry && !editingConfirmed && preparation?.status !== 'ready' && !continueWithoutAI) {
     return <View style={styles.composer}>
-      {onCancel ? <Pressable accessibilityRole="button" onPress={onCancel}><Text style={styles.historyLinkText}>Cancel</Text></Pressable> : null}
+      {onCancel ? <Pressable accessibilityRole="button" onPress={onCancel} style={styles.textButton}><Text style={styles.historyLinkText}>Cancel</Text></Pressable> : null}
       <MoodPreparationWait preparation={preparation} onRetry={retryPreparation} onContinueWithoutAI={() => setContinueWithoutAI(true)} light />
     </View>;
   }
 
   return (
     <View style={styles.composer}>
-      {entry ? <MoodOpeningCard preparation={preparation} timeZone={entry.check_in_time_zone ?? action.settings.preferred_time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} light /> : null}
+      {entry && (!editingConfirmed || preparation?.status === 'ready') ? <MoodOpeningCard preparation={preparation} timeZone={entry.check_in_time_zone ?? action.settings.preferred_time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} light /> : null}
       <View style={styles.composerHeader}>
         <View style={styles.headerCopy}>
           <Text style={styles.composerTitle}>
@@ -235,7 +237,7 @@ function RatingEntryComposer({
           }}
           style={({ pressed }) => [styles.saveButton, pressed && styles.pressed]}>
           {busy ? (
-            <ActivityIndicator color="#fff" size="small" />
+            <ActivityIndicator color={colors.ink} size="small" />
           ) : (
             <Text style={styles.saveButtonText}>
               {editingConfirmed ? 'Save changes' : 'Save rating'}
@@ -259,7 +261,7 @@ function DailyMoodComposer(props: Omit<ComposerProps, 'entry'>) {
     return () => { current = false; };
   }, [actionId, retry]);
   if (error) return <View><Text style={styles.errorText}>{error}</Text>
-    <Pressable onPress={() => setRetry(value => value + 1)} accessibilityRole="button"><Text>Try again</Text></Pressable></View>;
+    <Pressable onPress={() => setRetry(value => value + 1)} accessibilityRole="button" style={styles.textButton}><Text style={styles.historyLinkText}>Try again</Text></Pressable></View>;
   if (!entry) return <ActivityIndicator accessibilityLabel="Opening your check-in" />;
   if (entry.status === 'confirmed') return <Text style={styles.supportingText}>Your check-in is already saved.</Text>;
   if (entry.adaptive || props.action.settings.configuration.input_kind === 'numeric_0_10') return <View style={styles.wizardFrame}>
@@ -273,7 +275,7 @@ export function RatingTodayScreen({ actionId, entryId }: Props) {
   const [editingEntryId, setEditingEntryId] = useState<string | null>(entryId ?? null);
 
   if (detail.loading) {
-    return <ActivityIndicator color={colors.accentDark} style={styles.loading} />;
+    return <ActivityIndicator color={colors.accent} style={styles.loading} />;
   }
   if (!detail.action) {
     return (
@@ -379,7 +381,7 @@ export function RatingTodayScreen({ actionId, entryId }: Props) {
   return (
     <View style={styles.screen}>
       <View style={styles.actionMeta}>
-        <Text style={styles.actionTitle}>{presentation.checkInTitle}</Text>
+        <Text accessibilityRole="header" style={styles.actionTitle}>{presentation.checkInTitle}</Text>
         <Text style={styles.supportingText}>
           {formatActionCadence(action.settings)}
           {action.settings.duration_kind === 'unscheduled' ? '' : action.settings.duration_kind === 'ongoing'
@@ -426,98 +428,99 @@ export function RatingTodayScreen({ actionId, entryId }: Props) {
   );
 }
 
-const colors = {
-  accentDark: '#ca3d28',
-  ink: '#1e2421',
-  line: '#e5ded2',
-  muted: '#68716b',
-};
+const { colors, control, radius, spacing, type } = theme;
 
 const styles = StyleSheet.create({
-  wizardFrame: { height: 620, backgroundColor: '#272332', borderRadius: 18, overflow: 'hidden' },
-  screen: { gap: 14 },
+  wizardFrame: { height: 620, backgroundColor: colors.panel, borderRadius: radius.card, overflow: 'hidden' },
+  screen: { gap: spacing.compact },
   loading: { marginTop: 60 },
-  actionMeta: { gap: 3 },
-  actionTitle: { color: colors.ink, fontSize: 18, fontWeight: '900' },
+  actionMeta: { gap: spacing.tiny },
+  actionTitle: typography.heading,
   composer: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     borderColor: colors.line,
-    borderRadius: 16,
+    borderRadius: radius.card,
     borderWidth: 1,
-    gap: 13,
-    padding: 16,
+    gap: spacing.compact,
+    padding: spacing.medium,
   },
-  composerHeader: { alignItems: 'flex-start', flexDirection: 'row', gap: 8 },
-  headerCopy: { flex: 1, gap: 3 },
-  composerTitle: { color: colors.ink, fontSize: 18, fontWeight: '900' },
-  prompt: { color: colors.ink, fontSize: 14, fontWeight: '700' },
-  dateText: { color: colors.muted, fontSize: 12 },
+  composerHeader: { alignItems: 'flex-start', flexDirection: 'row', gap: spacing.small },
+  headerCopy: { flex: 1, gap: spacing.tiny },
+  composerTitle: typography.heading,
+  prompt: { ...type.label, color: colors.ink },
+  dateText: typography.caption,
   input: {
-    backgroundColor: '#fffdf8',
+    backgroundColor: colors.background,
     borderColor: colors.line,
-    borderRadius: 10,
+    borderRadius: radius.small,
     borderWidth: 1,
     color: colors.ink,
-    fontSize: 14,
-    paddingHorizontal: 11,
-    paddingVertical: 10,
+    ...type.body,
+    minHeight: control.button,
+    paddingHorizontal: spacing.compact,
+    paddingVertical: spacing.small,
   },
   noteInput: { minHeight: 76, textAlignVertical: 'top' },
-  addNoteButton: { alignSelf: 'flex-start', paddingVertical: 4 },
-  addNoteText: { color: colors.accentDark, fontSize: 13, fontWeight: '800' },
+  addNoteButton: { minHeight: control.target, minWidth: control.target, justifyContent: 'center', alignSelf: 'flex-start', paddingVertical: spacing.tiny },
+  addNoteText: { ...type.label, color: colors.accent },
   composerActions: {
+    flexWrap: 'wrap',
     alignItems: 'center',
     flexDirection: 'row',
-    gap: 10,
+    gap: spacing.small,
     justifyContent: 'flex-end',
   },
-  finishLaterButton: { paddingHorizontal: 8, paddingVertical: 10 },
-  finishLaterText: { color: colors.muted, fontSize: 13, fontWeight: '700' },
+  finishLaterButton: { minHeight: control.target, minWidth: control.target, justifyContent: 'center', paddingHorizontal: spacing.small, paddingVertical: spacing.small },
+  finishLaterText: { ...type.label, color: colors.muted },
   saveButton: {
+    minHeight: control.button,
+    justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: colors.accentDark,
-    borderRadius: 11,
+    backgroundColor: colors.lavender,
+    borderRadius: radius.button,
     minWidth: 112,
-    paddingHorizontal: 15,
-    paddingVertical: 11,
+    paddingHorizontal: spacing.medium,
+    paddingVertical: spacing.compact,
   },
-  saveButtonText: { color: '#fff', fontSize: 13, fontWeight: '800' },
+  saveButtonText: { ...type.label, color: colors.ink },
   savedCard: {
     alignItems: 'flex-start',
-    backgroundColor: '#eef6ef',
-    borderRadius: 16,
-    gap: 7,
-    padding: 18,
+    backgroundColor: colors.successSurface,
+    borderRadius: radius.card,
+    gap: spacing.small,
+    padding: spacing.medium,
   },
-  savedMark: { color: '#23613a', fontSize: 22, fontWeight: '900' },
-  savedTitle: { color: colors.ink, fontSize: 18, fontWeight: '900' },
-  savedValue: { color: colors.ink, fontSize: 30, fontWeight: '900' },
-  savedActions: { alignItems: 'center', flexDirection: 'row', gap: 12, marginTop: 4 },
-  endedCard: { backgroundColor: '#fff', borderRadius: 16, gap: 8, padding: 18 },
-  endedTitle: { color: colors.ink, fontSize: 18, fontWeight: '900' },
-  messageCard: { alignItems: 'flex-start', backgroundColor: '#fff', borderRadius: 14, gap: 10, padding: 16 },
+  savedMark: { ...type.detail, color: colors.success },
+  savedTitle: typography.heading,
+  savedValue: { ...type.page, color: colors.ink },
+  savedActions: { flexWrap: 'wrap', alignItems: 'center', flexDirection: 'row', gap: spacing.compact, marginTop: 4 },
+  endedCard: { backgroundColor: colors.surface, borderRadius: radius.card, gap: spacing.small, padding: spacing.medium },
+  endedTitle: typography.heading,
+  messageCard: { alignItems: 'flex-start', backgroundColor: colors.surface, borderRadius: radius.card, gap: spacing.small, padding: spacing.medium },
   outlineButton: {
-    borderColor: colors.accentDark,
-    borderRadius: 10,
+    minHeight: control.target,
+    justifyContent: 'center',
+    borderColor: colors.accent,
+    borderRadius: radius.small,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingHorizontal: spacing.compact,
+    paddingVertical: spacing.small,
   },
-  outlineButtonText: { color: colors.accentDark, fontSize: 13, fontWeight: '800' },
-  textButton: { paddingHorizontal: 5, paddingVertical: 9 },
-  textButtonText: { color: colors.muted, fontSize: 13, fontWeight: '700' },
-  supportingText: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  outlineButtonText: { ...type.label, color: colors.accent },
+  textButton: { minHeight: control.target, minWidth: control.target, justifyContent: 'center', paddingHorizontal: spacing.tiny, paddingVertical: spacing.small },
+  textButtonText: { ...type.label, color: colors.muted },
+  supportingText: typography.secondary,
   historyLink: {
     alignItems: 'center',
     borderTopColor: colors.line,
     borderTopWidth: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 13,
+    paddingVertical: spacing.compact,
   },
-  historyLinkText: { color: colors.accentDark, fontSize: 13, fontWeight: '800' },
-  chevron: { color: colors.accentDark, fontSize: 20, fontWeight: '800' },
-  errorText: { color: '#982e22', fontSize: 13, lineHeight: 18 },
-  noticeText: { color: '#23613a', fontSize: 12, fontWeight: '700' },
+  historyLinkText: { ...type.label, color: colors.accent },
+  chevron: { ...type.detail, color: colors.accent },
+  errorText: typography.error,
+  noticeText: { ...type.secondary, color: colors.success },
   pressed: { opacity: 0.65 },
 });

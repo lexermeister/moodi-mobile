@@ -80,7 +80,7 @@ export function PreSessionInsightsEditor({ brief, onCancel, onSave }: {
               onPress={() => void save()} /></View>
           </View>
         </>}>
-          <Text accessibilityRole="header" style={typography.title}>Edit pre-session insights</Text>
+          <Text accessibilityRole="header" style={typography.detail}>Edit pre-session insights</Text>
           {brief.sections.map((section, index) => {
             const heading = briefHeadings[section.key];
             const points = sections[index];

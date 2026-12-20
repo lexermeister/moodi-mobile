@@ -36,6 +36,10 @@ export function suggestedTodoDueDate(timing: string | null, {
   return isCalendarDate(dueDate) ? dueDate : null;
 }
 
+export function pendingTodos(actions: readonly TodoAction[]) {
+  return actions.filter(action => action.completed_at === null);
+}
+
 export function todoStatus(action: TodoAction, localDay: string) {
   if (action.completed_at !== null) return 'completed';
   return action.settings.due_date && action.settings.due_date < localDay ? 'overdue' : 'open';

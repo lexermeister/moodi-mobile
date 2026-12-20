@@ -1,3 +1,4 @@
+import { theme } from '@/ui/theme';
 import { ActionReviewButtons, actionSetupLight as light, type ActionSetupLayout } from './ActionSetupLayout';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -170,28 +171,28 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
 }
 
 const styles = StyleSheet.create({
-  card: { gap: 16 }, title: { fontSize: 25, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.5 },
-  intro: { fontSize: 15, lineHeight: 23, color: '#D4D0DD' },
-  body: { fontSize: 14, lineHeight: 21, color: '#D4D0DD' },
-  hint: { fontSize: 12, lineHeight: 18, color: '#BDB7CB' },
-  plan: { borderWidth: 1, borderColor: '#4A4655', backgroundColor: '#2E2B36', borderRadius: 15, padding: 14, gap: 4 },
+  card: { gap: 16 }, title: { ...theme.type.detail, color: theme.colors.panelText },
+  intro: { ...theme.type.body, color: theme.colors.panelMuted },
+  body: { fontSize: 14, lineHeight: 21, color: theme.colors.panelMuted },
+  hint: { ...theme.type.caption, color: '#BDB7CB' },
+  plan: { borderWidth: 1, borderColor: theme.colors.panelLine, backgroundColor: theme.colors.panelSurface, borderRadius: 15, padding: 14, gap: 4 },
   planLine: { borderTopWidth: 1, borderTopColor: '#514D5A', paddingVertical: 11, flexDirection: 'row', gap: 12 },
   planLabel: { flex: 1, fontSize: 13, color: '#C7C2D0' },
-  planValue: { flex: 1, fontSize: 13, color: '#FFFFFF', fontWeight: '700', textAlign: 'right' },
-  planRow: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
-  editButton: { paddingVertical: 12, minHeight: 44, justifyContent: 'center' }, editText: { color: '#C9B7FF', fontWeight: '700' },
+  planValue: { flex: 1, fontSize: 13, color: theme.colors.panelText, fontWeight: '700', textAlign: 'right' },
+  planRow: { color: theme.colors.panelText, fontSize: 13, fontWeight: '700' },
+  editButton: { paddingVertical: 12, minHeight: 44, justifyContent: 'center' }, editText: { color: theme.colors.panelAccent, fontWeight: '700' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  editor: { gap: 10 }, editorLabel: { color: '#D4D0DD', fontSize: 13, fontWeight: '700' },
-  timeInput: { minHeight: 48, borderWidth: 1, borderColor: '#746C82', borderRadius: 12, backgroundColor: '#2E2B36', color: '#FFFFFF', fontSize: 16, paddingHorizontal: 14 },
+  editor: { gap: 10 }, editorLabel: { color: theme.colors.panelMuted, fontSize: 13, fontWeight: '700' },
+  timeInput: { minHeight: 48, borderWidth: 1, borderColor: '#746C82', borderRadius: 12, backgroundColor: theme.colors.panelSurface, color: theme.colors.panelText, fontSize: 16, paddingHorizontal: 14 },
   choice: { minHeight: 44, justifyContent: 'center', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: '#403B4B' },
-  selected: { backgroundColor: '#6C55B2' }, choiceText: { color: '#FFFFFF', fontWeight: '600' },
-  selectedText: { color: '#272032', fontWeight: '700' },
+  selected: { backgroundColor: '#6C55B2' }, choiceText: { color: theme.colors.panelText, fontWeight: '600' },
+  selectedText: { color: theme.colors.panelInk, fontWeight: '700' },
   buttons: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 12 },
   primary: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12,
-    paddingVertical: 10, borderRadius: 12, backgroundColor: '#C9B7FF' },
+    paddingVertical: 10, borderRadius: 12, backgroundColor: theme.colors.panelAccent },
   rejectButton: { minWidth: 84, minHeight: 48, alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, borderColor: '#55515F', backgroundColor: '#2E2B36' },
-  rejectText: { color: '#D4D0DD', fontSize: 13, fontWeight: '700' },
+    paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, borderColor: '#55515F', backgroundColor: theme.colors.panelSurface },
+  rejectText: { color: theme.colors.panelMuted, fontSize: 13, fontWeight: '700' },
   secondary: { padding: 14, borderRadius: 12, backgroundColor: '#403B4B' },
-  disabled: { opacity: 0.5 }, success: { color: '#BFE8CB', fontWeight: '600' }, error: { color: '#FFB4AB' },
+  disabled: { opacity: 0.5 }, success: { color: '#BFE8CB', fontWeight: '600' }, error: { color: theme.colors.panelError },
 });

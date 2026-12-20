@@ -24,8 +24,7 @@ export function MeScreen() {
   const { entryVersion } = useMoodiPanel();
   const { data, error, loading, retry } = useFocusedActionData(loadRecordedActions, entryVersion);
   const actionsUnavailable = Boolean(error || data?.incomplete);
-  return <Page>
-    <Text accessibilityRole="header" style={typography.title}>Me</Text>
+  return <Page title="Me">
     <View style={styles.plan}>
       <Text accessibilityRole="header" style={styles.heading}>Your therapy plan</Text>
       <View style={styles.metrics}>
@@ -57,14 +56,14 @@ export function MeScreen() {
 
 const styles = StyleSheet.create({
   plan: { gap: 12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6,
-    backgroundColor: '#EFE9FC', borderWidth: 1, borderColor: '#DED4FA', borderRadius: 17 },
-  heading: { color: theme.colors.ink, fontSize: 18, fontWeight: '700' },
+    backgroundColor: theme.colors.soft, borderWidth: 1, borderColor: theme.colors.lavender, borderRadius: theme.radius.card },
+  heading: typography.heading,
   metrics: { flexDirection: 'row', alignItems: 'stretch', gap: 12 },
   metric: { flex: 1, gap: 2 },
   divider: { width: 1, backgroundColor: '#DBD2EE' },
-  number: { color: theme.colors.ink, fontSize: 31, fontWeight: '700' },
+  number: { color: theme.colors.ink, ...theme.type.page },
   spinner: { height: 37, alignSelf: 'flex-start' },
-  label: { color: '#665C78', fontSize: 13 },
+  label: typography.caption,
   link: { minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', gap: 6, alignItems: 'center' },
   linkText: { color: theme.colors.accent, fontSize: 14, fontWeight: '700' },
 });

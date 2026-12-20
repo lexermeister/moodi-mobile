@@ -1,3 +1,5 @@
+import { theme } from '@/ui/theme';
+import { typography } from '@/ui/components';
 import { Alert } from '@/ui/alert';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
@@ -68,7 +70,7 @@ export function RatingHistoryScreen({ actionId }: Props) {
   ).size;
 
   if (detail.loading) {
-    return <ActivityIndicator color={colors.accentDark} style={styles.loading} />;
+    return <ActivityIndicator color={colors.accent} style={styles.loading} />;
   }
   if (!detail.action) {
     return (
@@ -152,7 +154,7 @@ export function RatingHistoryScreen({ actionId }: Props) {
 
   return (
     <View style={styles.screen}>
-      <Text style={styles.historyTitle}>{presentation.historyTitle}</Text>
+      <Text accessibilityRole="header" style={styles.historyTitle}>{presentation.historyTitle}</Text>
       <View style={styles.coverageCard}>
         <Text style={styles.coverageValue}>
           {confirmedDayCount} of {elapsedDays} elapsed days recorded
@@ -219,6 +221,7 @@ export function RatingHistoryScreen({ actionId }: Props) {
               {selecting && entry.status === 'confirmed' ? (
                 <Pressable
                   accessibilityRole="checkbox"
+                  accessibilityLabel={`Select entry from ${formatEntryDate(entry)}`}
                   accessibilityState={{ checked: selectedIds.has(entry.id) }}
                   onPress={() => toggleSelected(entry.id)}
                   style={({ pressed }) => [
@@ -304,88 +307,87 @@ export function RatingHistoryScreen({ actionId }: Props) {
   );
 }
 
-const colors = {
-  accentDark: '#ca3d28',
-  ink: '#1e2421',
-  line: '#e5ded2',
-  muted: '#68716b',
-};
+const { colors, control, radius, spacing, type } = theme;
 
 const styles = StyleSheet.create({
-  screen: { gap: 16 },
-  historyTitle: { color: colors.ink, fontSize: 22, fontWeight: '900' },
+  screen: { gap: spacing.medium },
+  historyTitle: typography.detail,
   loading: { marginTop: 60 },
-  coverageCard: { backgroundColor: '#eef6ef', borderRadius: 14, gap: 5, padding: 15 },
-  coverageValue: { color: colors.ink, fontSize: 16, fontWeight: '900' },
-  coverageNote: { color: colors.muted, fontSize: 12, lineHeight: 17 },
-  draftText: { color: '#23613a', fontSize: 12, fontWeight: '800' },
-  listHeader: { alignItems: 'center', flexDirection: 'row', gap: 10 },
-  sectionTitle: { color: colors.ink, flex: 1, fontSize: 18, fontWeight: '900' },
-  selectionActions: { alignItems: 'center', flexDirection: 'row', gap: 5 },
-  entries: { gap: 9 },
+  coverageCard: { backgroundColor: colors.successSurface, borderRadius: radius.card, gap: spacing.tiny, padding: spacing.medium },
+  coverageValue: typography.card,
+  coverageNote: typography.secondary,
+  draftText: { ...type.secondary, color: colors.success },
+  listHeader: { flexWrap: 'wrap', alignItems: 'center', flexDirection: 'row', gap: spacing.small },
+  sectionTitle: { ...typography.heading, flexGrow: 1 },
+  selectionActions: { flexWrap: 'wrap', alignItems: 'center', flexDirection: 'row', gap: spacing.tiny },
+  entries: { gap: spacing.small },
   entryRow: {
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     borderColor: colors.line,
-    borderRadius: 13,
+    borderRadius: radius.card,
     borderWidth: 1,
     flexDirection: 'row',
-    gap: 9,
-    padding: 12,
+    gap: spacing.small,
+    padding: spacing.compact,
   },
-  entryCopy: { flex: 1, gap: 3 },
-  entryValue: { color: colors.ink, fontSize: 16, fontWeight: '900' },
-  entryMeta: { color: colors.muted, fontSize: 11 },
-  entryContext: { color: colors.muted, fontSize: 12, lineHeight: 17 },
-  rowActions: { alignItems: 'flex-end', gap: 3 },
-  rowButton: { paddingHorizontal: 5, paddingVertical: 5 },
-  rowButtonText: { color: colors.accentDark, fontSize: 12, fontWeight: '800' },
-  deleteText: { color: '#8b8176', fontSize: 12, fontWeight: '700' },
+  entryCopy: { flex: 1, gap: spacing.tiny },
+  entryValue: typography.card,
+  entryMeta: typography.caption,
+  entryContext: typography.secondary,
+  rowActions: { alignItems: 'flex-end', gap: spacing.tiny },
+  rowButton: { minHeight: control.target, minWidth: control.target, justifyContent: 'center', paddingHorizontal: spacing.tiny, paddingVertical: spacing.tiny },
+  rowButtonText: { ...type.label, color: colors.accent },
+  deleteText: { ...type.label, color: colors.error },
   checkbox: {
     alignItems: 'center',
     borderColor: colors.line,
     borderRadius: 6,
     borderWidth: 1,
-    height: 24,
+    height: control.target,
     justifyContent: 'center',
-    width: 24,
+    width: control.target,
   },
-  checkboxSelected: { backgroundColor: colors.accentDark, borderColor: colors.accentDark },
-  checkboxText: { color: '#fff', fontSize: 14, fontWeight: '900' },
+  checkboxSelected: { backgroundColor: colors.accent, borderColor: colors.accent },
+  checkboxText: { ...type.label, color: colors.surface },
   outlineButton: {
-    borderColor: colors.accentDark,
-    borderRadius: 10,
+    minHeight: control.target,
+    justifyContent: 'center',
+    borderColor: colors.accent,
+    borderRadius: radius.small,
     borderWidth: 1,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
+    paddingHorizontal: spacing.compact,
+    paddingVertical: spacing.small,
   },
-  outlineButtonText: { color: colors.accentDark, fontSize: 12, fontWeight: '800' },
-  textButton: { paddingHorizontal: 6, paddingVertical: 8 },
-  textButtonText: { color: colors.muted, fontSize: 12, fontWeight: '700' },
-  messageCard: { alignItems: 'flex-start', backgroundColor: '#fff', borderRadius: 14, gap: 10, padding: 16 },
-  emptyCard: { backgroundColor: '#fff', borderRadius: 14, gap: 4, padding: 16 },
-  emptyTitle: { color: colors.ink, fontSize: 15, fontWeight: '900' },
+  outlineButtonText: { ...type.label, color: colors.accent },
+  textButton: { minHeight: control.target, minWidth: control.target, justifyContent: 'center', paddingHorizontal: spacing.tiny, paddingVertical: spacing.small },
+  textButtonText: { ...type.label, color: colors.muted },
+  messageCard: { alignItems: 'flex-start', backgroundColor: colors.surface, borderRadius: radius.card, gap: spacing.small, padding: spacing.medium },
+  emptyCard: { backgroundColor: colors.surface, borderRadius: radius.card, gap: spacing.tiny, padding: spacing.medium },
+  emptyTitle: typography.heading,
   dangerCard: {
     alignItems: 'flex-start',
-    backgroundColor: '#fff4f1',
-    borderColor: '#efc9c1',
-    borderRadius: 14,
+    backgroundColor: colors.errorSurface,
+    borderColor: colors.line,
+    borderRadius: radius.card,
     borderWidth: 1,
-    gap: 12,
-    padding: 15,
+    gap: spacing.compact,
+    padding: spacing.medium,
   },
-  dangerCopy: { gap: 4 },
-  dangerTitle: { color: '#982e22', fontSize: 15, fontWeight: '900' },
+  dangerCopy: { gap: spacing.tiny },
+  dangerTitle: { ...type.card, color: colors.error },
   dangerButton: {
-    borderColor: '#982e22',
-    borderRadius: 10,
+    minHeight: control.target,
+    justifyContent: 'center',
+    borderColor: colors.error,
+    borderRadius: radius.small,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingHorizontal: spacing.compact,
+    paddingVertical: spacing.small,
   },
-  dangerButtonText: { color: '#982e22', fontSize: 12, fontWeight: '900' },
+  dangerButtonText: { ...type.label, color: colors.error },
   disabled: { opacity: 0.45 },
-  errorText: { color: '#982e22', fontSize: 13, lineHeight: 18 },
-  noticeText: { color: '#23613a', fontSize: 12, fontWeight: '700' },
+  errorText: typography.error,
+  noticeText: { ...type.secondary, color: colors.success },
   pressed: { opacity: 0.65 },
 });

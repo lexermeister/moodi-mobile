@@ -60,9 +60,8 @@ export function DemoResetButton() {
 }
 
 const styles = StyleSheet.create({
-  button: { minHeight: 40, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 6,
-    paddingHorizontal: 11, paddingVertical: 8, borderRadius: 10, borderWidth: 1,
-    borderColor: theme.colors.line, backgroundColor: '#FCFBFE' },
-  label: { color: theme.colors.muted, fontSize: 12, fontWeight: '700' },
+  button: { minHeight: theme.control.target, justifyContent: 'center', alignItems: 'center',
+    flexDirection: 'row', gap: theme.spacing.tiny },
+  label: { ...theme.type.secondary, color: theme.colors.muted },
   busy: { opacity: 0.5 },
 });

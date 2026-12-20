@@ -77,3 +77,13 @@ test('candidate and action responses accept optional dates and require transcrip
   assert.equal(isTodoAction({ ...action, settings: { ...action.settings, due_date: null } }), true);
   assert.equal(isTodoAction({ ...action, settings: { ...action.settings, due_date: '2026-02-30' } }), false);
 });
+
+test('Today keeps open and overdue to-dos while the original history stays intact', async () => {
+  const { pendingTodos } = await import('../src/features/actions/todoDates.ts');
+  const done = { ...action, completed_at: '2026-12-12T10:00:00Z' };
+  const later = { ...action, id: 'later', settings: { ...action.settings, due_date: '2027-01-01' } };
+  const all = Object.freeze([done, action, later]);
+  assert.deepEqual(pendingTodos(all), [action, later]);
+  assert.deepEqual(pendingTodos([done]), []);
+  assert.equal(all[0].completed_at, done.completed_at);
+});

@@ -59,23 +59,23 @@ export function RecordingHandoff({ recording, onRecordAgain }: {
       {detail ? <Text style={styles.copy}>{detail}</Text> : null}
     </View>
     {state === 'ready' ? <View style={styles.actions}>
-      <Button label="Review summary draft" onPress={() => openReview()} />
+      <Button agent label="Review summary draft" onPress={() => openReview()} />
     </View> : null}
     {recording && (state === 'failed' || state === 'limited') ? <View style={styles.actions}>
-      {hasSessionTranscript(recording) ? <Button secondary label="View transcript" onPress={() => openReview('transcript')} /> : null}
+      {hasSessionTranscript(recording) ? <Button agent secondary label="View transcript" onPress={() => openReview('transcript')} /> : null}
       {state === 'failed' && (recovery?.action === 'record' ? <>
-        {recovery.offerPlayback ? <Button secondary label={library.playingId === recording.id ? 'Stop playback' : 'Play recording'}
+        {recovery.offerPlayback ? <Button agent secondary label={library.playingId === recording.id ? 'Stop playback' : 'Play recording'}
           disabled={library.isBusy} onPress={() => void library.togglePlayback(recording)} /> : null}
-        <Button label="Record again" disabled={library.isBusy} onPress={onRecordAgain} />
-      </> : <Button label={retryProcessingLabel}
+        <Button agent label="Record again" disabled={library.isBusy} onPress={onRecordAgain} />
+      </> : <Button agent label={retryProcessingLabel}
         disabled={library.isBusy} onPress={() => library.generateInsights(recording)} />)}
     </View> : null}
   </>;
 }
 
 const styles = StyleSheet.create({
-  message: { alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: '#2C2835', borderRadius: 13, padding: 12, gap: 4 },
-  title: { color: theme.colors.panelText, fontSize: 22, fontWeight: '700', letterSpacing: -0.4 },
-  copy: { color: theme.colors.panelMuted, fontSize: 15, lineHeight: 22 },
-  actions: { alignSelf: 'flex-end', maxWidth: '100%', gap: 8 },
+  message: { gap: theme.spacing.small },
+  title: { color: theme.colors.panelText, ...theme.type.detail },
+  copy: { color: theme.colors.panelMuted, ...theme.type.body },
+  actions: { gap: theme.spacing.small },
 });

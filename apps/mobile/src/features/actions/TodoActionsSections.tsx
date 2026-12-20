@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 import { typography } from '@/ui/components';
 import { TodoRow } from '@/ui/TodoRow';
 import { theme } from '@/ui/theme';
@@ -40,7 +40,6 @@ type Props = {
 
 export function TodoActionsSections({ actions, onOpen, embedded = false }: Props) {
   const day = useLocalDay();
-  const [completedExpanded, setCompletedExpanded] = useState(false);
   const groups: Record<ReturnType<typeof todoStatus>, TodoAction[]> = { open: [], overdue: [], completed: [] };
   for (const action of actions) groups[todoStatus(action, day)].push(action);
 
@@ -62,18 +61,9 @@ export function TodoActionsSections({ actions, onOpen, embedded = false }: Props
         {items.map(renderRow)}
       </View>,
     )}
-    {embedded && groups.completed.length ? <View style={styles.section}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: completedExpanded }}
-        style={styles.completedToggle} onPress={() => setCompletedExpanded(value => !value)}>
-        <Text style={typography.heading}>Completed to-dos ({groups.completed.length})</Text>
-        <Text aria-hidden style={typography.body}>{completedExpanded ? '⌃' : '⌄'}</Text>
-      </Pressable>
-      {completedExpanded ? groups.completed.map(renderRow) : null}
-    </View> : null}
   </>;
 }
 
 const styles = StyleSheet.create({
   section: { gap: theme.spacing.small },
-  completedToggle: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 });

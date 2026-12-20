@@ -1,14 +1,13 @@
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { completeTodo } from './actionsApi';
 import { todoScheduleLabel } from './todoDates';
 import { todoTitle, type TodoAction } from './todoTypes';
 
-export function TodoCheckIn({ action, onClose, onSaved }: {
+export function TodoCheckIn({ action, onSaved }: {
   action: TodoAction;
-  onClose: () => void;
   onSaved: (action: TodoAction) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -35,14 +34,7 @@ export function TodoCheckIn({ action, onClose, onSaved }: {
   }
 
   return <View style={styles.root}>
-    <View style={styles.header}>
-      <Text style={styles.brand}>Moodi</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close to-do"
-        accessibilityState={{ disabled: busy }} disabled={busy} onPress={onClose} style={styles.close}>
-        <Text style={styles.link}>Close</Text>
-      </Pressable>
-    </View>
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       {description.toLowerCase().replace(/[.!?]$/, '') !== title.toLowerCase() ?
         <Text style={styles.body}>{description}</Text> : null}
@@ -51,24 +43,18 @@ export function TodoCheckIn({ action, onClose, onSaved }: {
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     </ScrollView>
     {!completed ? <View style={styles.footer}>
-      <Button label={busy ? 'Saving…' : 'Mark as done'} disabled={busy} onPress={() => void markAsDone()} />
+      <Button agent label={busy ? 'Saving…' : 'Mark as done'} disabled={busy} onPress={() => void markAsDone()} />
     </View> : null}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, minHeight: 0 },
-  header: {
-    paddingLeft: 16, paddingRight: 8, paddingTop: 4,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-  },
-  brand: { color: theme.colors.panelText, fontSize: 14, fontWeight: '800' },
-  close: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8 },
-  link: { color: theme.colors.lavender, fontSize: 14, fontWeight: '700' },
-  content: { gap: 10, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16 },
-  title: { color: theme.colors.panelText, fontSize: 26, fontWeight: '800', letterSpacing: -0.7 },
-  body: { color: theme.colors.panelMuted, fontSize: 15, lineHeight: 23 },
-  completed: { color: theme.colors.lavender, fontSize: 15, fontWeight: '700' },
-  error: { color: '#FFB7BF', fontSize: 14, lineHeight: 20 },
-  footer: { paddingHorizontal: 16, paddingBottom: 16 },
+  root: { flexShrink: 1, minHeight: 0 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  content: { gap: theme.spacing.compact, padding: theme.spacing.medium },
+  title: { color: theme.colors.panelText, ...theme.type.detail },
+  body: { color: theme.colors.panelMuted, ...theme.type.body },
+  completed: { color: theme.colors.lavender, ...theme.type.label },
+  error: { color: theme.colors.panelError, ...theme.type.secondary },
+  footer: { paddingHorizontal: theme.spacing.medium, paddingBottom: theme.spacing.medium },
 });

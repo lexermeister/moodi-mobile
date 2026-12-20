@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Button } from '@/ui/components';
+import { theme } from '@/ui/theme';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { RatingEntry } from './actionTypes';
 import { prepareMoodEntry } from './actionsApi';
 import { formatMoodOpening, type MoodPreparation } from './moodPreparationDomain';
@@ -41,7 +43,7 @@ export function MoodOpeningCard({ preparation, timeZone, allowGenerated = true, 
   const loading = !compact && allowGenerated && (preparation === undefined || preparation?.status === 'pending');
   const introduction = allowGenerated && preparation?.status === 'ready' ? preparation.opening?.introduction : null;
   return <View style={compact ? styles.compactCard : styles.card}>
-    {loading ? <View style={styles.row}><ActivityIndicator size="small" color={light ? '#68716b' : '#C9B7FF'} />
+    {loading ? <View style={styles.row}><ActivityIndicator size="small" color={light ? theme.colors.muted : theme.colors.panelAccent} />
       <Text accessibilityLiveRegion="polite" style={[styles.text, light && styles.light]}>Preparing your check-in…</Text></View>
       : <Text style={[styles.text, light && styles.light]}>
         {introduction ? formatMoodOpening(introduction, timeZone) : 'Take a moment to think back over your day.'}
@@ -58,25 +60,18 @@ export function MoodPreparationWait({ preparation, onRetry, onContinueWithoutAI,
   return <View style={[styles.wait, loading && styles.preparingWait]}>
     {loading ? <MoodPreparationCloud /> : <>
       <Text accessibilityRole="alert" style={[styles.text, light && styles.light]}>{message}</Text>
-      <Pressable accessibilityRole="button" onPress={onRetry} style={styles.fallbackButton}>
-        <Text style={styles.fallbackText}>Try again</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" onPress={onContinueWithoutAI} style={styles.secondaryButton}>
-        <Text style={[styles.text, light && styles.light]}>Continue without AI</Text>
-      </Pressable>
+      <Button agent={!light} label="Try again" onPress={onRetry} />
+      <Button agent={!light} variant="tertiary" label="Continue without AI" onPress={onContinueWithoutAI} />
     </>}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  wait: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 16 },
+  wait: { flex: 1, justifyContent: 'center', padding: theme.spacing.medium, gap: theme.spacing.compact },
   preparingWait: { justifyContent: 'flex-start', paddingTop: 32 },
-  secondaryButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
-  fallbackButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 10, backgroundColor: '#C9B7FF' },
-  fallbackText: { color: '#24212E', fontWeight: '700' },
   compactCard: { paddingVertical: 6 },
-  card: { minHeight: 128, flexShrink: 0, justifyContent: 'center', paddingVertical: 8 },
+  card: { flexShrink: 0, paddingVertical: theme.spacing.small },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  text: { color: '#E4DFF0', fontSize: 15, lineHeight: 22 },
+  text: { color: theme.colors.panelMuted, ...theme.type.body },
   light: { color: '#68716b' },
 });

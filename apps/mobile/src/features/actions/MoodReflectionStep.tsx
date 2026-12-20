@@ -1,3 +1,5 @@
+import { Button } from '@/ui/components';
+import { theme } from '@/ui/theme';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { prepareMoodReflection } from './actionsApi';
@@ -36,12 +38,11 @@ type Props = {
   locked: boolean;
   error: string | null;
   update: (patch: Partial<RatingEntryValues>) => void;
-  onBack: () => void;
   onReview: (values: RatingEntryValues) => void;
 };
 
 export function MoodReflectionStep({
-  actionId, entryId, writer, values, initial, timeZone, preparation, ratingPrompt, manual, locked, error, update, onBack, onReview,
+  actionId, entryId, writer, values, initial, timeZone, preparation, ratingPrompt, manual, locked, error, update, onReview,
 }: Props) {
   const [cached] = useState(initial);
   const [reflection, setReflection] = useState<MoodReflection | null | undefined>(cached ?? undefined);
@@ -133,9 +134,6 @@ export function MoodReflectionStep({
       }}
       scrollEventThrottle={100}
       onContentSizeChange={() => { if (followReply.current) scroll.current?.scrollToEnd({ animated: false }); }}>
-      <Pressable accessibilityRole="button" disabled={locked} onPress={onBack} style={styles.link}>
-        <Text style={styles.linkText}>‹ Back to ratings</Text>
-      </Pressable>
       <MoodOpeningCard preparation={preparation} timeZone={timeZone} compact />
       <Text style={styles.question}>{ratingPrompt}</Text>
       <View style={styles.ratings}>
@@ -199,47 +197,44 @@ export function MoodReflectionStep({
       {note?.trim() ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: marked, disabled: locked }}
         disabled={locked} onPress={() => update({ session_note: marked ? null : note.trim() })} style={styles.mark}>
         <Text style={styles.check}>{marked ? '✓' : '○'}</Text>
-        <Text style={styles.linkText}>Bring this to my next session</Text>
+        <Text style={[styles.linkText, styles.markLabel]}>Bring this to my next session</Text>
       </Pressable> : null}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     </ScrollView>
     <View style={styles.footer}>
-      <Pressable accessibilityRole="button" disabled={locked} onPress={review} style={[styles.finish, locked && styles.disabled]}>
-        <Text style={styles.finishText}>{reviewLabel}</Text>
-      </Pressable>
+      <Button agent variant={question ? 'tertiary' : 'primary'} disabled={locked} label={reviewLabel} onPress={review} />
     </View>
   </>;
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, paddingBottom: 24, gap: 14 },
-  link: { alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center' },
-  linkText: { color: '#D2C1FF', fontSize: 13, fontWeight: '700' },
+  content: { padding: theme.spacing.medium, paddingTop: theme.spacing.tiny, gap: theme.spacing.compact },
+  link: { alignSelf: 'flex-start', minHeight: theme.control.target, justifyContent: 'center' },
+  linkText: { color: theme.colors.panelAccent, ...theme.type.secondary, fontWeight: '600' },
   ratings: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  rating: { borderRadius: 10, backgroundColor: '#312C3B', paddingVertical: 6, paddingHorizontal: 9 },
-  ratingText: { color: '#D4D0DD', fontSize: 12 },
+  rating: { borderRadius: 10, backgroundColor: theme.colors.panelSurface, paddingVertical: 6, paddingHorizontal: 9 },
+  ratingText: { color: theme.colors.panelMuted, ...theme.type.caption },
   ratingScore: { color: '#E0D2FF', fontWeight: '800' },
-  answer: { alignSelf: 'flex-end', maxWidth: '89%', borderRadius: 16, borderBottomRightRadius: 4, backgroundColor: '#40364F', padding: 12 },
-  answerText: { color: '#F4EFF9', fontSize: 15, lineHeight: 22 },
+  answer: { alignSelf: 'flex-end', maxWidth: '89%', borderRadius: 16, borderBottomRightRadius: 4, backgroundColor: theme.colors.panelSelected, padding: 12 },
+  answerText: { color: theme.colors.panelText, ...theme.type.body },
   wait: { minHeight: 36, gap: 6 },
   failure: { gap: 1 },
-  secondaryText: { color: '#C7C0D3', fontSize: 13, lineHeight: 20 },
+  secondaryText: { color: theme.colors.panelMuted, fontSize: 13, lineHeight: 20 },
   turn: { gap: 8 },
-  question: { alignSelf: 'flex-start', maxWidth: '94%', color: '#FAF9FF', fontSize: 16, lineHeight: 23 },
-  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  input: { flex: 1, color: '#FFF', fontSize: 15, minHeight: 50, maxHeight: 146, padding: 12,
-    textAlignVertical: 'top', borderRadius: 12, borderWidth: 1, borderColor: '#55515F' },
-  send: { minWidth: 62, height: 44, paddingHorizontal: 10, borderRadius: 11, backgroundColor: '#C9B7FF', alignItems: 'center', justifyContent: 'center' },
-  sendText: { color: '#24212E', fontSize: 13, fontWeight: '800' },
-  closing: { color: '#F4EFF9', fontSize: 15, lineHeight: 22 },
-  note: { padding: 13, borderRadius: 14, backgroundColor: '#312C3B', borderWidth: 1, borderColor: '#4A4655', gap: 5 },
+  question: { ...theme.type.body, color: theme.colors.panelText },
+  inputRow: { flexDirection: 'row', alignItems: 'stretch', gap: theme.spacing.small },
+  input: { flex: 1, color: theme.colors.panelText, fontSize: theme.type.body.fontSize, minHeight: 50, maxHeight: 146, padding: 12,
+    textAlignVertical: 'top', borderRadius: 12, borderWidth: 1, borderColor: theme.colors.panelLine },
+  send: { minWidth: 62, minHeight: theme.control.target, paddingHorizontal: 10, borderRadius: 11, backgroundColor: theme.colors.panelAccent, alignItems: 'center', justifyContent: 'center' },
+  sendText: { color: theme.colors.panelInk, ...theme.type.label },
+  closing: { color: theme.colors.panelText, ...theme.type.body },
+  note: { padding: 13, borderRadius: 14, backgroundColor: theme.colors.panelSurface, borderWidth: 1, borderColor: theme.colors.panelLine, gap: 5 },
   noteHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  noteLabel: { color: '#D2C1FF', fontSize: 13, fontWeight: '800' },
+  noteLabel: { color: theme.colors.panelAccent, ...theme.type.label },
   mark: { flexDirection: 'row', alignItems: 'center', gap: 9, alignSelf: 'flex-start', minHeight: 44 },
-  check: { color: '#D2C1FF', fontSize: 19 },
-  footer: { borderTopWidth: 1, borderColor: '#423E4C', padding: 12 },
-  finish: { backgroundColor: '#C9B7FF', minHeight: 45, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  finishText: { color: '#24212E', fontSize: 13, fontWeight: '800' },
+  markLabel: { flexShrink: 1 },
+  check: { color: theme.colors.panelAccent, fontSize: 19 },
+  footer: { borderTopWidth: 1, borderColor: theme.colors.panelLine, padding: 12 },
   disabled: { opacity: 0.45 },
-  error: { color: '#FFB4AB', fontSize: 13 },
+  error: { color: theme.colors.panelError, fontSize: 13 },
 });

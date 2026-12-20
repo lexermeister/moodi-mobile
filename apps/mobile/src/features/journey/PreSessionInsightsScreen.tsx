@@ -45,7 +45,7 @@ export function PreSessionInsightsScreen() {
           size={16} tintColor={theme.colors.accent} fallback={<Text style={styles.backText}>←</Text>} />
         <Text style={styles.backText}>Back to Journey</Text>
       </Pressable>
-      {scheduled ? <Button secondary label="Edit date & time" onPress={() => setEditing(true)} /> : null}
+      {scheduled ? <Button variant="tertiary" label="Edit date & time" onPress={() => setEditing(true)} /> : null}
     </View>
     <Text accessibilityRole="header" style={styles.title}>Pre-session insights</Text>
     {loadError ? <Card>
@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
   back: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 4 },
   backText: { fontSize: 14, fontWeight: '600', color: theme.colors.accent },
   pressed: { opacity: 0.6 },
-  title: { fontSize: 24, fontWeight: '700', color: theme.colors.ink },
+  title: typography.detail,
   appointment: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14,
     borderWidth: 1, borderColor: theme.colors.lavender, borderRadius: theme.radius.card,
     backgroundColor: theme.colors.soft },
@@ -263,12 +263,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center', backgroundColor: theme.colors.lavender },
   appointmentCopy: { flex: 1, gap: 2 },
   appointmentLabel: { fontSize: 13, fontWeight: '600', color: theme.colors.accent },
-  appointmentDate: { fontSize: 20, fontWeight: '700', color: theme.colors.ink },
+  appointmentDate: typography.heading,
   appointmentTime: { fontSize: 14, color: theme.colors.muted },
   editBrief: { alignSelf: 'flex-start' },
   section: { borderTopWidth: 1, borderColor: theme.colors.line, paddingTop: 16, gap: 8 },
   followUp: { borderTopWidth: 0, borderRadius: theme.radius.card, padding: 16, backgroundColor: theme.colors.soft },
-  prose: { fontSize: 16, lineHeight: 25, color: theme.colors.ink },
+  prose: typography.body,
   recapList: { gap: 8 },
   recapItem: { flexDirection: 'row', gap: 10 },
   bullet: { color: theme.colors.accent, fontSize: 16, lineHeight: 25 },
