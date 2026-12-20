@@ -5,10 +5,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { theme } from './theme';
 
 const icons = {
-  session: { name: { ios: 'doc.text', android: 'description', web: 'description' }, color: '#287453', background: '#E5F4ED' },
-  mood: { name: { ios: 'bell', android: 'notifications', web: 'notifications' }, color: '#2F7382', background: '#E3F4F7' },
-  activity: { name: { ios: 'heart', android: 'favorite', web: 'favorite' }, color: '#7B4D73', background: '#F6E9F1' },
-  recording: { name: { ios: 'mic', android: 'mic', web: 'mic' }, color: '#6045B7', background: '#EEE8FF' },
+  session: { name: { ios: 'doc.text', android: 'description', web: 'description' }, color: '#287453', background: theme.colors.successSurface },
+  mood: { name: { ios: 'bell', android: 'notifications', web: 'notifications' }, color: theme.colors.practice, background: theme.colors.practiceSurface },
+  activity: { name: { ios: 'heart', android: 'favorite', web: 'favorite' }, color: theme.colors.activity, background: theme.colors.activitySurface },
+  recording: { name: { ios: 'mic', android: 'mic', web: 'mic' }, color: theme.colors.accent, background: '#EEE8FF' },
   todo: { name: { ios: 'checklist', android: 'checklist', web: 'checklist' }, color: '#5B4C80', background: '#EEE8FF' },
 } as const;
 
@@ -32,10 +32,10 @@ export function TodoRow({ kind, title, subtitle, onPress }: {
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: 56, padding: 8, borderWidth: 1, borderColor: theme.colors.line, borderRadius: 14,
+  row: { minHeight: 64, padding: theme.spacing.compact, borderWidth: 1, borderColor: theme.colors.line, borderRadius: theme.radius.button,
     backgroundColor: theme.colors.surface, flexDirection: 'row', alignItems: 'center', gap: 10 },
   pressed: { opacity: 0.65 },
-  icon: { width: 34, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  copy: { flex: 1, gap: 2 }, title: { color: theme.colors.ink, fontSize: 14, fontWeight: '700' },
-  subtitle: { color: theme.colors.muted, fontSize: 12 }, arrow: { color: theme.colors.muted, fontSize: 24 },
+  icon: { width: 36, height: 36, borderRadius: theme.radius.small, alignItems: 'center', justifyContent: 'center' },
+  copy: { flex: 1, gap: 2 }, title: { color: theme.colors.ink, ...theme.type.card },
+  subtitle: { color: theme.colors.muted, ...theme.type.caption }, arrow: { color: theme.colors.muted, fontSize: 24 },
 });

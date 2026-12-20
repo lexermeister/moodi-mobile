@@ -7,6 +7,8 @@ a retry does not repeat successful work. Generated insights remain an immutable 
 edit or remove visible bullets and save a separate reviewed version that persists locally and on the
 backend.
 
+See the [Moodi interface guide](DESIGN.md) for shared components, design tokens and visual checks.
+
 ## Backend configuration
 
 Copy the example environment file in this directory:

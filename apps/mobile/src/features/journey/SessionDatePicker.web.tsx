@@ -129,9 +129,9 @@ const styles = {
   monthRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 },
   month: { color: theme.colors.ink, fontSize: 15, fontWeight: 700, textAlign: 'center' },
   grid: { display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: 2 },
-  weekday: { textAlign: 'center', color: theme.colors.muted, fontSize: 11, paddingBlock: 4 },
+  weekday: { textAlign: 'center', color: theme.colors.muted, fontSize: theme.type.caption.fontSize, paddingBlock: 4 },
   control: {
-    minWidth: 30, minHeight: 35, border: '1px solid transparent', borderRadius: 8,
+    minWidth: 30, minHeight: theme.control.target, border: '1px solid transparent', borderRadius: 8,
     backgroundColor: 'transparent', color: theme.colors.ink, font: 'inherit', fontSize: 14, cursor: 'pointer',
   },
   today: { borderColor: theme.colors.lavender, color: theme.colors.accent },

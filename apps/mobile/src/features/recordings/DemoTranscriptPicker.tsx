@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { theme } from '@/ui/theme';
 import { demoTranscriptCases, type DemoTranscriptCase } from './demoTranscripts';
 
 export function DemoTranscriptPicker({ expanded, busy, onToggle, onSelect }: {
@@ -16,18 +17,19 @@ export function DemoTranscriptPicker({ expanded, busy, onToggle, onSelect }: {
       <Text style={styles.copy}>Fictional sessions only. No microphone or audio upload. Moodi generates a new AI summary.</Text>
       {demoTranscriptCases.map(item => <Pressable key={item.id} accessibilityRole="button"
         disabled={busy} onPress={() => onSelect(item.id)} style={({ pressed }) => [styles.option, pressed && styles.pressed]}>
-        <Text style={styles.buttonText}>{item.label}</Text>
+        <Text style={styles.optionText}>{item.label}</Text>
       </Pressable>)}
     </View> : null}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  container: { gap: 8, marginTop: 6 },
-  button: { minHeight: 46, justifyContent: 'center', backgroundColor: '#FFCA58', padding: 12, borderRadius: 12 },
-  buttonText: { color: '#332309', fontWeight: '700', fontSize: 14 },
+  container: { gap: theme.spacing.small, borderTopWidth: 1, borderColor: theme.colors.panelLine },
+  button: { minHeight: theme.control.target, justifyContent: 'center', paddingTop: theme.spacing.tiny },
+  buttonText: { color: theme.colors.demo, ...theme.type.secondary, fontWeight: '600' },
+  optionText: { ...theme.type.label, color: theme.colors.panelText },
   options: { gap: 7 },
   copy: { color: '#FCF3DB', fontSize: 14, lineHeight: 19 },
-  option: { minHeight: 44, justifyContent: 'center', backgroundColor: '#FFF1CB', borderRadius: 9, padding: 9 },
+  option: { minHeight: 44, justifyContent: 'center', backgroundColor: theme.colors.panelSurface, borderRadius: 9, padding: 9 },
   pressed: { opacity: 0.76 },
 });

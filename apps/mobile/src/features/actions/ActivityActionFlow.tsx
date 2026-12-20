@@ -1,3 +1,5 @@
+import { theme } from '@/ui/theme';
+import { Button } from '@/ui/components';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SessionDateTimeFields } from '../journey/SessionDateTimeFields';
@@ -11,16 +13,6 @@ export type ActivityFlowStep = 'agreement' | 'choose' | 'time' | 'ready' | 'outc
 type Step = ActivityFlowStep;
 const outcomeOrder: ActivityOutcome[] = ['completed', 'partly_completed', 'skipped', 'stopped_early'];
 const optional = (value: string) => value.trim() || null;
-
-function ActionButton({ label, onPress, secondary = false, disabled = false }: {
-  label: string; onPress: () => void; secondary?: boolean; disabled?: boolean;
-}) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label}
-    accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
-    style={[styles.button, secondary && styles.secondaryButton, disabled && styles.disabled]}>
-    <Text style={[styles.buttonText, secondary && styles.secondaryButtonText]}>{label}</Text>
-  </Pressable>;
-}
 
 function Field({ label, value, onChangeText, placeholder, multiline = false, numeric = false, maxLength }: {
   label: string; value: string; onChangeText: (value: string) => void;
@@ -198,10 +190,6 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
     : step === 'saved' ? 'Outcome saved' : 'Do an enjoyable or meaningful activity';
 
   return <View style={styles.root}>
-    <View style={styles.header}><Text style={styles.brand}>Moodi</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close activity check-in"
-        accessibilityState={{ disabled: busy }} disabled={busy} onPress={onClose}
-        style={styles.close}><Text style={styles.link}>Close</Text></Pressable></View>
     <ScrollView key={step} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       {step !== 'agreement' && step !== 'saved' ? <Pressable accessibilityRole="button"
         accessibilityLabel="Back" accessibilityState={{ disabled: busy }} disabled={busy}
@@ -216,7 +204,7 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
             <Text style={styles.answer}>{activityAgreementText(action.settings)}</Text>
             <Text style={styles.hint}>From your session · {action.source_ids.join(', ')}</Text>
             <Text style={styles.hint}>“{action.source_excerpt}”</Text></View>
-          <ActionButton label={attempt?.status === 'draft' ? 'Resume activity →'
+          <Button agent label={attempt?.status === 'draft' ? 'Resume activity →'
             : action.settings.assignment_kind === 'specific' ? 'Continue with this activity →' : 'Choose an activity →'} onPress={start} />
           {history.some(item => item.status === 'confirmed') ? <View style={styles.card}>
             <Text style={styles.sectionTitle}>Past check-ins</Text>
@@ -269,10 +257,10 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
         {step === 'ready' ? <>
           <Text style={styles.body}>{selection?.label} · {plannedMinutes ? `${plannedMinutes} min planned` : 'No set time'}</Text>
           {timerStartedAt !== null || elapsedSeconds > 0 ? <Text style={styles.timer}>{formatElapsed(elapsedSeconds)}</Text> : null}
-          <View style={styles.buttonRow}>{timerStartedAt === null ? <ActionButton label={elapsedSeconds ? 'Restart timer →' : 'Start timer →'}
+          <View style={styles.buttonRow}>{timerStartedAt === null ? <Button agent label={elapsedSeconds ? 'Restart timer →' : 'Start timer →'}
             onPress={() => { setElapsedSeconds(0); setTimerStartedAt(Date.now()); }} />
-            : <ActionButton label="Stop timer" onPress={stopTimer} />}
-            <ActionButton label="Tell you how it went" secondary onPress={report} /></View>
+            : <Button agent label="Stop timer" onPress={stopTimer} />}
+            <Button agent label="Tell you how it went" secondary onPress={report} /></View>
           <Text style={styles.hint}>The timer is optional. You can report the activity whenever you’re ready.</Text>
         </> : null}
 
@@ -289,7 +277,7 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
           <Field label="About how many minutes?" value={actualInput} onChangeText={setActualInput}
             placeholder="About how many minutes? · optional" numeric maxLength={4} />
           {actualInput.trim() && actualMinutes === undefined ? <Text style={styles.error}>Enter 1 to 1440 minutes, or leave it blank.</Text> : null}
-          <ActionButton label="Continue →" disabled={!outcome || !canSaveDate || actualMinutes === undefined}
+          <Button agent label="Continue →" disabled={!outcome || !canSaveDate || actualMinutes === undefined}
             onPress={() => { Keyboard.dismiss(); setStep('feelings'); }} />
         </> : null}
 
@@ -297,7 +285,7 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
           <Text style={styles.body}>If you’d like, describe how you felt after the activity.</Text>
           <Field label="How did you feel afterward?" value={feelingsAfter}
             onChangeText={setFeelingsAfter} placeholder="How did you feel afterward?" multiline maxLength={1000} />
-          <ActionButton label={feelingsAfter.trim() ? 'Continue →' : 'Skip this question →'}
+          <Button agent label={feelingsAfter.trim() ? 'Continue →' : 'Skip this question →'}
             onPress={() => { Keyboard.dismiss(); setStep('review'); }} />
         </> : null}
 
@@ -313,15 +301,15 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
             {howItWent.trim() ? <View style={styles.summaryRow}><Text style={styles.hint}>What happened</Text><Text style={styles.answer}>{howItWent.trim()}</Text></View> : null}
             {feelingsAfter.trim() ? <View style={styles.summaryRow}><Text style={styles.hint}>Afterward</Text><Text style={styles.answer}>{feelingsAfter.trim()}</Text></View> : null}
           </View>
-          <ActionButton label="Change outcome" secondary onPress={() => setStep('outcome')} />
-          <ActionButton label={busy ? 'Saving…' : 'Save outcome ✓'} disabled={busy || !outcome || !canSaveDate || actualMinutes === undefined}
+          <Button agent label="Change outcome" secondary onPress={() => setStep('outcome')} />
+          <Button agent label={busy ? 'Saving…' : 'Save outcome ✓'} disabled={busy || !outcome || !canSaveDate || actualMinutes === undefined}
             onPress={() => void saveOutcome()} />
         </> : null}
 
         {step === 'saved' ? <><Text style={styles.body}>Your check-in was saved.</Text>
           <Text style={styles.answer}>{selection?.label} · {outcome ? outcomeLabels[outcome] : ''}</Text>
-          <ActionButton label="Done" onPress={onClose} />
-          <ActionButton label="Try another activity" secondary onPress={another} /></> : null}
+          <Button agent label="Done" onPress={onClose} />
+          <Button agent label="Try another activity" secondary onPress={another} /></> : null}
       </> : <Text style={styles.error}>{error ?? 'This activity is unavailable.'}</Text>}
       {error && action ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     </ScrollView>
@@ -330,46 +318,38 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  header: { paddingHorizontal: 16, paddingTop: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  brand: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
-  close: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
   content: { paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
-  back: { minHeight: 36, alignSelf: 'flex-start', justifyContent: 'center' },
-  link: { color: '#C9B7FF', fontSize: 13, fontWeight: '700' },
-  title: { color: '#FAF9FF', fontSize: 25, fontWeight: '800', letterSpacing: -0.7 },
-  body: { color: '#D4D0DD', fontSize: 14, lineHeight: 21 },
-  hint: { color: '#B9B4C7', fontSize: 12, lineHeight: 18 },
-  sectionTitle: { color: '#D4D0DD', fontSize: 12, fontWeight: '800' },
-  selectedLabel: { alignSelf: 'flex-end', backgroundColor: '#403954', color: '#FFFFFF', borderRadius: 12,
-    overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 7, fontSize: 12 },
-  card: { backgroundColor: '#2E2B36', borderRadius: 15, gap: 12, padding: 14,
-    borderWidth: 1, borderColor: '#4A4655' },
+  back: { minHeight: theme.control.target, alignSelf: 'flex-start', justifyContent: 'center' },
+  link: { color: theme.colors.panelAccent, ...theme.type.secondary, fontWeight: '600' },
+  title: { color: theme.colors.panelText, ...theme.type.detail },
+  body: { color: theme.colors.panelMuted, ...theme.type.body },
+  hint: { color: theme.colors.panelMuted, ...theme.type.caption },
+  sectionTitle: { color: theme.colors.panelMuted, ...theme.type.caption, fontWeight: '800' },
+  selectedLabel: { alignSelf: 'flex-end', backgroundColor: theme.colors.panelSelected, color: theme.colors.panelText, borderRadius: 12,
+    overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 7, ...theme.type.caption },
+  card: { backgroundColor: theme.colors.panelSurface, borderRadius: 15, gap: 12, padding: 14,
+    borderWidth: 1, borderColor: theme.colors.panelLine },
   active: { alignSelf: 'flex-start', color: '#ACE3C8', backgroundColor: '#2D473D', overflow: 'hidden',
-    borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5, fontSize: 12, fontWeight: '800' },
-  answer: { color: '#FAF9FF', fontSize: 14, lineHeight: 21, fontWeight: '700' },
+    borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5, ...theme.type.caption, fontWeight: '800' },
+  answer: { color: theme.colors.panelText, ...theme.type.body, fontWeight: '700' },
   field: { flex: 1 },
-  input: { borderWidth: 1, borderColor: '#55515F', borderRadius: 12, minHeight: 48,
-    paddingHorizontal: 14, paddingVertical: 11, color: '#FFFFFF', fontSize: 15 },
+  input: { borderWidth: 1, borderColor: theme.colors.panelLine, borderRadius: 12, minHeight: 48,
+    paddingHorizontal: 14, paddingVertical: 11, color: theme.colors.panelText, fontSize: theme.type.body.fontSize },
   multiline: { minHeight: 72, textAlignVertical: 'top' },
   inputRow: { flexDirection: 'row', gap: 6, alignItems: 'flex-start' },
-  send: { width: 48, height: 48, borderRadius: 12, backgroundColor: '#C9B7FF',
+  send: { width: 48, height: 48, borderRadius: 12, backgroundColor: theme.colors.panelAccent,
     alignItems: 'center', justifyContent: 'center' },
-  sendText: { color: '#24212E', fontSize: 25 },
-  button: { minHeight: 48, borderRadius: 12, backgroundColor: '#C9B7FF',
-    paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { color: '#24212E', fontSize: 14, fontWeight: '800', textAlign: 'center' },
-  secondaryButton: { backgroundColor: 'transparent', borderWidth: 1, borderColor: '#55515F' },
-  secondaryButtonText: { color: '#FAF9FF' },
+  sendText: { color: theme.colors.panelInk, fontSize: 25 },
   disabled: { opacity: 0.4 },
   buttonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  timer: { color: '#C9B7FF', fontSize: 36, fontWeight: '800', textAlign: 'center' },
+  timer: { color: theme.colors.panelAccent, fontSize: 36, fontWeight: '800', textAlign: 'center' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choice: { borderWidth: 1, borderColor: '#55515F', borderRadius: 12,
+  choice: { borderWidth: 1, borderColor: theme.colors.panelLine, borderRadius: 12,
     paddingHorizontal: 13, paddingVertical: 10, minHeight: 44, justifyContent: 'center' },
-  chosen: { backgroundColor: '#403954', borderColor: '#C9B7FF' },
-  choiceText: { color: '#FAF9FF', fontSize: 13, fontWeight: '700' },
-  summaryRow: { borderTopWidth: 1, borderTopColor: '#514D5A', paddingTop: 10,
+  chosen: { backgroundColor: theme.colors.panelSelected, borderColor: theme.colors.panelAccent },
+  choiceText: { color: theme.colors.panelText, ...theme.type.secondary, fontWeight: '600' },
+  summaryRow: { borderTopWidth: 1, borderTopColor: theme.colors.panelLine, paddingTop: 10,
     flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
-  historyRow: { borderTopWidth: 1, borderTopColor: '#514D5A', paddingTop: 10, gap: 3 },
-  error: { color: '#FFB4AB', fontSize: 13, lineHeight: 18 },
+  historyRow: { borderTopWidth: 1, borderTopColor: theme.colors.panelLine, paddingTop: 10, gap: 3 },
+  error: { color: theme.colors.panelError, ...theme.type.caption },
 });

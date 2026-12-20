@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { EntrySheet } from '@/ui/EntrySheet';
+import { typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { loadMoodEntries } from './loadMoodEntries';
@@ -21,38 +22,27 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 
 export function MoodEntryDetail({ entry, onClose }: { entry: RatingEntry; onClose: () => void }) {
   const values = entry.values;
-  return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-    <SafeAreaView style={styles.overlay}>
-      <View style={styles.sheet}>
-        <Text style={styles.brand}>Moodi</Text>
-        <Text accessibilityRole="header" style={styles.sheetTitle}>Mood entry saved</Text>
-        <ScrollView contentContainerStyle={styles.sheetScroll} showsVerticalScrollIndicator>
-          <View style={styles.detailCard}>
-            <View style={styles.moodHeader}><View style={styles.moodIcon}><MoodiWave width={22} /></View>
-              <Text style={styles.moodTitle}>Whole-day mood</Text>
-              {values.mood_value !== null ? <Score value={values.mood_value} />
-                : values.mood_label ? <Text style={styles.moodLabel}>{values.mood_label}</Text> : null}
-            </View>
-            <View style={styles.dateRow}><Text style={styles.dateText}>{entryTimeLabel(entry)}</Text>
-              <Text style={styles.zoneText}>{entryOffsetLabel(entry)}</Text></View>
-            {values.energy_value != null ? <DetailRow label="Energy" value={`${values.energy_value} / 10`} /> : null}
-            {values.motivation_value != null ? <DetailRow label="Motivation" value={`${values.motivation_value} / 10`} /> : null}
-            {values.sleep_quality_value != null ? <DetailRow label="Sleep quality" value={`${values.sleep_quality_value} / 10`} /> : null}
-            {values.feeling_intensity != null ? <DetailRow label="Feeling intensity" value={`${values.feeling_intensity} / 10`} /> : null}
-            {entry.adaptive || hasMoodSummaryContent(values) ? <MoodConversationSummary
-              key={`${entry.id}:${entry.revision}`} entry={entry} /> : null}
-            {values.session_note ? <View style={styles.reflectionRow}>
-              <Text style={styles.detailLabel}>For your next session</Text>
-              <Text style={styles.reflectionText}>{values.session_note}</Text>
-            </View> : null}
-          </View>
-        </ScrollView>
-        <Pressable accessibilityRole="button" accessibilityLabel="Done viewing mood entry" onPress={onClose} style={styles.done}>
-          <Text style={styles.doneText}>Done ✓</Text>
-        </Pressable>
+  return <EntrySheet title="Mood entry saved" doneLabel="Done viewing mood entry" onClose={onClose}>
+    <View style={styles.detailCard}>
+      <View style={styles.moodHeader}><View style={styles.moodIcon}><MoodiWave color={theme.colors.accent} width={22} /></View>
+        <Text style={styles.moodTitle}>Whole-day mood</Text>
+        {values.mood_value !== null ? <Score value={values.mood_value} />
+          : values.mood_label ? <Text style={styles.moodLabel}>{values.mood_label}</Text> : null}
       </View>
-    </SafeAreaView>
-  </Modal>;
+      <View style={styles.dateRow}><Text style={styles.dateText}>{entryTimeLabel(entry)}</Text>
+        <Text style={styles.zoneText}>{entryOffsetLabel(entry)}</Text></View>
+      {values.energy_value != null ? <DetailRow label="Energy" value={`${values.energy_value} / 10`} /> : null}
+      {values.motivation_value != null ? <DetailRow label="Motivation" value={`${values.motivation_value} / 10`} /> : null}
+      {values.sleep_quality_value != null ? <DetailRow label="Sleep quality" value={`${values.sleep_quality_value} / 10`} /> : null}
+      {values.feeling_intensity != null ? <DetailRow label="Feeling intensity" value={`${values.feeling_intensity} / 10`} /> : null}
+      {entry.adaptive || hasMoodSummaryContent(values) ? <MoodConversationSummary
+        key={`${entry.id}:${entry.revision}`} entry={entry} /> : null}
+      {values.session_note ? <View style={styles.reflectionRow}>
+        <Text style={styles.detailLabel}>For your next session</Text>
+        <Text selectable style={typography.body}>{values.session_note}</Text>
+      </View> : null}
+    </View>
+  </EntrySheet>;
 }
 
 export function MoodEntriesSection({ refreshKey }: { refreshKey: number }) {
@@ -61,7 +51,7 @@ export function MoodEntriesSection({ refreshKey }: { refreshKey: number }) {
   const entries = confirmedMoodEntries(data ?? [], currentDayKey());
   const message = error instanceof Error ? error.message : error ? 'Could not load mood entries.' : null;
   return <View style={styles.section}>
-    <Text style={styles.sectionTitle}>MOOD ENTRIES</Text>
+    <Text accessibilityRole="header" style={typography.heading}>Mood entries</Text>
     {loading ? <ActivityIndicator accessibilityLabel="Loading mood entries" color={theme.colors.accent} /> : null}
     {message ? <View><Text style={styles.empty}>{message}</Text><Pressable accessibilityRole="button" onPress={retry}><Text style={styles.retry}>Try again</Text></Pressable></View> : null}
     {!loading && !error && !entries.length ? <Text style={styles.empty}>No mood entries recorded today.</Text> : null}
@@ -78,29 +68,23 @@ export function MoodEntriesSection({ refreshKey }: { refreshKey: number }) {
 }
 
 const styles = StyleSheet.create({
-  section: { gap: 10 }, sectionTitle: { fontSize: 12, fontWeight: '800', letterSpacing: 1, color: theme.colors.muted },
+  section: { gap: theme.spacing.small },
   entry: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.line, backgroundColor: theme.colors.surface, padding: 8, minHeight: 64 },
   pressed: { opacity: 0.7 }, scoreBadge: { width: 48, height: 48, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFE9FF' },
-  score: { fontSize: 23, fontWeight: '800', color: theme.colors.accent }, scoreOutOf: { fontSize: 11, fontWeight: '500' },
+  score: { ...theme.type.detail, color: theme.colors.accent }, scoreOutOf: { ...theme.type.caption, fontWeight: '500' },
   entryCopy: { flex: 1, gap: 3 }, entryDate: { fontSize: 13, fontWeight: '700', color: theme.colors.ink },
-  entryCaption: { fontSize: 12, color: theme.colors.muted }, chevron: { fontSize: 24, color: theme.colors.muted, paddingHorizontal: 6 },
+  entryCaption: { ...typography.caption }, chevron: { fontSize: 24, color: theme.colors.muted, paddingHorizontal: 6 },
   empty: { color: theme.colors.muted, fontSize: 13, lineHeight: 20 }, retry: { color: theme.colors.accent, fontWeight: '700', paddingVertical: 12 },
-  overlay: { flex: 1, justifyContent: 'center', padding: 16, backgroundColor: '#16131B99' },
-  sheet: { alignSelf: 'center', width: '100%', maxWidth: 420, maxHeight: '92%', minHeight: 380, backgroundColor: theme.colors.panel, borderRadius: 22, padding: 16, gap: 12 },
-  brand: { fontSize: 13, fontWeight: '800', color: theme.colors.panelText },
-  sheetTitle: { fontSize: 26, fontWeight: '800', letterSpacing: -0.7, color: theme.colors.panelText },
-  sheetScroll: { paddingBottom: 4 },
-  detailCard: { padding: 14, borderRadius: 16, borderWidth: 1, borderColor: '#4A4655', backgroundColor: '#2E2B36' },
-  moodHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingBottom: 14 },
-  moodIcon: { width: 40, height: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: '#403954' },
-  moodTitle: { flex: 1, fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
-  moodLabel: { flexShrink: 1, color: '#E0D2FF', fontSize: 16, fontWeight: '700', textAlign: 'right' },
-  dateRow: { borderTopWidth: 1, borderTopColor: '#514D5A', paddingVertical: 12, gap: 4 },
-  dateText: { color: '#DDD9E5', fontSize: 13, fontWeight: '700' }, zoneText: { color: '#C7C2D0', fontSize: 12 },
-  detailRow: { borderTopWidth: 1, borderTopColor: '#514D5A', flexDirection: 'row', gap: 12, paddingVertical: 11 },
-  reflectionRow: { borderTopWidth: 1, borderTopColor: '#514D5A', paddingVertical: 11, gap: 5 },
-  reflectionText: { color: '#FFFFFF', fontSize: 14, lineHeight: 20 },
-  detailLabel: { flex: 1, color: '#C7C2D0', fontSize: 13 }, detailValue: { flex: 1, color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
-  done: { borderRadius: 11, minHeight: 48, backgroundColor: '#C9B7FF', alignItems: 'center', justifyContent: 'center' },
-  doneText: { color: '#272032', fontWeight: '800', fontSize: 15 },
+  detailCard: { gap: theme.spacing.tiny },
+  moodHeader: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, paddingBottom: theme.spacing.small },
+  moodIcon: { width: 36, height: 36, borderRadius: theme.radius.small, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.soft },
+  moodTitle: { ...typography.card, flex: 1 },
+  moodLabel: { ...typography.card, color: theme.colors.accent, flexShrink: 1, textAlign: 'right' },
+  dateRow: { borderTopWidth: 1, borderTopColor: theme.colors.line, paddingVertical: theme.spacing.small, gap: theme.spacing.tiny },
+  dateText: { ...typography.secondary, color: theme.colors.ink, fontWeight: '600' },
+  zoneText: typography.caption,
+  detailRow: { borderTopWidth: 1, borderTopColor: theme.colors.line, flexDirection: 'row', gap: theme.spacing.compact, paddingVertical: theme.spacing.small },
+  reflectionRow: { borderTopWidth: 1, borderTopColor: theme.colors.line, paddingVertical: theme.spacing.small, gap: theme.spacing.tiny },
+  detailLabel: { ...typography.secondary, flexGrow: 1 },
+  detailValue: { ...typography.card, flexShrink: 1 },
 });

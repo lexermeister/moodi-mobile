@@ -1,5 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { TimelineMarker } from './TimelineMarker';
 
@@ -35,8 +36,8 @@ export function JourneySessionCard({ variant, title, subtitle, action, status, a
     </TimelineMarker>
     <View style={[styles.card, upcoming && styles.upcomingCard]}>
       <View style={styles.copy}>
-        <Text style={[styles.title, past && styles.pastTitle]}>{title}</Text>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        <Text style={[typography.card, !past && styles.emphasis]}>{title}</Text>
+        {subtitle ? <Text style={typography.secondary}>{subtitle}</Text> : null}
         {action ? <Text style={styles.action}>{action}</Text> : null}
         {status ? <Text style={styles.status}>{status}</Text> : null}
       </View>
@@ -46,22 +47,22 @@ export function JourneySessionCard({ variant, title, subtitle, action, status, a
 }
 
 const styles = StyleSheet.create({
-  session: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  session: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact },
   pressed: { opacity: 0.65 },
   icon: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#F0EFF4',
     alignItems: 'center', justifyContent: 'center' },
   upcomingIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: theme.colors.lavender },
-  recentIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#E5F4ED' },
+  recentIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: theme.colors.successSurface },
   card: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small,
     marginVertical: theme.spacing.small, paddingHorizontal: theme.spacing.medium, paddingVertical: 12,
     borderRadius: theme.radius.card, borderWidth: 1, borderColor: theme.colors.line, backgroundColor: theme.colors.surface },
   upcomingCard: { marginTop: 0, borderColor: theme.colors.lavender, backgroundColor: theme.colors.soft },
-  copy: { flex: 1, minWidth: 0, gap: 3 },
-  title: { fontSize: 18, lineHeight: 23, fontWeight: '700', color: theme.colors.ink },
-  pastTitle: { fontSize: 16, lineHeight: 21 },
-  subtitle: { fontSize: 14, lineHeight: 20, color: theme.colors.muted },
-  action: { marginTop: 3, color: theme.colors.accent, fontSize: 15, lineHeight: 20, fontWeight: '700' },
-  status: { color: theme.colors.accent, fontSize: 14, lineHeight: 18, fontWeight: '600' },
-  arrow: { alignSelf: 'flex-start', fontSize: 24, lineHeight: 21, color: theme.colors.muted },
+  copy: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
+  emphasis: { fontWeight: '700' },
+  action: { ...theme.type.label, marginTop: theme.spacing.tiny, color: theme.colors.accent },
+  status: { ...theme.type.caption, fontWeight: '600', alignSelf: 'flex-start', color: theme.colors.accent,
+    backgroundColor: theme.colors.soft, borderRadius: theme.radius.small, overflow: 'hidden',
+    paddingHorizontal: theme.spacing.small, paddingVertical: theme.spacing.tiny, marginTop: theme.spacing.tiny },
+  arrow: { fontSize: 22, lineHeight: 26, color: theme.colors.muted },
   upcomingArrow: { color: theme.colors.accent },
 });

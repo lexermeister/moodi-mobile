@@ -1,4 +1,5 @@
-import { PracticeButton, PracticeSummary, practiceStyles } from './PracticeUI';
+import { Button } from '@/ui/components';
+import { PracticeSummary, practiceStyles } from './PracticeUI';
 import { useEffect, useRef, useState } from 'react';
 import { SymbolView } from 'expo-symbols';
 import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
@@ -142,37 +143,37 @@ export function PracticeActionFlow({ actionId, initialAttemptId, onClose, onSave
     : step === 'notes' ? 'Anything you noticed?' : 'Did I get that right?';
   const footer = !action ? null :
     step === 'agreement' ? <>
-      <PracticeButton label={attempt?.status === 'draft' ? 'Resume practice →' : action ? `${practiceTitle(action.settings) === 'Practice breathing' ? 'Log breathing practice' : 'Log relaxation practice'} →` : 'Log practice →'}
+      <Button agent label={attempt?.status === 'draft' ? 'Resume practice →' : action ? `${practiceTitle(action.settings) === 'Practice breathing' ? 'Log breathing practice' : 'Log relaxation practice'} →` : 'Log practice →'}
             disabled={busy || action.state !== 'active'} onPress={() => void go(attempt?.status === 'draft' ? data.current_step : 'choice')} />
 </> :
     step === 'choice' ? <>
-      <PracticeButton label="Start timer →" disabled={busy} onPress={() => void startTimer()} />
-          <PracticeButton label="Tell you how it went" secondary disabled={busy} onPress={() => void go('outcome')} />
+      <Button agent label="Start timer →" disabled={busy} onPress={() => void startTimer()} />
+          <Button agent label="Tell you how it went" secondary disabled={busy} onPress={() => void go('outcome')} />
 </> :
     step === 'timer' ? <>
-      <PracticeButton label={startedAt === null ? 'Resume timer' : 'Pause timer'} disabled={busy}
+      <Button agent label={startedAt === null ? 'Resume timer' : 'Pause timer'} disabled={busy}
             onPress={() => startedAt === null ? (setNow(Date.now()), setStartedAt(Date.now())) : void pauseTimer()} />
-          <PracticeButton label="Stop and tell you how it went →" secondary disabled={busy} onPress={() => void go('outcome', stopped())} />
+          <Button agent label="Stop and tell you how it went →" secondary disabled={busy} onPress={() => void go('outcome', stopped())} />
 </> :
     step === 'outcome' ? <>
-      <PracticeButton label="Continue →" disabled={busy || !data.outcome || parsePracticeMinutes(minutesInput) === undefined} onPress={() => void go('tension')} />
+      <Button agent label="Continue →" disabled={busy || !data.outcome || parsePracticeMinutes(minutesInput) === undefined} onPress={() => void go('tension')} />
 </> :
     step === 'tension' ? <>
-      <PracticeButton label="Continue →" disabled={busy} onPress={() => void go('notes')} />
+      <Button agent label="Continue →" disabled={busy} onPress={() => void go('notes')} />
 </> :
     step === 'notes' ? <>
-      <PracticeButton label="Review outcome →" disabled={busy} onPress={() => void go('review')} />
+      <Button agent label="Review outcome →" disabled={busy} onPress={() => void go('review')} />
 </> :
     step === 'review' ? <>
-      <PracticeButton label={busy ? 'Saving…' : 'Save outcome'} disabled={busy} onPress={() => {
+      <Button agent label={busy ? 'Saving…' : 'Save outcome'} disabled={busy} onPress={() => {
             void persist({ ...data, current_step: 'review' }, true).then(saved => { if (saved) onClose(); });
           }} />
 </> :
     null;
   return <View style={{ flex: 1 }}>
-    <View style={practiceStyles.header}><Text style={practiceStyles.brand}>Moodi</Text>
+    {step !== 'agreement' && attempt?.status !== 'confirmed' ? <View style={practiceStyles.header}>
       <Pressable accessibilityRole="button" disabled={busy} onPress={() => void close()} style={{ padding: 12 }}>
-        <Text style={practiceStyles.link}>Close</Text></Pressable></View>
+        <Text style={practiceStyles.link}>Save draft</Text></Pressable></View> : null}
     <ScrollView key={step} keyboardShouldPersistTaps="handled" contentContainerStyle={practiceStyles.content}>
       {step !== 'agreement' ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void back()} style={{ minHeight: 44, justifyContent: 'center' }}>
         <Text style={practiceStyles.link}>‹ Back</Text></Pressable> : null}
@@ -253,7 +254,7 @@ export function PracticeActionFlow({ actionId, initialAttemptId, onClose, onSave
           <Text style={practiceStyles.body}>{action.settings.technique ?? action.settings.exact_task}</Text>
           <PracticeSummary data={data} loggedAt={attempt?.status === 'confirmed' ? practiceLogTime(attempt) : new Date().toISOString()} />
         </> : null}
-      </> : <PracticeButton label="Retry loading practice" onPress={() => { setLoading(true); setError(null); setRetry(value => value + 1); }} />}
+      </> : <Button agent label="Retry loading practice" onPress={() => { setLoading(true); setError(null); setRetry(value => value + 1); }} />}
       {error ? <Text accessibilityRole="alert" style={practiceStyles.error}>{error}</Text> : null}
     </ScrollView>
     {!loading && action ? <View style={{ padding: 16, paddingTop: 8, gap: 10 }}>{footer}</View> : null}

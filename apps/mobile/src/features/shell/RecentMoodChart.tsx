@@ -34,12 +34,12 @@ export function RecentMoodChart({ refreshKey }: { refreshKey: number }) {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: '#F5F2FA', borderWidth: 1, borderColor: theme.colors.line, borderRadius: 18, padding: 16, gap: 6 },
-  title: { color: theme.colors.ink, fontSize: 16, fontWeight: '700' },
-  caption: { color: theme.colors.muted, fontSize: 12 },
-  chart: { flexDirection: 'row', marginTop: 8, height: 108, gap: 8 },
+  card: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.line, borderRadius: theme.radius.card, padding: theme.spacing.medium, gap: theme.spacing.tiny },
+  title: { color: theme.colors.ink, ...theme.type.section },
+  caption: { color: theme.colors.muted, ...theme.type.caption },
+  chart: { flexDirection: 'row', marginTop: 8, minHeight: 108, gap: 8 },
   axis: { width: 22, height: 84, justifyContent: 'space-between', alignItems: 'flex-end' },
-  tick: { fontSize: 10, color: theme.colors.muted, lineHeight: 12 },
+  tick: { ...theme.type.caption, color: theme.colors.muted },
   plot: { flex: 1 },
   grid: { position: 'absolute', left: 0, right: 0, top: 0, height: 84, justifyContent: 'space-between' },
   line: { height: 1, backgroundColor: theme.colors.line },
@@ -47,8 +47,8 @@ const styles = StyleSheet.create({
   column: { flex: 1, alignItems: 'center', gap: 5 },
   track: { height: 84, width: '100%', maxWidth: 24, borderRadius: 7, backgroundColor: '#EDE7F7', justifyContent: 'flex-end', overflow: 'hidden' },
   bar: { width: '100%', borderRadius: 7, backgroundColor: '#AD96EA' },
-  day: { fontSize: 11, color: theme.colors.muted },
-  message: { color: theme.colors.muted, fontSize: 12, lineHeight: 18, marginTop: 4 },
+  day: { ...theme.type.caption, color: theme.colors.muted },
+  message: { color: theme.colors.muted, ...theme.type.caption, marginTop: 4 },
   retry: { minHeight: 44, justifyContent: 'center' },
   retryText: { color: theme.colors.accent, fontWeight: '600' },
 });

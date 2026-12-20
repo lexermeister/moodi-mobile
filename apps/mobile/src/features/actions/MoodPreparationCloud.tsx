@@ -1,3 +1,4 @@
+import { theme } from '@/ui/theme';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet, Text, View } from 'react-native';
 
@@ -72,8 +73,8 @@ const styles = StyleSheet.create({
     shadowColor: '#110A24', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.12, shadowRadius: 24, elevation: 3 },
   eyebrow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   statusDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#756092' },
-  eyebrowText: { color: '#746287', fontSize: 10, fontWeight: '800', letterSpacing: 1.6 },
-  title: { color: '#30243F', fontSize: 27, lineHeight: 33, fontWeight: '700', letterSpacing: -0.8 },
+  eyebrowText: { color: '#746287', fontSize: 13, fontWeight: '600', letterSpacing: 0.4 },
+  title: { color: '#30243F', ...theme.type.detail },
   copy: { color: '#675777', fontSize: 14, lineHeight: 21 },
   typing: { flexDirection: 'row', gap: 5, paddingTop: 2 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#8B70AB' },

@@ -26,5 +26,5 @@ export function ReviewSessionTodo({ recording, status }: {
 }
 
 const styles = StyleSheet.create({
-  retry: { minHeight: 44, justifyContent: 'center' }, retryText: { color: theme.colors.accent, fontSize: 12 },
+  retry: { minHeight: 44, justifyContent: 'center' }, retryText: { color: theme.colors.accent, ...theme.type.label },
 });

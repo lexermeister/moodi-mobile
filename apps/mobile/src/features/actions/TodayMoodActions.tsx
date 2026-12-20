@@ -111,7 +111,7 @@ export function TodayMoodActions({ result, refreshKey }: {
 }
 
 const styles = StyleSheet.create({
-  preference: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 10 },
-  control: { minHeight: 44, justifyContent: 'center' },
-  controlLabel: { fontSize: 14, fontWeight: '700', color: theme.colors.accent },
+  preference: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: theme.spacing.compact },
+  control: { minHeight: theme.control.target, justifyContent: 'center' },
+  controlLabel: { ...theme.type.label, color: theme.colors.accent },
 });

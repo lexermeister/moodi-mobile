@@ -143,12 +143,12 @@ export function TodoSetupCard({ candidate, recordingId, draftId, sourceVersion, 
         disabled={busy} onPress={() => setEditingText(true)} /> : null}
     </>}
     {candidate.timing ? <Text style={typography.body}>Agreed timing · {candidate.timing}</Text> : null}
-    {onViewSource ? <Button label="View transcript" secondary onPress={onViewSource} /> :
+    {onViewSource ? <Button label="View transcript" variant="tertiary" onPress={onViewSource} /> :
       <Text style={typography.body}>“{candidate.source_excerpt}”</Text>}
     {status === 'needs_setup' || status === 'active' ? <View style={styles.date}>
       <SessionDateTimeFields ref={fields} dateOnly dateOptional dateLabel="Due date (optional)"
         schedule={{ date: dueDate, time: null }} onChange={({ date }) => setDueDate(date)} disabled={busy} />
-      {dueDate ? <Button label="Clear due date" secondary disabled={busy} onPress={() => setDueDate('')} /> : null}
+      {dueDate ? <Button label="Clear due date" variant="tertiary" disabled={busy} onPress={() => setDueDate('')} /> : null}
     </View> : null}
     {status === 'active' ? <Text style={typography.body}>Added</Text> : null}
     {status === 'not_added' ? <Text style={typography.body}>Skipped</Text> : null}

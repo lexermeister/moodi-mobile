@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { theme } from '@/ui/theme';
 import { MoodScaleInput } from './MoodScaleInput';
 import { SCORE_MAX, SCORE_MIN } from './ratingDomain';
 
@@ -11,14 +12,14 @@ const thumbSize = 24;
 
 const palettes = {
   dark: {
-    surface: '#2C2736', highlight: '#383044', border: '#4C4258', text: '#F8F3FF',
-    muted: '#C8BCD5', rail: '#4A4055', accent: '#DBC7FF', onAccent: '#2C1D41',
-    error: '#FFB4AB',
+    surface: theme.colors.panelSurface, highlight: theme.colors.panelSelected, border: theme.colors.panelLine,
+    text: theme.colors.panelText, muted: theme.colors.panelMuted, rail: theme.colors.panelLine,
+    accent: theme.colors.panelAccent, onAccent: theme.colors.panelInk, error: theme.colors.panelError,
   },
   light: {
-    surface: '#FCF9FF', highlight: '#F3EDFC', border: '#E6DFED', text: '#282233',
-    muted: '#655A73', rail: '#EAE2F1', accent: '#6743A6', onAccent: '#FFFFFF',
-    error: '#9D2B35',
+    surface: theme.colors.surface, highlight: theme.colors.soft, border: theme.colors.line,
+    text: theme.colors.ink, muted: theme.colors.muted, rail: theme.colors.line,
+    accent: theme.colors.accent, onAccent: theme.colors.surface, error: theme.colors.error,
   },
 };
 
@@ -158,11 +159,11 @@ const styles = StyleSheet.create({
   headingCopy: { flex: 1, gap: 3 },
   label: { fontSize: 15, fontWeight: '700' },
   description: { fontSize: 14, lineHeight: 20, marginTop: 5 },
-  caption: { fontSize: 12, lineHeight: 16 },
+  caption: { ...theme.type.caption },
   readout: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
   score: { fontSize: 30, letterSpacing: -1.3, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  prominentScore: { fontSize: 48, letterSpacing: -2.5 },
-  outOf: { fontSize: 12, fontWeight: '600' },
+  prominentScore: { fontSize: 36, letterSpacing: -1 },
+  outOf: { ...theme.type.caption, fontWeight: '600' },
   control: { height: controlHeight, marginTop: 2, direction: 'ltr' },
   trackLayout: { position: 'absolute', top: 0, bottom: 0, left: thumbSize / 2, right: thumbSize / 2, justifyContent: 'center' },
   track: { height: 11, borderRadius: 6 },
@@ -176,7 +177,7 @@ const styles = StyleSheet.create({
   endpoint: { flex: 1, gap: 2 },
   rightEndpoint: { alignItems: 'flex-end' },
   rightText: { textAlign: 'right' },
-  anchorNumber: { fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  anchorNumber: { ...theme.type.caption, fontWeight: '700', fontVariant: ['tabular-nums'] },
   directEntry: { marginTop: 3, gap: 3 },
   entryToggle: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
   entryAction: { fontSize: 13, fontWeight: '700' },

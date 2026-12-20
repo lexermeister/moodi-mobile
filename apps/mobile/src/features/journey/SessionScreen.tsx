@@ -50,12 +50,12 @@ export function SessionScreen() {
     if (recording?.processingStatus === 'local') generateInsights(recording);
   }, [generateInsights, recording]);
 
+  const navigation = <SessionBack label={returnsToMoodi ? 'Back to Moodi' : returnsToToday ? 'Back to Today' : 'Timeline'} onPress={back} />;
   return <SafeAreaView style={styles.page}>
-    <View style={styles.navigation}>
-      <SessionBack label={returnsToMoodi ? 'Back to Moodi' : returnsToToday ? 'Back to Today' : 'Timeline'} onPress={back} />
-    </View>
-    {library.isLoading ? <ActivityIndicator color={theme.colors.accent} accessibilityLabel="Loading session" /> :
-      recording ? <JourneySummary
+    {library.isLoading ? <SessionReviewLayout navigation={navigation}>
+      <ActivityIndicator color={theme.colors.accent} accessibilityLabel="Loading session" />
+    </SessionReviewLayout> : recording ? <JourneySummary
+        navigation={navigation}
         key={`${recording.id}:${recording.backendRecordingId ?? ''}:${recording.sessionInsights?.draft_id ?? ''}:${recording.sessionInsights?.source_version ?? ''}`}
         recording={recording}
         onClose={finishReview}
@@ -68,7 +68,7 @@ export function SessionScreen() {
         initialActivityCandidateId={activityCandidateId}
         recordingDetails={<RecordingDetails recording={recording} />}
         transcript={<Transcript recording={recording} />}
-      /> : <SessionReviewLayout>
+      /> : <SessionReviewLayout navigation={navigation}>
         <Text accessibilityRole="header" style={typography.title}>Session unavailable</Text>
       </SessionReviewLayout>}
   </SafeAreaView>;
@@ -106,7 +106,7 @@ function RecordingDetails({ recording }: { recording: RecordingMetadata }) {
     {optionsOpen ? <View style={styles.recording}>
       {showRefresh ? <Button secondary label="Refresh insights" disabled={busy} onPress={() => library.generateInsights(recording)} /> : null}
       {canPlay ? <Button secondary label="Export recording" disabled={busy || isProcessing(recording)} onPress={() => void library.shareRecording(recording)} /> : null}
-      <Button secondary label={isPrivateSession() ? 'Remove from history' : recording.demoCase ? 'Delete demo session' : 'Delete recording'} disabled={busy || isProcessing(recording)}
+      <Button variant="destructive" label={isPrivateSession() ? 'Remove from history' : recording.demoCase ? 'Delete demo session' : 'Delete recording'} disabled={busy || isProcessing(recording)}
         onPress={() => Alert.alert(isPrivateSession() ? 'Remove from history?' : recording.demoCase ? 'Delete demo session?' : 'Delete recording?',
           isPrivateSession() ? 'This hides the session across devices. Audio, summaries, and linked actions stay on the server.'
             : recording.demoCase ? 'This removes the saved demo session from this device.'
@@ -128,8 +128,7 @@ function Transcript({ recording }: { recording: RecordingMetadata }) {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: theme.colors.surface },
-  navigation: { paddingHorizontal: theme.spacing.large, borderBottomWidth: 1, borderBottomColor: theme.colors.line },
+  page: { flex: 1, backgroundColor: theme.colors.background },
   recording: { gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   icon: {
@@ -137,8 +136,8 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.soft,
   },
   copy: { flex: 1 },
-  label: { fontSize: 15, fontWeight: '700', color: theme.colors.ink },
-  meta: { fontSize: 13, color: theme.colors.muted },
+  label: typography.card,
+  meta: typography.caption,
   options: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   optionsText: { fontSize: 13, fontWeight: '700', color: theme.colors.accent },
   turn: { borderTopWidth: 1, borderTopColor: theme.colors.line, paddingVertical: 10, gap: 4 },

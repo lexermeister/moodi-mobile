@@ -1,3 +1,5 @@
+import { Button } from '@/ui/components';
+import { theme } from '@/ui/theme';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { confirmRatingEntry, listRatingEntries, prepareMoodSummary, saveRatingEntryDraft } from './actionsApi';
@@ -169,28 +171,28 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
       <Pressable accessibilityRole="button" accessibilityLabel={`Save ${label} and continue`} disabled={locked} onPress={() => next()}
         style={[styles.send, locked && styles.disabled]}><Text style={styles.sendText}>↑</Text></Pressable></View>;
   const button = (label: string, press: () => void, secondary = false, disabled = false) =>
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={press}
-      style={[styles.button, secondary && styles.secondary, disabled && styles.disabled]}>
-      <Text style={[styles.buttonText, secondary && styles.light]}>{label}</Text>
-    </Pressable>;
+    <View style={secondary ? styles.optional : styles.main}>
+      <Button agent variant={secondary ? 'tertiary' : 'primary'} label={label} disabled={disabled} onPress={press} />
+    </View>;
   const reviewItem = (label: string, answer: string) => <View key={label} style={styles.reviewRow}>
     <View style={styles.answer}><Text style={styles.hint}>{label}</Text><Text style={styles.body}>{answer}</Text></View>
   </View>;
   return <View style={styles.root}>
-    <View style={styles.header}><Text style={styles.brand}>Moodi</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Save and close mood check-in" disabled={busy}
-        onPress={() => void finish(false)}><Text style={styles.edit}>Save & close</Text></Pressable>
+    <View style={styles.header}>
+      {prepared && (stepIndex > 0 || step === 'reflection') ? <Pressable accessibilityRole="button"
+        onPress={() => move(adaptive && step === 'review' ? reviewBack : steps[stepIndex - 1] ?? 'mood')} disabled={locked}>
+        <Text style={styles.edit}>{step === 'reflection' ? '‹ Back to ratings' : '‹ Back'}</Text>
+      </Pressable> : null}
+      <Pressable style={styles.save} accessibilityRole="button" accessibilityLabel="Save and close mood check-in" disabled={busy}
+        onPress={() => void finish(false)}><Text style={styles.edit}>Save draft</Text></Pressable>
     </View>
     {!prepared ? <MoodPreparationWait preparation={preparation} onRetry={retryPreparation} onContinueWithoutAI={() => setContinueWithoutAI(true)} /> : step === 'reflection' ?
       <MoodReflectionStep key={reflectionKey} actionId={action.id} entryId={entryId} writer={writer}
         values={values} initial={initialReflection} timeZone={zone} preparation={preparation} ratingPrompt={ratingPrompt}
         manual={continueWithoutAI || (preparation?.status === 'unavailable' && !initialReflection)}
         locked={locked} error={error} update={update}
-        onBack={() => move(steps[stepIndex - 1] ?? 'mood')}
         onReview={answers => reviewFrom('reflection', answers)} /> : <>
     <ScrollView key={step} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-      {stepIndex > 0 ? <Pressable accessibilityRole="button" onPress={() => move(adaptive && step === 'review' ? reviewBack : steps[stepIndex - 1])} disabled={locked}>
-        <Text style={styles.edit}>‹ Back</Text></Pressable> : null}
       {step === 'mood' ? <>
         <Pressable accessibilityRole="button" accessibilityLabel="Edit entry date and time" onPress={() => setEditingDate(value => !value)} style={styles.dateChip}>
           <Text style={styles.dateText}>▣  {dateLabel(values)}  ✎</Text>
@@ -198,9 +200,7 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
         {editingDate ? <View style={styles.dateEditor}>
           <TextInput accessibilityLabel="Entry date" value={dateInput} onChangeText={setDateInput} placeholder="YYYY-MM-DD" placeholderTextColor="#AAA5B5" style={styles.dateField} />
           <TextInput accessibilityLabel="Entry time" value={timeInput} onChangeText={setTimeInput} placeholder="HH:MM" placeholderTextColor="#AAA5B5" style={styles.dateField} />
-          <Pressable accessibilityRole="button" disabled={locked} onPress={() => void saveDate()} style={styles.button}>
-            <Text style={styles.buttonText}>Save date and time</Text>
-          </Pressable>
+          <Button agent disabled={locked} label="Save date and time" onPress={() => void saveDate()} />
           {dateError ? <Text accessibilityRole="alert" style={styles.error}>{dateError}</Text> : null}
         </View> : null}
       </> : !adaptive && step !== 'additional_ratings' ? <Text style={styles.savedBadge}>✓  Mood saved{values.mood_value !== null ? ` · ${values.mood_value}/10` : ''}</Text> : null}
@@ -264,10 +264,10 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
     <View style={styles.footer}>
       {step === 'review' ? <>
         {button(adaptive ? 'Edit ratings' : 'Edit entry', () => move('mood'), true, locked)}
-        <Pressable accessibilityRole="button" disabled={busy || missingMood}
-          onPress={() => void finish(true)} style={[styles.button, (busy || missingMood) && styles.disabled]}>
-          <Text style={styles.buttonText}>{confirmAttempted ? 'Retry confirmation' : adaptive ? 'Finish check-in' : 'Confirm entry ✓'}</Text>
-        </Pressable>
+        <View style={styles.main}>
+          <Button agent label={confirmAttempted ? 'Retry confirmation' : adaptive ? 'Finish check-in' : 'Confirm entry ✓'}
+            disabled={busy || missingMood} onPress={() => void finish(true)} />
+        </View>
       </> : adaptive ? <>
         {lastRating ? button('Review check-in', () => reviewFrom(step, captureReflectionDraft(values)), true, locked || missingMood) : null}
         {!confirmAttempted ? button('Continue', () => next(), false, locked || missingMood) : null}
@@ -282,26 +282,26 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 }, header: { paddingHorizontal: 16, paddingTop: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  brand: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 }, edit: { color: '#C9B7FF', paddingVertical: 10, fontWeight: '700', fontSize: 12 },
-  content: { padding: 16, gap: 14, paddingBottom: 24 }, title: { color: '#FAF9FF', fontSize: 25, fontWeight: '800', letterSpacing: -0.7 },
-  body: { color: '#D4D0DD', fontSize: 14, lineHeight: 21 }, hint: { color: '#B9B4C7', fontSize: 12, lineHeight: 18 },
+  root: { flex: 1 }, header: { paddingHorizontal: 16, paddingTop: theme.spacing.tiny, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
+  save: { marginLeft: 'auto' },
+  edit: { color: theme.colors.panelAccent, paddingVertical: theme.spacing.compact, ...theme.type.label },
+  content: { padding: 16, gap: theme.spacing.compact, paddingBottom: 24 }, title: { color: theme.colors.panelText, ...theme.type.detail },
+  body: { color: theme.colors.panelMuted, ...theme.type.body }, hint: { color: theme.colors.panelMuted, ...theme.type.caption },
   savedBadge: { alignSelf: 'flex-start', backgroundColor: '#2D473D', color: '#ACE3C8', fontWeight: '800', overflow: 'hidden', paddingHorizontal: 11, paddingVertical: 8, borderRadius: 16 },
-  dateChip: { alignSelf: 'flex-start', borderWidth: 1, borderColor: '#4A4655', backgroundColor: '#2E2B36', padding: 12, borderRadius: 24 },
-  dateText: { color: '#D4D0DD', fontWeight: '700', fontSize: 13 }, dateEditor: { gap: 8 },
-  dateField: { borderWidth: 1, borderColor: '#55515F', borderRadius: 10, color: '#FFFFFF', paddingHorizontal: 12, minHeight: 42 },
-  inputRow: { flexDirection: 'row', gap: 6 }, input: { flex: 1, borderWidth: 1, borderColor: '#55515F', borderRadius: 12, paddingHorizontal: 14, minHeight: 48, color: '#FFFFFF', fontSize: 15 },
-  send: { width: 47, minHeight: 48, borderRadius: 12, backgroundColor: '#C9B7FF', alignItems: 'center', justifyContent: 'center' },
-  sendText: { color: '#24212E', fontSize: 25 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, borderColor: '#55515F', paddingHorizontal: 13, paddingVertical: 9, borderRadius: 22 }, selected: { backgroundColor: '#C9B7FF' },
-  selectedText: { color: '#24212E', fontWeight: '700' }, review: { padding: 14, backgroundColor: '#2E2B36', borderRadius: 15, gap: 4, borderWidth: 1, borderColor: '#4A4655' },
-  reviewMood: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingBottom: 12 }, waveIcon: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#403954' },
-  reviewMoodTitle: { flex: 1, color: '#FFFFFF', fontSize: 13, fontWeight: '700' }, reviewScore: { color: '#C9B7FF', fontSize: 28, fontWeight: '800' }, reviewOutOf: { color: '#D4D0DD', fontSize: 12, fontWeight: '500' },
-  reviewDate: { color: '#C7C2D0', fontSize: 12, paddingVertical: 9, borderTopWidth: 1, borderTopColor: '#514D5A' },
-  reviewRow: { flexDirection: 'row', gap: 10, alignItems: 'center', borderTopWidth: 1, borderTopColor: '#514D5A', paddingVertical: 9 },
-  answer: { flex: 1, gap: 2 }, footer: { padding: 12, flexDirection: 'row', gap: 7, borderTopWidth: 1, borderColor: '#423E4C' },
-  button: { flex: 1, minHeight: 45, borderRadius: 10, backgroundColor: '#C9B7FF', padding: 8, alignItems: 'center', justifyContent: 'center' },
-  secondary: { flex: 0, minWidth: 69, borderWidth: 1, borderColor: '#514B63', backgroundColor: 'transparent' },
-  buttonText: { color: '#24212E', fontSize: 13, fontWeight: '800', textAlign: 'center' }, light: { color: '#F8F7FB' },
-  disabled: { opacity: 0.4 }, error: { color: '#FFB4AB', fontSize: 13 },
+  dateChip: { alignSelf: 'flex-start', borderWidth: 1, borderColor: theme.colors.panelLine, backgroundColor: theme.colors.panelSurface, padding: 12, borderRadius: 24 },
+  dateText: { color: theme.colors.panelMuted, fontWeight: '700', fontSize: 13 }, dateEditor: { gap: 8 },
+  dateField: { borderWidth: 1, borderColor: theme.colors.panelLine, borderRadius: 10, color: theme.colors.panelText, paddingHorizontal: 12, minHeight: theme.control.target, fontSize: theme.type.body.fontSize },
+  inputRow: { flexDirection: 'row', gap: 6 }, input: { flex: 1, borderWidth: 1, borderColor: theme.colors.panelLine, borderRadius: 12, paddingHorizontal: 14, minHeight: 48, color: theme.colors.panelText, fontSize: theme.type.body.fontSize },
+  send: { width: 47, minHeight: 48, borderRadius: 12, backgroundColor: theme.colors.panelAccent, alignItems: 'center', justifyContent: 'center' },
+  sendText: { color: theme.colors.panelInk, fontSize: 25 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { minHeight: theme.control.target, justifyContent: 'center', borderWidth: 1, borderColor: theme.colors.panelLine, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 22 }, selected: { backgroundColor: theme.colors.panelAccent },
+  selectedText: { color: theme.colors.panelInk, fontWeight: '700' }, review: { padding: 14, backgroundColor: theme.colors.panelSurface, borderRadius: 15, gap: 4, borderWidth: 1, borderColor: theme.colors.panelLine },
+  reviewMood: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingBottom: 12 }, waveIcon: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.panelSelected },
+  reviewMoodTitle: { flex: 1, color: theme.colors.panelText, ...theme.type.secondary, fontWeight: '600' }, reviewScore: { color: theme.colors.panelAccent, fontSize: 28, fontWeight: '800' }, reviewOutOf: { color: theme.colors.panelMuted, ...theme.type.caption, fontWeight: '500' },
+  reviewDate: { color: theme.colors.panelMuted, ...theme.type.caption, paddingVertical: 9, borderTopWidth: 1, borderTopColor: theme.colors.panelLine },
+  reviewRow: { flexDirection: 'row', gap: 10, alignItems: 'center', borderTopWidth: 1, borderTopColor: theme.colors.panelLine, paddingVertical: 9 },
+  answer: { flex: 1, gap: 2 }, footer: { padding: theme.spacing.compact, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny, borderTopWidth: 1, borderColor: theme.colors.panelLine },
+  main: { flex: 1, minWidth: 92 },
+  optional: { flexShrink: 1, minWidth: 52 },
+  disabled: { opacity: 0.4 }, error: { color: theme.colors.panelError, fontSize: 13 },
 });

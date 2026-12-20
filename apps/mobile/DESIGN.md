@@ -1,0 +1,55 @@
+# Moodi interface
+
+Start with the screen's job. Today holds pending work, Journey is a history of completed moments, and Me holds personal information. Keep reading and decisions on the light canvas. The dark sheet and lavender wave belong to work Moodi is coordinating, such as recording or a guided check-in.
+
+## Build a screen
+
+Use [theme.ts](src/ui/theme.ts) for values, [components.tsx](src/ui/components.tsx) for shared controls and text, and native system fonts. The role names below are the public vocabulary. Change a role at its source when the change should carry across the app.
+
+| Use | Text style | Size / line height |
+| --- | --- | --- |
+| One page title | `typography.title` | 28 / 34 |
+| Detail, sheet or review | `typography.detail` | 22 / 28 |
+| Section | `typography.heading` | 18 / 24 |
+| List item, card, summary topic | `typography.card` | 16 / 22 |
+| Paragraph, note or input | `typography.body` | 16 / 24 |
+| Control | `theme.type.label` | 15 / 20 |
+| Supporting information | `typography.secondary` | 14 / 20 |
+| Brief metadata | `typography.caption` | 13 / 18 |
+
+Keep native font scaling enabled. Let titles, button text and dates wrap. Reserve truncation for a preview whose full contents are reachable. Use a heading role for navigable headings. Pair a color or icon with a word, action label or accessible name.
+
+```tsx
+import { Button, Card, Page, typography } from '@/ui/components';
+
+<Page title="Today" subtitle={date}>
+  <Card>
+    <Text accessibilityRole="header" style={typography.card}>{title}</Text>
+    <Text style={typography.body}>{description}</Text>
+    <Button label="Continue" onPress={open} />
+    <Button variant="tertiary" label="Cancel" onPress={cancel} />
+  </Card>
+</Page>
+```
+
+- **Layout** — `Page` provides a scrolling tab body. Pass `back={{ label: '‹ Back', onPress: goBack }}` for a standalone detail page with its own insets. Use `SessionReviewLayout` for a fixed navigation row and optional decision footer, and `EntrySheet` for a scrollable journal detail with Done always available. Each area should have one owner for scrolling.
+- **Rhythm** — use `theme.spacing` from `tiny` (4), `small` (8), `compact` (12), `medium` (16), `large` (24) to `section` (32). Keep closely related lines together. Use a larger gap or divider between groups. Give related content one shared surface. Use `theme.radius` for small elements, buttons, cards, sheets and pills.
+- **Color** — `background`, `surface`, `ink`, `muted` and `line` are the reading palette. Use `accent` for interactive text, `lavender` under dark primary labels and `selected` for the active tab. Preserve existing activity, practice, success and error meanings. On a dark sheet use the `panel*` roles and the `agent` prop on buttons. Reserve amber for demo choices.
+- **Controls** — use one primary `Button` for the immediate decision. Use `secondary` for an alternative, `tertiary` for a quiet action or link, and `destructive` for removal. Keep confirmation and disabled states explicit. Give `IconButton` an action label. Standard controls are at least 48 high, with a minimum 44 × 44 target for compact controls. Preserve focus, pressed feedback and accessible names.
+- **States** — loading, partial results, empty history and failure are distinct. Retain available content on partial failure. Place an alert and retry beside affected content. Never infer completion from a pending action or a missing response.
+
+## Patterns to preserve
+
+- **Home** — pass only `pendingTodos` to Today. Keep open and overdue tasks visible. The original history feeds Journey, including the saved detail of completed tasks.
+- **Dock** — tabs overlay the page. `dockLayout(fontScale, bottomInset)` supplies the bottom offset and the clearance for the last scrollable item. `Page` reads `DockClearance` inside tabs. Apply the same value to the content padding of any custom tab scroll view. Keep the header and workspace controls in the safe area.
+- **Motion** — [useMoodiDockMotion](src/features/shell/useMoodiDockMotion.ts) drives the tabs, launcher, backdrop and sheet with one reversible timeline. Let the tabs move down before the launcher crosses their path. Measure the launcher lane inside the app frame. Retain one wave button with an expanded state and a clear action label. Reduced motion goes straight to the destination.
+- **Agent** — size the first prompt to its content. Keep consent and start together, with the demo choice separate. Reserve the top of a sheet for contextual actions like Back and Save draft. Keep longer check-ins scrollable with the keyboard up.
+- **Dismissal** — tap the launcher or backdrop, press Escape or use Android Back. The backdrop consumes the tap and the page stays out of the focus order until the sheet is gone. Restore the initiating control. Keep unfinished forms mounted while minimized and ask before switching tasks. Only explicit decisions may start or stop recording, confirm a check-in, complete a to-do or approve an action.
+- **Journal** — use one continuous rail. Each completed item gets one row with time, a single-line saved preview if available and an affordance when it opens. The detail keeps the original note. Session waypoints carry the review state. Scheduling and preparation remain distinct.
+- **Review** — keep the transcript, editor and original text accessible. `SummaryPoints` shows short summaries in full and expands the first section of longer summaries. Keep coverage warnings visible. Summary review and each action decision are independent. Reuse `ActionReviewButtons` for explicit add and skip decisions.
+
+## Exceptions and checks
+
+A running timer, score, chart tick, icon or calendar cell can require its own geometry. Keep ordinary text and controls on the scale. Document the constraint beside an exception and check it on a narrow screen. A new role belongs in the theme when several screens need the same thing.
+
+Run `npm run typecheck`, `npm run lint` and `npm test`. [Design tests](tests/designSystem.test.mjs) check reading hierarchy, contrast pairs and dock space. For visible changes, use fictional data through the real web entry at 320, 390–402 and desktop widths. Inspect larger text, keyboard navigation, reduced motion, the last scrollable row, empty and populated states, and both paths of consequential decisions. Verify hardware keyboard and safe-area behavior on devices before a native release.

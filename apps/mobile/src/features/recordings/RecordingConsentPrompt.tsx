@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
+import { Button } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { isSessionStarting } from '../journey/upcomingSessionDateTime';
 import { loadUpcomingSession } from '../journey/upcomingSessionStorage';
@@ -11,7 +12,7 @@ import { useRecordingAnnouncement } from './useRecordingAnnouncement';
 const consentLabel = 'Everyone agrees to be recorded';
 const consentError = 'Confirm that everyone agrees to be recorded.';
 
-export function RecordingConsentPrompt({ onDismiss }: { onDismiss: () => void }) {
+export function RecordingConsentPrompt({ onDismiss }: { onDismiss?: () => void }) {
   const library = useSharedRecordingLibrary();
   const [openedAt] = useState(() => new Date());
   const [appointmentStarting, setAppointmentStarting] = useState(false);
@@ -81,14 +82,8 @@ export function RecordingConsentPrompt({ onDismiss }: { onDismiss: () => void })
         <Text style={styles.copy}>{denialGuidance}</Text>
       </View>
       <View style={styles.actions}>
-        <Pressable accessibilityRole="button" onPress={onDismiss}
-          style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
-          <Text style={styles.secondaryText}>Not now</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={needsSettings ? () => void library.openSettings() : start}
-          style={({ pressed }) => [styles.startButton, pressed && styles.pressed]}>
-          <Text style={styles.startText}>{label}</Text>
-        </Pressable>
+        {onDismiss ? <Button agent variant="tertiary" label="Not now" onPress={onDismiss} /> : null}
+        <Button agent label={label} onPress={needsSettings ? () => void library.openSettings() : start} />
       </View>
     </>;
   }
@@ -129,15 +124,11 @@ export function RecordingConsentPrompt({ onDismiss }: { onDismiss: () => void })
       </Pressable>}
       {invalid ? <Text nativeID={errorId} accessibilityLiveRegion="assertive" style={styles.error}>{consentError}</Text> : null}
       <View style={styles.actions}>
-        <Pressable accessibilityRole="button" onPress={onDismiss}
-          style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
-          <Text style={styles.secondaryText}>Not now</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Start recording" onPress={start}
-          style={({ pressed }) => [styles.startButton, pressed && styles.pressed]}>
-          <Text style={styles.startText}>Start recording</Text>
-          <SymbolView name={{ ios: 'mic', android: 'mic', web: 'mic' }} size={18} tintColor="#282038" />
-        </Pressable>
+        {onDismiss ? <Button agent variant="tertiary" label="Not now" onPress={onDismiss} /> : null}
+        <View style={styles.primary}>
+          <Button agent label="Start recording" onPress={start}
+            icon={<SymbolView name={{ ios: 'mic', android: 'mic', web: 'mic' }} size={18} tintColor={theme.colors.panelInk} />} />
+        </View>
       </View>
     </View>
     {demoPicker}
@@ -149,34 +140,25 @@ const webCheckboxStyle = {
 } as const;
 
 const styles = StyleSheet.create({
-  message: { alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: '#2C2835', borderRadius: 13, padding: 12, gap: 4 },
-  title: { color: theme.colors.panelText, fontSize: 23, fontWeight: '700', letterSpacing: -0.45 },
-  copy: { color: theme.colors.panelMuted, fontSize: 15, lineHeight: 22 },
-  response: { alignSelf: 'flex-end', maxWidth: '100%', gap: 6 },
+  message: { gap: theme.spacing.tiny },
+  title: { ...theme.type.detail, color: theme.colors.panelText },
+  copy: { ...theme.type.body, color: theme.colors.panelMuted },
+  response: { gap: theme.spacing.compact },
   checkbox: {
     flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 48, paddingHorizontal: 11, paddingVertical: 8,
-    backgroundColor: '#3A324E', borderRadius: 12, borderWidth: 1, borderColor: 'transparent',
+    backgroundColor: theme.colors.panelSelected, borderRadius: 12, borderWidth: 1, borderColor: 'transparent',
   },
-  checkboxFocused: { borderColor: '#C6B4FF' },
-  checkboxInvalid: { borderColor: '#FFACBA' },
+  checkboxFocused: { borderColor: theme.colors.panelAccent },
+  checkboxInvalid: { borderColor: theme.colors.panelError },
   mark: {
     width: 19, height: 19, borderWidth: 1, borderColor: '#A59DAE', borderRadius: 3,
     alignItems: 'center', justifyContent: 'center', backgroundColor: '#282432',
   },
-  markChecked: { borderColor: '#C6B4FF', backgroundColor: '#C6B4FF' },
+  markChecked: { borderColor: theme.colors.panelAccent, backgroundColor: theme.colors.panelAccent },
   check: { color: '#282038', fontSize: 14, fontWeight: '700', lineHeight: 16 },
-  consentText: { color: theme.colors.panelText, flexShrink: 1, fontSize: 15 },
-  error: { color: '#FFACBA', fontSize: 14 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },
-  secondaryButton: {
-    minHeight: 46, justifyContent: 'center', paddingHorizontal: 12,
-    borderRadius: 12, borderWidth: 1, borderColor: '#51495E',
-  },
-  secondaryText: { color: theme.colors.panelText, fontSize: 15, fontWeight: '700' },
-  startButton: {
-    minHeight: 46, backgroundColor: '#C6B4FF', borderRadius: 12, paddingHorizontal: 14,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9,
-  },
-  startText: { color: '#282038', fontSize: 15, fontWeight: '700' },
-  pressed: { opacity: 0.72 },
+  consentText: { color: theme.colors.panelText, flexShrink: 1, ...theme.type.label },
+  error: { color: theme.colors.panelError, fontSize: 14 },
+  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
+    gap: theme.spacing.small },
+  primary: { flexGrow: 1, flexBasis: 164 },
 });

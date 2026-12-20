@@ -1,5 +1,6 @@
 import { TodayPracticeActions, useTodayPracticeActions } from '../actions/TodayPracticeActions';
 import { StyleSheet, Text, View } from 'react-native';
+import { theme } from '@/ui/theme';
 import { Page, typography } from '@/ui/components';
 import { useMoodiPanel } from './MoodiPanel';
 import { RecentMoodChart } from './RecentMoodChart';
@@ -14,6 +15,7 @@ import { TodoRow } from '@/ui/TodoRow';
 import { listActions } from '../actions/actionsApi';
 import { useFocusedActionData } from '../actions/useFocusedActionData';
 import { TodoActionsSections } from '../actions/TodoActionsSections';
+import { pendingTodos } from '../actions/todoDates';
 import { isTodoAction } from '../actions/todoTypes';
 
 export function MoodiScreen() {
@@ -23,7 +25,7 @@ export function MoodiScreen() {
   const mood = useTodayMoodActions(entryVersion);
   const activities = useTodayActivityActions(entryVersion);
   const practices = useTodayPracticeActions(entryVersion);
-  const todos = actions.data?.filter(isTodoAction) ?? [];
+  const todos = pendingTodos(actions.data?.filter(isTodoAction) ?? []);
   const recordingActive = library.hasActiveSession;
   const recording = recordingActive ? undefined : sortedSessions(library.recordings)[0];
   const review = useSessionReviewStatus(recording);
@@ -34,11 +36,11 @@ export function MoodiScreen() {
   const caughtUp = recordingsReady && !recordingActive && !firstSession && actionsReady &&
     !review.error && review.needsReview === false && mood.data?.items.length === 0 &&
     activities.data?.length === 0 && practices.data?.length === 0 &&
-    todos.every(todo => todo.completed_at !== null);
+    todos.length === 0;
 
-  return <Page>
-    <View><Text style={typography.body}>{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</Text>
-      <Text style={typography.title}>Today</Text></View>
+  return <Page title="Today" subtitle={new Date().toLocaleDateString(undefined, {
+    weekday: 'long', month: 'long', day: 'numeric',
+  })}>
     <View style={styles.todo}><Text style={typography.heading}>{firstSession ? 'Next up' : 'To do'}</Text>
       {recordingActive ? <TodoRow kind="recording" title={library.isStopping ? 'Saving your recording…' : library.isPaused ? 'Recording paused' : library.isStarting ? 'Preparing the microphone…' : 'Recording in progress'}
         subtitle="Open recording controls" onPress={openRecordingPrompt} /> : firstSession ?
@@ -56,5 +58,5 @@ export function MoodiScreen() {
 }
 
 const styles = StyleSheet.create({
-  todo: { gap: 9 },
+  todo: { gap: theme.spacing.small },
 });

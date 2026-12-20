@@ -42,7 +42,7 @@ export function TimelineSection({ entries, earlierPeriod, last, onSelect }: Time
 function ActionIcon({ kind }: { kind: JourneyActionEntry['kind'] }) {
   if (kind === 'practice') return <View style={styles.icon}><PracticeIcon /></View>;
   if (kind === 'activity') return <View style={[styles.icon, styles.activityIcon]}>
-    <SymbolView name={{ ios: 'heart', android: 'favorite', web: 'favorite' }} size={18} tintColor="#7B4D73" />
+    <SymbolView name={{ ios: 'heart', android: 'favorite', web: 'favorite' }} size={18} tintColor={theme.colors.activity} />
   </View>;
   return <View style={styles.icon}>
     {kind === 'mood' ? <MoodiWave color={theme.colors.accent} width={18} /> :
@@ -87,25 +87,25 @@ function ActionRow({ item, previous, onSelect, past, last }: {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact, minHeight: 64 },
   pressed: { opacity: 0.6 },
   icon: { width: 30, height: 30, borderRadius: 15, overflow: 'hidden', alignItems: 'center',
     justifyContent: 'center', backgroundColor: '#EDE7FF' },
-  activityIcon: { backgroundColor: '#F6E9F1' },
-  copy: { flex: 1, minWidth: 0, gap: 3, paddingVertical: 6 },
+  activityIcon: { backgroundColor: theme.colors.activitySurface },
+  copy: { flex: 1, minWidth: 0, gap: theme.spacing.tiny, paddingVertical: theme.spacing.small },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     flexWrap: 'wrap', columnGap: 12, rowGap: 1 },
   heading: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, maxWidth: '100%' },
-  name: { flexShrink: 1, color: theme.colors.ink, fontSize: 15, lineHeight: 20, fontWeight: '600' },
-  date: { fontSize: 13, lineHeight: 18, color: theme.colors.muted },
-  score: { color: theme.colors.muted, fontSize: 15, lineHeight: 20, fontWeight: '700' },
+  name: { flexShrink: 1, color: theme.colors.ink, ...theme.type.label },
+  date: { ...theme.type.caption, color: theme.colors.muted },
+  score: { color: theme.colors.muted, ...theme.type.label },
   outOf: { fontSize: 14, fontWeight: '500' },
-  preview: { fontSize: 14, lineHeight: 19, color: theme.colors.ink },
-  detailArrow: { fontSize: 20, lineHeight: 22, color: theme.colors.muted, marginRight: theme.spacing.small },
+  preview: { ...theme.type.secondary, color: theme.colors.muted },
+  detailArrow: { fontSize: 20, lineHeight: 22, color: theme.colors.muted, marginRight: theme.spacing.tiny },
   disclosure: { minHeight: 48 },
   toggle: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
     backgroundColor: theme.colors.soft },
   arrow: { fontSize: 20, lineHeight: 22, color: theme.colors.accent },
   expanded: { transform: [{ rotate: '90deg' }] },
-  toggleText: { fontSize: 14, fontWeight: '600', color: theme.colors.accent },
+  toggleText: { ...theme.type.secondary, fontWeight: '600', color: theme.colors.accent },
 });
