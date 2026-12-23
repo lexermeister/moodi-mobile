@@ -59,7 +59,7 @@ type MicrophonePermission = {
 const KEEP_AWAKE_TAG = 'moodi-recording';
 const recordingOptions = {
   ...RecordingPresets.HIGH_QUALITY,
-  directory: 'document' as const,
+  directory: Platform.OS !== 'web' && workspacesEnabled() ? 'cache' as const : 'document' as const,
 };
 
 const releaseRecordingKeepAwake = () => deactivateKeepAwake(KEEP_AWAKE_TAG);

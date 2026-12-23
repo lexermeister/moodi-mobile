@@ -14,7 +14,7 @@ export function DemoResetButton() {
   const { moodSession, resetPanel } = useMoodiPanel();
   const [busy, setBusy] = useState(false);
 
-  if (!__DEV__ && Platform.OS !== 'web') return null;
+  if (!__DEV__ && Platform.OS !== 'web' && !workspacesEnabled()) return null;
 
   async function restart() {
     setBusy(true);

@@ -236,3 +236,30 @@ fixture `python -m tests.web_review` runs `scripts/check_private_web.cjs` agains
 FastAPI targets using temporary storage, fictional OTP responses and simulated Chrome audio.
 Follow the backend guide for the exact Playwright installation, guest-only regression build,
 combined build, and staging review gate. No production service or live email is needed.
+
+### Native guest and invitation-only preview (iOS and Android)
+
+The native opt-in AccountGate uses the same combined HTTPS origin and Supabase project as the
+web build. Set `EXPO_PUBLIC_API_URL` to the combined workspace origin (without `/api` or
+`/private-api`), set `EXPO_PUBLIC_WORKSPACES=1` and `EXPO_PUBLIC_PRIVATE_ACCESS=1`, and set the
+same project's `EXPO_PUBLIC_SUPABASE_URL` and public `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+Do not set any private provider secret in the mobile build. Rebuild the native app. A web
+deployment cannot change an installed iOS or Android binary by itself. Builds without these
+opt-in flags retain the standalone legacy flow.
+
+The native guest mode starts a fresh temporary workspace for each app process. It explicitly
+keeps the guest cookie and workspace ID in memory, sends them only to the configured origin,
+and scopes local recordings and notes by workspace ID. They are not imported into a private
+account. Private sign-in uses email OTP without auto-creating a user and requires the backend
+to confirm the invited UUID. Private history, schedule and notes use the account API; audio
+downloads are cached per account and cleared on sign-out. Tokens stay in memory and are not
+restored on relaunch. Sign-out and Exit demo reload the JS application to discard pending
+state and cached reads. Use fictional recordings only.
+
+Before enabling this build for invited testers, test on a real iPhone and Android device: guest
+workspace startup, audio upload and reset, denied invitation, successful OTP, access to the
+same history created on web, fresh launch and re-sign-in, deletion from history, playback,
+and switching between two invited accounts and a guest with no cross-account data. Check
+unauthenticated API calls fail closed and a failed upload does not fall back to the shared
+backend. The browser fixture and JS bundle checks do not prove the native cookie transport,
+OTP delivery, account isolation or file operations on device.
