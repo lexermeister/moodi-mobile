@@ -35,7 +35,7 @@ async function openContext(browser, reviewer = false) {
 }
 
 async function snapshot(page, name) {
-  if (screenshots) await page.screenshot({ path: path.join(screenshots, name), fullPage: true });
+  if (screenshots) await page.screenshot({ path: path.join(screenshots, name), fullPage: true, animations: 'disabled' });
 }
 
 async function readLink(page, previous) {
@@ -89,24 +89,26 @@ async function run(browser) {
 
   step = 'Open and reject in a separate browser context';
   const reviewer = await openContext(browser, true);
+  await reviewer.emulateMedia({ reducedMotion: 'no-preference' });
   await reviewer.goto(firstLink);
   await reviewer.getByText('Pending review', { exact: true }).waitFor();
   await reviewer.getByText('Fictional demo review. No therapist identity is verified.', { exact: true }).waitFor();
-  const intro = reviewer.locator('#snapshot > p');
-  await intro.waitFor();
-  assert.equal(await intro.textContent(),
-    'Please review your patient’s confirmed session summary and action plan. ' +
-    'The wording is exactly as shown to the patient, so “you” refers to your patient.'
-  );
-  await reviewer.getByText(
-    'Does this accurately reflect the session and the next steps you agreed on with your patient?',
-    { exact: true }
-  ).waitFor();
-  assert.deepEqual(await reviewer.locator('#summary li').allTextContents(), [
+  const patientView = reviewer.getByRole('region', { name: 'Patient’s confirmed view' });
+  await patientView.getByRole('heading', { name: 'Session summary', exact: true }).waitFor();
+  await patientView.getByRole('heading', { name: 'Action plan', exact: true }).waitFor();
+  const decision = reviewer.getByRole('region', { name: 'Therapist decision' });
+  await decision.getByText('Does this match the session and agreed next steps?', { exact: true }).waitFor();
+  assert.equal(await button(patientView, 'Approve').count(), 0);
+  assert.equal(await button(patientView, 'Reject').count(), 0);
+  const animationName = () => patientView.evaluate(panel => getComputedStyle(panel).animationName);
+  assert.equal(await animationName(), 'reveal-patient-view');
+  await reviewer.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await animationName(), 'none');
+  assert.deepEqual(await patientView.locator('#summary li').allTextContents(), [
     'You noticed it was easier to start when your shoes were already on.',
     'You want to find out whether you can start before you feel ready.',
   ]);
-  assert.deepEqual(await reviewer.locator('#plan article > p').allTextContents(), [
+  assert.deepEqual(await patientView.locator('#plan article > p').allTextContents(), [
     'Walk for five minutes on Tuesday. Reaching the lobby counts as a shorter attempt.',
     'Write one sentence about what you did and what got in the way, even if you skipped the walk.',
   ]);
