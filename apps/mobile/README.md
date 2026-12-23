@@ -137,3 +137,15 @@ Stop while paused produced one saved recording and one upload per session. Decod
 3.42 seconds against 3.4 seconds of recorded-duration
 metadata, excluding the pauses. iOS bundle export also passed; physical-device and Safari checks
 remain pending.
+
+## Fictional therapist review
+
+In the same-origin guest web app, select a bundled sample transcript and finish the session
+summary and action plan. **Share with therapist** creates a temporary link. Open it in a
+separate browser to record a fictional decision. Refresh the patient review to see the
+saved result. Existing patient action and reminder controls use the same APIs as before.
+
+Build the guest entry with `EXPO_NO_DOTENV=1 EXPO_PUBLIC_WORKSPACES=1 npm run build:web`.
+The sibling backend serves this export and owns the feature flag. See
+[moodi-backend/docs/therapist-review-demo.md](../../../moodi-backend/docs/therapist-review-demo.md)
+for the offline fixture, full Chrome test and run instructions.

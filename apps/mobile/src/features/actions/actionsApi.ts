@@ -345,11 +345,13 @@ export async function getActionReviewConfirmation(recordingId: string, options?:
   }, options?.reuseRecent ?? false);
 }
 
-export async function confirmActionReviews(recordingId: string, draftId: string, sourceVersion: string): Promise<ActionReviewConfirmation> {
+export async function confirmActionReviews(
+  recordingId: string, draftId: string, sourceVersion: string, options?: { confirmEmpty: true }
+): Promise<ActionReviewConfirmation> {
   const payload = await requestJson(`/recordings/${encodeURIComponent(recordingId)}/actions/confirmation?include_todos=true`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ draft_id: draftId, source_version: sourceVersion }),
+    body: JSON.stringify({ draft_id: draftId, source_version: sourceVersion, ...(options?.confirmEmpty ? { confirm_empty: true } : {}) }),
   });
   if (!isActionReviewConfirmation(payload)) throw new ActionsApiError('The Moodi backend returned an invalid Action confirmation.');
   return payload;
