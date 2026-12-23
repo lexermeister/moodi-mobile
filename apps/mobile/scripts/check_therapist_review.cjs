@@ -52,7 +52,7 @@ async function readLink(page, previous) {
 async function decide(page, decision) {
   await button(page, decision).click();
   const dialog = page.getByRole('dialog');
-  await dialog.waitFor();
+  await dialog.getByRole('heading', { name: decision + ' this summary and action plan?' }).waitFor();
   await button(page, 'Cancel').click();
   await button(page, decision).click();
   await button(page, 'Confirm ' + decision.toLowerCase()).click();
@@ -91,11 +91,26 @@ async function run(browser) {
   const reviewer = await openContext(browser, true);
   await reviewer.goto(firstLink);
   await reviewer.getByText('Pending review', { exact: true }).waitFor();
-  await reviewer.getByText('You noticed it was easier to start when your shoes were already on.').waitFor();
-  await reviewer.getByText('You want to find out whether you can start before you feel ready.').waitFor();
-  await reviewer.getByText('Walk for five minutes on Tuesday.', { exact: false }).waitFor();
+  await reviewer.getByText('Fictional demo review. No therapist identity is verified.', { exact: true }).waitFor();
+  const intro = reviewer.locator('#snapshot > p');
+  await intro.waitFor();
+  assert.equal(await intro.textContent(),
+    'Please review your patient’s confirmed session summary and action plan. ' +
+    'The wording is exactly as shown to the patient, so “you” refers to your patient.'
+  );
+  await reviewer.getByText(
+    'Does this accurately reflect the session and the next steps you agreed on with your patient?',
+    { exact: true }
+  ).waitFor();
+  assert.deepEqual(await reviewer.locator('#summary li').allTextContents(), [
+    'You noticed it was easier to start when your shoes were already on.',
+    'You want to find out whether you can start before you feel ready.',
+  ]);
+  assert.deepEqual(await reviewer.locator('#plan article > p').allTextContents(), [
+    'Walk for five minutes on Tuesday. Reaching the lobby counts as a shorter attempt.',
+    'Write one sentence about what you did and what got in the way, even if you skipped the walk.',
+  ]);
   await reviewer.getByText('Tuesday at 7:15 p.m.', { exact: true }).waitFor();
-  await reviewer.getByText('Write one sentence about what you did', { exact: false }).waitFor();
   assert.equal(await reviewer.locator('input, textarea, [contenteditable=true]').count(), 0);
   assert.equal((await reviewer.context().cookies()).length, 0);
   assert.equal((await reviewer.request.get(origin + '/api/actions')).status(), 401);
