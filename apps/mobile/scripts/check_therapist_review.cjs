@@ -194,6 +194,18 @@ async function assertUnavailable(page) {
 
 async function run(browser) {
   const patient = await openContext(browser);
+  await patient.addInitScript(() => {
+    const nativeShare = sessionStorage.getItem('test-native-share') === '1';
+    window.reviewShares = [];
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: nativeShare ? async data => {
+        window.reviewShares.push(data);
+        if (window.reviewShares.length === 1) throw new DOMException('Gesture expired', 'NotAllowedError');
+        if (window.reviewShares.length === 3) throw new DOMException('Share canceled', 'AbortError');
+      } : undefined,
+    });
+  });
   await patient.goto(origin + '/moodi');
   await button(patient, 'Try the demo').click();
   await exact(patient, 'Start with Moodi').click();
@@ -222,6 +234,7 @@ async function run(browser) {
   const firstLink = await readLink(patient);
   const copy = button(patientPanel, 'Copy review link');
   const revoke = button(patientPanel, 'Revoke link');
+  assert.equal(await button(patientPanel, 'Share review link').count(), 0);
   await assertControl(copy, 'primary', true);
   await assertControl(button(patientPanel, 'Replace review link'), 'secondary', true);
   await assertControl(revoke, 'destructive', true);
@@ -303,6 +316,7 @@ async function run(browser) {
   await patient.bringToFront();
   await button(patient, 'Refresh review status').click();
   await exact(patient, 'Therapist rejected').waitFor();
+  await patient.evaluate(() => sessionStorage.setItem('test-native-share', '1'));
   await patient.reload();
   await exact(patient, 'Therapist rejected').waitFor();
 
@@ -314,14 +328,31 @@ async function run(browser) {
   await exact(patient, 'New review needed').waitFor();
   await reviewer.reload();
   await assertUnavailable(reviewer);
+
+  step = 'Open the device share sheet and retry when activation expires';
   await button(patient, 'Share with therapist').click();
   const revisedLink = await readLink(patient);
   assert.notEqual(revisedLink, firstLink);
+  await exact(patient, 'Tap Share review link again or copy the link.').waitFor();
+  assert.ok(await patient.evaluate(url => {
+    const [share] = window.reviewShares;
+    return window.reviewShares.length === 1 && share.url === url &&
+      share.title === 'Moodi' && share.text === 'Review the fictional session summary and action plan in Moodi.';
+  }, revisedLink));
+  await assertControl(button(patientPanel, 'Share review link'), 'primary', true);
+  await assertControl(copy, 'secondary', true);
+  await button(patientPanel, 'Share review link').click();
+  await patient.waitForFunction(url => window.reviewShares.length === 2 && window.reviewShares[1].url === url,
+    revisedLink);
 
-  step = 'Replace a link, then approve the revised snapshot';
+  step = 'Replace a link, cancel sharing, then approve the revised snapshot';
   await button(patient, 'Replace review link').click();
   const finalLink = await readLink(patient, revisedLink);
   assert.notEqual(finalLink, revisedLink);
+  await patient.waitForFunction(url => window.reviewShares.length === 3 && window.reviewShares[2].url === url,
+    finalLink);
+  await button(patientPanel, 'Share review link').waitFor();
+  assert.equal(await exact(patient, 'Tap Share review link again or copy the link.').count(), 0);
   await reviewer.goto(revisedLink);
   await assertUnavailable(reviewer);
   await reviewer.goto(finalLink);
@@ -349,7 +380,7 @@ async function run(browser) {
   await button(patient, 'Refresh review status').click();
   await exact(patient, 'Therapist approved').waitFor();
   assert.deepEqual(errors, []);
-  console.log('PASS /moodi review, exact snapshot, theme roles, 320/400/1120 layouts, zoom, reduced motion, keyboard decisions, revision and revocation');
+  console.log('PASS /moodi review, exact snapshot, theme roles, 320/400/1120 layouts, zoom, reduced motion, keyboard decisions, revision, revocation and device-share fallback');
 }
 
 (async () => {

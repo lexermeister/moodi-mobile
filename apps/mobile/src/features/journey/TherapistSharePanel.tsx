@@ -31,8 +31,23 @@ export function TherapistSharePanel({ recordingId, review, canShare, checking, r
   const [error, setError] = useState<string>();
   const working = useRef(false);
   const link = review.link_active && review.link_id === created?.linkId ? created?.url : undefined;
+  const canOpenShareSheet = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
-  async function run(intent: 'share' | 'revoke' | 'confirm_empty') {
+  async function openShareSheet(url: string) {
+    try {
+      await navigator.share({
+        title: 'Moodi',
+        text: 'Review the fictional session summary and action plan in Moodi.',
+        url,
+      });
+    } catch (cause) {
+      if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
+        setFeedback('Tap Share review link again or copy the link.');
+      }
+    }
+  }
+
+  async function run(intent: 'create_link' | 'share_link' | 'revoke' | 'confirm_empty') {
     if (working.current) return;
     working.current = true;
     setBusy(true);
@@ -42,10 +57,13 @@ export function TherapistSharePanel({ recordingId, review, canShare, checking, r
       if (intent === 'confirm_empty') {
         await confirmEmpty?.();
         refresh();
-      } else if (intent === 'share') {
+      } else if (intent === 'create_link') {
         const result = await createTherapistLink(recordingId, review);
         setCreated({ url: result.url, linkId: result.review.link_id });
         update(result.review);
+        if (canOpenShareSheet) await openShareSheet(result.url);
+      } else if (intent === 'share_link') {
+        if (link && canOpenShareSheet) await openShareSheet(link);
       } else if (review.link_id) {
         const result = await revokeTherapistLink(recordingId, review.link_id);
         setCreated(undefined);
@@ -97,13 +115,15 @@ export function TherapistSharePanel({ recordingId, review, canShare, checking, r
       {confirmEmpty && review.blocker === 'actions' ? <Button secondary label="Confirm no actions"
         disabled={busy || checking} onPress={() => void run('confirm_empty')} /> : null}
       {canShare && !closed ? <Button label={review.link_active ? 'Replace review link' : 'Share with therapist'}
-        secondary={review.link_active} disabled={busy || checking} onPress={() => void run('share')} /> : null}
+        secondary={review.link_active} disabled={busy || checking} onPress={() => void run('create_link')} /> : null}
       {review.link_active && review.expires_at ? <Text style={typography.caption}>
         Link expires {new Date(review.expires_at * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
       </Text> : null}
       {link ? <>
         <Text selectable accessibilityLabel="Fictional review link" style={styles.link}>{link}</Text>
-        <Button label="Copy review link" disabled={busy} onPress={() => void copyLink()} />
+        {canOpenShareSheet ? <Button label="Share review link" disabled={busy || checking}
+          onPress={() => void run('share_link')} /> : null}
+        <Button label="Copy review link" secondary={canOpenShareSheet} disabled={busy} onPress={() => void copyLink()} />
       </> : null}
       {feedback && link ? <Text accessibilityLiveRegion="polite" style={typography.secondary}>{feedback}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={typography.error}>{error}</Text> : null}
