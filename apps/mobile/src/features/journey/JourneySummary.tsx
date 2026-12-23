@@ -460,8 +460,9 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
           ? () => confirmActionReviews(shareRecordingId, draftId, sourceVersion, { confirmEmpty: true })
           : undefined} /> : null}
       {shareRecordingId && therapist.error ? <Card>
+        <Text accessibilityRole="header" aria-level={2} style={typography.heading}>Therapist review</Text>
         <Text accessibilityRole="alert" style={typography.error}>{therapist.error}</Text>
-        <Button variant="tertiary" label="Refresh review status" disabled={therapist.checking}
+        <Button variant="tertiary" compact={false} label="Refresh review status" disabled={therapist.checking}
           onPress={therapist.refresh} />
       </Card> : null}
 

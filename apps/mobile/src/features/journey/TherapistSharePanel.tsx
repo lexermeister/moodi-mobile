@@ -76,11 +76,14 @@ export function TherapistSharePanel({ recordingId, review, canShare, checking, r
       review.blocker === 'actions' ? 'Finish reviewing the action plan to share it.' : undefined;
 
   return <Card>
-    <View style={styles.content}>
-      <Text accessibilityRole="header" style={typography.heading}>Therapist review</Text>
-      <Text style={typography.secondary}>Fictional demo only · No verified therapist</Text>
+    <View role="region" aria-labelledby="therapist-review-heading" style={styles.content}>
+      <View style={styles.heading}>
+        <Text nativeID="therapist-review-heading" accessibilityRole="header" aria-level={2}
+          style={typography.heading}>Therapist review</Text>
+        <Text style={typography.secondary}>Fictional demo only · No verified therapist</Text>
+      </View>
       {review.status !== 'ready' || !blocked ? <Text accessibilityLiveRegion="polite" style={[
-        styles.status,
+        typography.card,
         review.status === 'approved' && styles.approved,
         review.status === 'rejected' && styles.rejected,
       ]}>{statusLabels[review.status]}</Text> : null}
@@ -95,18 +98,18 @@ export function TherapistSharePanel({ recordingId, review, canShare, checking, r
         disabled={busy || checking} onPress={() => void run('confirm_empty')} /> : null}
       {canShare && !closed ? <Button label={review.link_active ? 'Replace review link' : 'Share with therapist'}
         secondary={review.link_active} disabled={busy || checking} onPress={() => void run('share')} /> : null}
-      {review.link_active && review.expires_at ? <Text style={typography.secondary}>
+      {review.link_active && review.expires_at ? <Text style={typography.caption}>
         Link expires {new Date(review.expires_at * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
       </Text> : null}
       {link ? <>
         <Text selectable accessibilityLabel="Fictional review link" style={styles.link}>{link}</Text>
-        <Button label="Copy review link" onPress={() => void copyLink()} />
+        <Button label="Copy review link" disabled={busy} onPress={() => void copyLink()} />
       </> : null}
       {feedback && link ? <Text accessibilityLiveRegion="polite" style={typography.secondary}>{feedback}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={typography.error}>{error}</Text> : null}
-      {review.link_active ? <Button variant="tertiary" label="Revoke link"
+      {review.link_active ? <Button variant="destructive" compact={false} label="Revoke link"
         disabled={busy || checking} onPress={() => void run('revoke')} /> : null}
-      <Button variant="tertiary" label={checking ? 'Checking status…' : 'Refresh review status'}
+      <Button variant="tertiary" compact={false} label={checking ? 'Checking status…' : 'Refresh review status'}
         disabled={busy || checking} onPress={refresh} />
     </View>
   </Card>;
@@ -114,8 +117,11 @@ export function TherapistSharePanel({ recordingId, review, canShare, checking, r
 
 const styles = StyleSheet.create({
   content: { gap: theme.spacing.compact },
-  status: { ...theme.type.label, color: theme.colors.ink },
+  heading: { gap: theme.spacing.tiny },
   approved: { color: theme.colors.success },
   rejected: { color: theme.colors.error },
-  link: { ...typography.secondary, color: theme.colors.accent },
+  link: {
+    ...typography.secondary, backgroundColor: theme.colors.soft,
+    borderRadius: theme.radius.small, padding: theme.spacing.compact,
+  },
 });
