@@ -115,6 +115,18 @@ Browser smoke checks:
 5. Review insights and actions; verify discard/delete dialogs require confirmation.
 6. Repeat on Safari and Chrome, including microphone denial and mobile-width layouts.
 
+### In-app reminders
+
+On the web and in the iOS or Android app, open **Me** and tap **Test reminder**.
+The banner appears after two seconds. If there is a ready contextual reminder,
+**Open check-in** opens its prepared entry. If no reminder is ready, it opens
+today’s eligible Record mood check-in and prepares its context as needed.
+If no check-in is due, it takes you to Today.
+
+Enable `MOOD_REMINDERS_ENABLED=true` on the backend to receive scheduled contextual
+reminders. The app refreshes ready reminders when foregrounded and every 15 seconds
+while open. Dismissing the banner keeps the check-in available on Today.
+
 ### Standalone reminder walkthrough
 
 Open `/demo/reminders` in a local web build to preview the walkthrough. Select **Try a

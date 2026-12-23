@@ -5,6 +5,7 @@ import { isMoodReminder, type MoodReminder } from './moodReminderDomain';
 import { isPracticeAction, isPracticeAttempt, type PracticeAction, type PracticeAttempt, type PracticeAttemptData, type PracticeSettings } from './practiceTypes';
 import {
   isRatingAction,
+  isMoodSchedulePreview,
   isRatingCandidateResolution,
   isRatingEntry,
   type RatingAction,
@@ -13,6 +14,8 @@ import {
   type RatingEntry,
   type RatingEntryValues,
   type RecordRatingActionSettings,
+  type MoodSchedulePreview,
+  type MoodScheduleUpdate,
 } from './actionTypes';
 import { isActivityAction, isActivityAttempt, isActivitySuggestion,
   type ActivityAction, type ActivityAttempt, type ActivityAttemptData,
@@ -407,9 +410,23 @@ export async function listMoodReminders(signal?: AbortSignal) {
   return { enabled: feed.enabled, reminders: feed.reminders };
 }
 
-export async function setMoodReminders(actionId: string, enabled: boolean): Promise<RatingAction> {
+export async function getMoodSchedule(actionId: string, signal?: AbortSignal): Promise<MoodSchedulePreview> {
+  const result = await requestJson(`/actions/${encodeURIComponent(actionId)}/schedule`, { signal });
+  if (!isMoodSchedulePreview(result)) throw new ActionsApiError('The Moodi backend returned an invalid schedule.');
+  return result;
+}
+
+export async function updateMoodSchedule(actionId: string, update: MoodScheduleUpdate): Promise<MoodSchedulePreview> {
+  const result = await requestJson(`/actions/${encodeURIComponent(actionId)}/schedule`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(update),
+  });
+  if (!isMoodSchedulePreview(result)) throw new ActionsApiError('The Moodi backend returned an invalid schedule.');
+  return result;
+}
+
+export async function setMoodReminders(actionId: string, enabled: boolean, expectedRevision: number): Promise<RatingAction> {
   const action = await requestJson(`/actions/${encodeURIComponent(actionId)}/reminders`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled, expected_revision: expectedRevision }),
   });
   if (!isRatingAction(action)) throw new ActionsApiError('The Moodi backend returned an invalid Action.');
   return action;

@@ -11,10 +11,12 @@ export function suggestedCadence(frequency: string | null): MoodCadence {
 }
 
 export function suggestedExactTime(timing: string | null): string {
-  const match = timing?.match(/\b(1[0-2]|0?[1-9]):([0-5]\d)\s*(am|pm)\b/i);
-  if (!match) return '';
-  const hours = Number(match[1]) % 12 + (match[3].toLowerCase() === 'pm' ? 12 : 0);
-  return `${String(hours).padStart(2, '0')}:${match[2]}`;
+  const match = timing?.match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b/i);
+  if (match) {
+    const hours = Number(match[1]) % 12 + (match[3].toLowerCase() === 'pm' ? 12 : 0);
+    return `${String(hours).padStart(2, '0')}:${match[2] ?? '00'}`;
+  }
+  return timing?.match(/\b((?:[01]\d|2[0-3]):[0-5]\d)\b/)?.[1] ?? '';
 }
 
 export function initialReminderTime(timing: string | null): string {
@@ -22,6 +24,26 @@ export function initialReminderTime(timing: string | null): string {
 }
 
 export type MoodSchedule = { cadence: MoodCadence; time: string; weeklyWeekday: number | null; timeZone: string };
+
+export function validMoodSchedule(schedule: MoodSchedule) {
+  return EXACT_TIME.test(schedule.time) && Boolean(schedule.timeZone) &&
+    (schedule.cadence !== 'weekly' || (schedule.weeklyWeekday !== null &&
+      Number.isInteger(schedule.weeklyWeekday) && schedule.weeklyWeekday >= 0 && schedule.weeklyWeekday <= 6));
+}
+
+export function scheduleFromSettings(settings: RecordRatingActionSettings, deviceZone: string): MoodSchedule {
+  return {
+    cadence: settings.cadence ?? suggestedCadence(settings.frequency),
+    time: settings.preferred_check_in_time ?? initialReminderTime(settings.timing),
+    weeklyWeekday: settings.weekly_weekday ?? null,
+    timeZone: settings.preferred_time_zone ?? deviceZone,
+  };
+}
+
+export function moodScheduleFields(schedule: MoodSchedule) {
+  return { cadence: schedule.cadence, weekly_weekday: schedule.cadence === 'weekly' ? schedule.weeklyWeekday : null,
+    preferred_check_in_time: schedule.time, preferred_time_zone: schedule.timeZone };
+}
 
 export const MOOD_MEASUREMENTS: { id: MoodMeasurement; label: string }[] = [
   { id: 'mood', label: 'Mood' },
@@ -44,9 +66,9 @@ export function moodSettingsFromCandidate(
   candidate: RecordRatingCandidate,
   measurements: MoodMeasurement[],
   schedule: MoodSchedule,
+  origin: RecordRatingActionSettings['schedule_origin'] = 'user_selected',
 ): RecordRatingActionSettings | null {
-  if (!candidate.configuration || !candidate.frequency || !candidate.reference_period || !EXACT_TIME.test(schedule.time) ||
-    !schedule.timeZone || (schedule.cadence === 'weekly' && schedule.weeklyWeekday === null)) return null;
+  if (!candidate.configuration || !candidate.frequency || !candidate.reference_period || !validMoodSchedule(schedule)) return null;
   return {
     what_to_record: measurements,
     exact_task: candidate.exact_task,
@@ -58,10 +80,15 @@ export function moodSettingsFromCandidate(
     end_date: null,
     duration_kind: 'ongoing',
     duration_days: null,
-    preferred_check_in_time: schedule.time,
-    preferred_time_zone: schedule.timeZone,
-    schedule_origin: 'user_selected',
-    cadence: schedule.cadence,
-    weekly_weekday: schedule.cadence === 'weekly' ? schedule.weeklyWeekday : null,
+    ...moodScheduleFields(schedule),
+    schedule_origin: origin,
   };
+}
+
+export function moodSettingsForLink(candidate: RecordRatingCandidate, measurements: MoodMeasurement[],
+  existing: RecordRatingActionSettings): RecordRatingActionSettings | null {
+  if (!candidate.configuration || !candidate.frequency || !candidate.reference_period) return null;
+  return { ...existing, what_to_record: measurements, exact_task: candidate.exact_task,
+    frequency: candidate.frequency, timing: candidate.timing, reference_period: candidate.reference_period,
+    configuration: candidate.configuration };
 }

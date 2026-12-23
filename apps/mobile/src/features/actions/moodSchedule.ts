@@ -25,11 +25,16 @@ export function isMoodActionDue(action: RatingAction, now = new Date()) {
   const zone = action.settings.preferred_time_zone;
   const day = zone ? dayInZone(now, zone) : { key: localDayKey(now), weekday: (now.getDay() + 6) % 7 };
   const end = actionEndDate(action);
-  if (action.state === 'superseded' || (end !== null && day.key > end) ||
-      (action.settings.start_date && day.key < action.settings.start_date)) return false;
+  const start = action.settings.start_date ?? (action.settings.duration_kind === 'fixed' ? action.created_at.slice(0, 10) : null);
+  if (action.state !== 'active' || (end !== null && day.key > end) || (start && day.key < start)) return false;
   if (action.settings.cadence === 'weekdays') return day.weekday < 5;
   if (action.settings.cadence === 'weekly') return day.weekday === action.settings.weekly_weekday;
   return true;
+}
+
+export function isMoodActionEditable(action: RatingAction, now = new Date()) {
+  const end = actionEndDate(action);
+  return action.state === 'active' && (end === null || moodDayKey(action, now) <= end);
 }
 
 export function moodDayKey(action: RatingAction, now = new Date()) {

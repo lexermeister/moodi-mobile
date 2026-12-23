@@ -44,7 +44,7 @@ type PanelState = {
   activityActionId: string | null;
   activityStep: ActivityFlowStep;
   setActivityStep: (step: ActivityFlowStep) => void;
-  openMoodCheckIn: (session: MoodSession) => Promise<void>;
+  openMoodCheckIn: (session: MoodSession) => Promise<boolean>;
   moodOpening: boolean;
   moodOpenError: string | null;
   openActivityCheckIn: (actionId: string) => void;
@@ -71,19 +71,21 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   const [moodOpenError, setMoodOpenError] = useState<string | null>(null);
   // Minimizing keeps the current form mounted. Reopen it in place, and ask before
   // replacing a work-in-progress form with a different task.
-  const switchTask = useCallback((start: () => void | Promise<void>) => {
+  const switchTask = useCallback(<T,>(start: () => T | Promise<T>): Promise<T | undefined> => {
     const unfinished = moodSession || (activityActionId && activityStep !== 'agreement' && activityStep !== 'saved') ||
       (practiceSession && practiceStep !== 'agreement');
-    if (!unfinished) return start();
-    Alert.alert('Switch check-ins?', 'Unsaved changes in your open check-in will be lost. Switch anyway?', [
-      { text: 'Keep working', style: 'cancel', onPress: () => setOpen(true) },
-      { text: 'Switch', style: 'destructive', onPress: start },
-    ]);
+    if (!unfinished) return Promise.resolve(start());
+    return new Promise<T | undefined>((resolve, reject) => {
+      Alert.alert('Switch check-ins?', 'Unsaved changes in your open check-in will be lost. Switch anyway?', [
+        { text: 'Keep working', style: 'cancel', onPress: () => { setOpen(true); resolve(undefined); } },
+        { text: 'Switch', style: 'destructive', onPress: () => { void Promise.resolve().then(start).then(resolve, reject); } },
+      ]);
+    });
   }, [activityActionId, activityStep, moodSession, practiceSession, practiceStep]);
   const openMoodCheckIn = async (session: MoodSession) => {
     if (moodSession?.action.id === session.action.id && (!session.reminder ||
-      moodSession.draft?.id === session.reminder.entry_id)) { setOpen(true); return; }
-    await switchTask(() => loadMood(session));
+      moodSession.draft?.id === session.reminder.entry_id)) { setOpen(true); return true; }
+    return (await switchTask(() => loadMood(session))) === true;
   };
   async function loadMood(session: MoodSession) {
     setPracticeSession(null); setActivityActionId(null); setMoodSession(null);
@@ -91,11 +93,13 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     setMoodOpening(true); setMoodOpenError(null); setTodoAction(null); setOpen(true);
     try {
       const entry = session.reminder ? await openMoodReminder(session.reminder) : await openDailyMoodEntry(session.action.id);
-      if (request !== moodRequest.current) return;
-      if (entry.status === 'confirmed') { setEntryVersion(value => value + 1); setOpen(false); return; }
+      if (request !== moodRequest.current) return false;
+      if (entry.status === 'confirmed') { setEntryVersion(value => value + 1); setOpen(false); return false; }
       setMoodSession({ action: session.action, draft: entry });
+      return true;
     } catch (cause) {
       if (request === moodRequest.current) setMoodOpenError(cause instanceof Error ? cause.message : 'Could not open your check-in. Please try again.');
+      return false;
     } finally { if (request === moodRequest.current) setMoodOpening(false); }
   }
   const openActivityCheckIn = (actionId: string) => {

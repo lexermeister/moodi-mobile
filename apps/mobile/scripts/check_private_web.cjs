@@ -87,6 +87,63 @@ async function schedule(page, day, time) {
   await button(page, 'Back to Journey').click();
 }
 
+async function editMoodSchedule(page) {
+  const headers = { Authorization: 'Bearer A' };
+  const library = await page.request.get(origin + '/private-api/library', { headers });
+  assert.equal(library.status(), 200);
+  const [recording] = await library.json();
+  const draft = recording.sessionInsights;
+  const candidate = draft.result.action_candidates.find(item => item.type === 'record_mood');
+  const review = await page.request.put(origin + `/private-api/recordings/${recording.id}/action-candidates/${candidate.id}/review`, {
+    headers, data: { draft_id: draft.draft_id, source_version: draft.source_version, disposition: 'activate',
+      settings: { what_to_record: ['mood'], exact_task: candidate.exact_task, frequency: candidate.frequency,
+        timing: candidate.timing, reference_period: candidate.reference_period, configuration: candidate.configuration,
+        duration_kind: 'ongoing', duration_days: null, start_date: null, end_date: null, cadence: 'daily',
+        preferred_check_in_time: '20:00', preferred_time_zone: 'Europe/Belgrade' } },
+  });
+  assert.equal(review.status(), 200, await review.text());
+  const action = (await review.json()).action;
+  // The action was seeded through the API, outside the client's action cache.
+  // Reopen the account as a returning user before exercising the real editor.
+  await button(page, 'Sign out').click();
+  await button(page, 'Sign in').waitFor();
+  await signIn(undefined, 'A', page);
+  await text(page, 'Me').click();
+  const skill = button(page, 'Record mood, Active');
+  await skill.getByText('Active', { exact: true }).waitFor();
+  await skill.click();
+  await text(page, 'Check-in schedule').waitFor();
+  await page.getByLabel('Check-in time', { exact: true }).waitFor();
+  assert.equal(await page.getByLabel('Check-in time', { exact: true }).inputValue(), '20:00');
+  await button(page, 'Weekly').click();
+  await button(page, 'Monday').click();
+  await page.getByLabel('Check-in time', { exact: true }).fill('21:30');
+  await button(page, 'Save schedule').click();
+  await text(page, 'Schedule saved.').waitFor();
+  const updated = await page.request.get(origin + `/private-api/actions/${action.id}/schedule`, { headers });
+  assert.equal(updated.status(), 200);
+  const stored = (await updated.json()).action;
+  assert.equal(stored.settings.cadence, 'weekly');
+  assert.equal(stored.settings.weekly_weekday, 0);
+  assert.equal(stored.settings.preferred_check_in_time, '21:30');
+  assert.equal(stored.revision, action.revision + 1);
+  await button(page, 'Done').click();
+  await skill.waitFor();
+  await page.setViewportSize({ width: 375, height: 780 });
+  await text(page, 'Moodi').click();
+  await page.waitForURL('**/moodi');
+  assert.equal(await button(page, 'Edit check-in schedule').count(), 0);
+  assert.equal(await button(page, 'Edit schedule').count(), 0);
+  await page.getByText('Me', { exact: true }).last().click();
+  await page.waitForURL('**/me');
+  await skill.click();
+  await page.getByLabel('Check-in time', { exact: true }).waitFor();
+  assert.equal(await page.getByLabel('Check-in time', { exact: true }).inputValue(), '21:30');
+  await button(page, 'Cancel').click();
+  await page.setViewportSize({ width: 1120, height: 800 });
+  console.log('PASS shared mood schedule editor saves and refreshes a private account with reminders unavailable');
+}
+
 async function syntheticRecording(page, privateMode) {
   await text(page, 'Start with Moodi').click();
   await button(page, 'Start recording').waitFor();
@@ -149,6 +206,7 @@ async function run(browser) {
   await button(first, 'Exit demo').click();
   await signIn(browser, 'A', first);
   await syntheticRecording(first, true);
+  await editMoodSchedule(first);
   await schedule(first, 12, '13:30');
   await button(first, 'Sign out').click();
   await button(first, 'Try the demo').waitFor();

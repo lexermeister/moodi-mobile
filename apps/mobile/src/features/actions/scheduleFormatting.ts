@@ -1,4 +1,4 @@
-import type { RecordRatingActionSettings } from './actionTypes';
+import type { MoodSchedulePreview, RecordRatingActionSettings } from './actionTypes';
 import { WEEKDAYS } from './moodSetup';
 
 export function formatClockTime(value: string) {
@@ -32,4 +32,24 @@ export function formatActionDuration(settings: RecordRatingActionSettings) {
   return settings.duration_kind === 'ongoing'
     ? 'Ongoing'
     : `${settings.duration_days ?? 1} days`;
+}
+
+export function formatNextReminder(preview: MoodSchedulePreview, now = new Date()) {
+  const { next_reminder_state: state, next_reminder_at: instant, action } = preview;
+  if (state === 'due') return 'Due now';
+  if (state === 'scheduled' && instant) {
+    const timeZone = action.settings.preferred_time_zone ?? 'UTC';
+    const date = new Date(instant);
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    const label = day.format(date) === day.format(now) ? 'Today' : new Intl.DateTimeFormat(undefined,
+      { timeZone, weekday: 'short', month: 'short', day: 'numeric' }).format(date);
+    return `${label}, ${new Intl.DateTimeFormat(undefined, { timeZone, hour: 'numeric', minute: '2-digit' }).format(date)}`;
+  }
+  switch (state) {
+    case 'off': return 'Reminders are off';
+    case 'needs_schedule': return 'Choose a schedule';
+    case 'unavailable': return 'Reminders currently unavailable';
+    case 'unsupported': return 'Reminders unavailable for this mood scale';
+    default: return 'No upcoming reminder';
+  }
 }

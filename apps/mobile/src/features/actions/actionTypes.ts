@@ -83,6 +83,31 @@ export type RatingAction = {
   revision: number;
 };
 
+export type MoodScheduleUpdate = {
+  cadence: MoodCadence;
+  weekly_weekday: number | null;
+  preferred_check_in_time: string;
+  preferred_time_zone: string;
+  reminders_enabled?: boolean;
+  expected_revision: number;
+};
+
+const reminderStates = ['scheduled', 'due', 'off', 'needs_schedule', 'unavailable', 'unsupported', 'no_future_occurrence'] as const;
+export type MoodSchedulePreview = {
+  action: RatingAction;
+  reminder_service_available: boolean;
+  next_reminder_state: typeof reminderStates[number];
+  next_reminder_at: string | null;
+};
+
+export function isMoodSchedulePreview(value: unknown): value is MoodSchedulePreview {
+  return isObject(value) && isRatingAction(value.action) && typeof value.reminder_service_available === 'boolean' &&
+    reminderStates.includes(value.next_reminder_state as MoodSchedulePreview['next_reminder_state']) &&
+    ((value.next_reminder_state === 'scheduled' || value.next_reminder_state === 'due')
+      ? typeof value.next_reminder_at === 'string' && Number.isFinite(Date.parse(value.next_reminder_at))
+      : value.next_reminder_at === null);
+}
+
 export type RatingCandidateReviewDisposition = 'activated' | 'linked_existing' | 'rejected';
 
 export type RatingCandidateReviewResult = {

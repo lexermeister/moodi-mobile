@@ -1,0 +1,77 @@
+.moodi-reminder-region {
+  position: absolute;
+  z-index: 8;
+  left: 12px;
+  right: 12px;
+  pointer-events: none;
+}
+
+.moodi-reminder-banner {
+  pointer-events: auto;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 44px 8px 12px;
+  border: 1px solid #e9e6ef;
+  border-left: 4px solid #6045b7;
+  border-radius: 14px;
+  background: #fff;
+  color: #232129;
+  box-shadow: 0 6px 24px #23212924, 0 2px 5px #2321290d;
+  animation: moodi-reminder-arrive 220ms ease-out;
+  font-family: system-ui, sans-serif;
+}
+
+.moodi-reminder-icon {
+  background: #f4f0fc;
+  border-radius: 10px;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: grid;
+  place-items: center;
+}
+
+.moodi-reminder-copy { min-width: 0; }
+.moodi-reminder-title { font-size: 16px; line-height: 22px; font-weight: 600; }
+.moodi-reminder-message { margin-top: 4px; font-size: 14px; line-height: 20px; color: #666271; overflow-wrap: anywhere; }
+.moodi-reminder-error { margin-top: 4px; font-size: 13px; line-height: 18px; color: #a33747; }
+.moodi-reminder-open, .moodi-reminder-dismiss {
+  background: transparent;
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.moodi-reminder-open {
+  padding: 5px 0;
+  margin-top: 2px;
+  min-height: 44px;
+  color: #6045b7;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.moodi-reminder-dismiss {
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  width: 44px;
+  height: 44px;
+  color: #666271;
+  font-size: 23px;
+}
+
+.moodi-reminder-banner button:disabled { opacity: .5; cursor: default; }
+.moodi-reminder-banner button:focus-visible { outline: 2px solid #6045b7; outline-offset: -2px; border-radius: 5px; }
+
+@keyframes moodi-reminder-arrive {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moodi-reminder-banner { animation: none; }
+}

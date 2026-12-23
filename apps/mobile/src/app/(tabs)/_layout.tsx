@@ -1,11 +1,13 @@
 import { SymbolView } from 'expo-symbols';
 import { Tabs } from 'expo-router';
-import { useLayoutEffect, useRef, type ComponentRef } from 'react';
+import { useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Platform, StyleSheet, View } from 'react-native';
 import { DockClearance } from '@/ui/components';
 import { useMoodiDockMotion } from '@/features/shell/useMoodiDockMotion';
 import { MoodiPanel, useMoodiPanel } from '@/features/shell/MoodiPanel';
 import { MoodiHeader } from '@/features/shell/MoodiHeader';
+import { InAppReminderProvider } from '@/features/reminders/InAppReminderProvider';
+import { InAppReminderBanner } from '@/features/reminders/InAppReminderBanner';
 import { theme } from '@/ui/theme';
 
 export default function TabLayout() {
@@ -13,15 +15,17 @@ export default function TabLayout() {
   const motion = useMoodiDockMotion(open);
   const { dock, insets, present } = motion;
   const content = useRef<ComponentRef<typeof View>>(null);
+  const [headerHeight, setHeaderHeight] = useState<number>();
   useLayoutEffect(() => {
     // Prevent Tab and screen readers reaching controls behind the open sheet.
     if (Platform.OS === 'web' && content.current) (content.current as unknown as HTMLElement).inert = present;
   }, [present]);
-  return <View style={styles.root}>
+  return <InAppReminderProvider><View style={styles.root}>
     <View ref={content} style={styles.content} pointerEvents={present ? 'none' : 'auto'}
       accessibilityElementsHidden={present} importantForAccessibility={present ? 'no-hide-descendants' : 'auto'}>
       <DockClearance.Provider value={dock.clearance}>
-        <View style={{ paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}><MoodiHeader /></View>
+        <View onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}
+          style={{ paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}><MoodiHeader /></View>
         <Tabs screenOptions={{ headerShown: false,
           tabBarActiveTintColor: theme.colors.accent, tabBarInactiveTintColor: theme.colors.muted,
           tabBarAllowFontScaling: true, tabBarLabelPosition: 'below-icon',
@@ -38,9 +42,10 @@ export default function TabLayout() {
           <Tabs.Screen name="actions" options={{ href: null }} />
         </Tabs>
       </DockClearance.Provider>
+      {headerHeight !== undefined ? <InAppReminderBanner top={headerHeight + theme.spacing.small} /> : null}
     </View>
     <MoodiPanel motion={motion} />
-  </View>;
+  </View></InAppReminderProvider>;
 }
 const styles = StyleSheet.create({
   root: { flex: 1, overflow: 'hidden', backgroundColor: theme.colors.background },

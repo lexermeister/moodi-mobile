@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isMoodMeasurements, isRecordRatingCandidate, isLegacyRatingCandidate, isRatingAction, isRatingEntry } from '../src/features/actions/actionTypes.ts';
-import { initialReminderTime, moodSettingsFromCandidate, toggleMeasurement } from '../src/features/actions/moodSetup.ts';
+import { initialReminderTime, moodSettingsForLink, moodSettingsFromCandidate, moodScheduleFields, scheduleFromSettings, toggleMeasurement, validMoodSchedule } from '../src/features/actions/moodSetup.ts';
 import { hasConfirmedMoodForToday, isMoodActionDue } from '../src/features/actions/moodSchedule.ts';
 
 const candidate = {
@@ -40,6 +40,22 @@ test('review defaults to 8 PM while keeping an exact time heard in the session',
   assert.equal(initialReminderTime(null), '20:00');
   assert.equal(initialReminderTime('around eight in the evening'), '20:00');
   assert.equal(initialReminderTime('9:30 PM'), '21:30');
+  assert.equal(initialReminderTime('at 7 am'), '07:00');
+  assert.equal(initialReminderTime('at 19:15'), '19:15');
+});
+
+test('existing schedule is prefilled from persisted preferences and retained when linking a new session', () => {
+  const schedule = { cadence: 'weekly', time: '21:00', weeklyWeekday: 0, timeZone: 'Europe/Belgrade' };
+  const previous = moodSettingsFromCandidate(candidate, ['mood'], schedule, 'moodi_default');
+  const linked = moodSettingsForLink({ ...candidate, frequency: 'every day', timing: '19:00' }, ['mood', 'energy'], previous);
+  assert.deepEqual(scheduleFromSettings(linked, 'America/New_York'), schedule);
+  assert.equal(linked.frequency, 'every day');
+  assert.equal(linked.timing, '19:00');
+  assert.equal(linked.schedule_origin, 'moodi_default');
+  assert.equal(validMoodSchedule({ ...schedule, weeklyWeekday: 7 }), false);
+  assert.equal(moodScheduleFields({ ...schedule, cadence: 'daily' }).weekly_weekday, null);
+  const legacy = { ...previous, cadence: null, weekly_weekday: null, preferred_check_in_time: null, preferred_time_zone: null };
+  assert.equal(scheduleFromSettings(legacy, 'America/New_York').timeZone, 'America/New_York');
 });
 
 test('setup saves reviewed measurements and exact weekly schedule without expiry', () => {

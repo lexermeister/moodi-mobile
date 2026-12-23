@@ -77,6 +77,11 @@ export function workspaceApiUrl() {
   return workspacesEnabled() ? '/api' : undefined;
 }
 
+export function reminderDismissalScope() {
+  if (account) return `private:${account.userId}`;
+  return workspaceId ? `guest:${workspaceId}` : `standalone:${process.env.EXPO_PUBLIC_API_URL ?? 'local'}`;
+}
+
 export function workspaceStorageKey(key: string) {
   if (account) throw new Error('Private history requires account storage.');
   return workspaceId ? `${key}.${workspaceId}` : key;
