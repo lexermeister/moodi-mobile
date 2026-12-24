@@ -25,6 +25,12 @@ export type RecordRatingConfiguration = {
 export type MoodMeasurement = 'mood' | 'energy' | 'sleep_quality' | 'motivation';
 export type MoodCadence = 'daily' | 'weekdays' | 'weekly';
 
+type SuggestedMoodSchedule = {
+  time: string | null;
+  time_zone: string | null;
+  duration_days: number | null;
+};
+
 export type RecordRatingCandidate = {
   what_to_record?: MoodMeasurement[];
   id: string;
@@ -39,6 +45,7 @@ export type RecordRatingCandidate = {
   start_date: string | null;
   end_date: string | null;
   duration_days: 14;
+  suggested_schedule?: SuggestedMoodSchedule | null;
   configuration: RecordRatingConfiguration | null;
   unknowns: string[];
   source_ids: string[];
@@ -230,6 +237,15 @@ export function isRecordRatingConfiguration(value: unknown): value is RecordRati
   );
 }
 
+function isSuggestedMoodSchedule(value: unknown): value is SuggestedMoodSchedule {
+  return isObject(value) &&
+    (value.time === null || (typeof value.time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value.time))) &&
+    isNullableString(value.time_zone) &&
+    (value.duration_days === null ||
+      (typeof value.duration_days === 'number' && Number.isInteger(value.duration_days) &&
+        value.duration_days >= 1 && value.duration_days <= 365));
+}
+
 export function isRecordRatingCandidate(value: unknown): value is RecordRatingCandidate {
   if (!isObject(value)) return false;
   const configuration = value.configuration;
@@ -250,6 +266,7 @@ export function isRecordRatingCandidate(value: unknown): value is RecordRatingCa
     isNullableString(value.start_date) &&
     isNullableString(value.end_date) &&
     value.duration_days === 14 &&
+    (value.suggested_schedule == null || isSuggestedMoodSchedule(value.suggested_schedule)) &&
     (configuration === null || isRecordRatingConfiguration(configuration)) &&
     (scale === null ||
       scale.construct === 'overall_day_mood') &&

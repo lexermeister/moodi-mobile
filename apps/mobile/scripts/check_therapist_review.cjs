@@ -55,6 +55,7 @@ async function readLink(page, previous) {
 const color = hex => 'rgb(' + hex.slice(1).match(/../g).map(pair => parseInt(pair, 16)).join(', ') + ')';
 
 async function assertTypography(locator, role) {
+  await locator.waitFor();
   const typography = await locator.evaluate(node => {
     const { fontSize, lineHeight, fontWeight } = getComputedStyle(node);
     return { fontSize: parseFloat(fontSize), lineHeight: parseFloat(lineHeight), fontWeight };
@@ -217,10 +218,12 @@ async function run(browser) {
   await button(patient, 'Mark summary reviewed').click();
   await exact(patient, 'Summary reviewed').waitFor();
   assert.equal(await button(patient, 'Share with therapist').count(), 0);
-  for (const name of [/^Review Start before you feel ready$/, /^Review Write a short note$/]) {
+  for (const name of ['Review Take a five-minute walk', 'Review Note one work request']) {
     await button(patient, name).click();
     await button(patient, 'Add to my actions').click();
   }
+  await button(patient, 'Review Record mood').click();
+  await button(patient, 'Skip action').click();
 
   step = 'Share the reviewed version';
   const patientPanel = patient.getByRole('region', { name: 'Therapist review' });
@@ -281,14 +284,14 @@ async function run(browser) {
   await reviewer.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await animationName(), 'none');
   assert.deepEqual(await patientView.locator('#summary li').allTextContents(), [
-    'You noticed it was easier to start when your shoes were already on.',
+    'Wearing shoes made it easier to go downstairs.',
     'You want to find out whether you can start before you feel ready.',
   ]);
   assert.deepEqual(await patientView.locator('#plan article > p').allTextContents(), [
-    'Walk for five minutes on Tuesday. Reaching the lobby counts as a shorter attempt.',
-    'Write one sentence about what you did and what got in the way, even if you skipped the walk.',
+    'Walk for five minutes on the second evening after the session. Count the lobby as a shorter attempt.',
+    'Privately note one work request you agreed to before checking whether it was urgent.',
   ]);
-  await reviewer.getByText('Tuesday at 7:15 p.m.', { exact: true }).waitFor();
+  await reviewer.getByText('Second evening after the session, 7:15 p.m. Dubai time', { exact: true }).waitFor();
   assert.equal(await reviewer.locator('input, textarea, [contenteditable=true]').count(), 0);
   assert.equal((await reviewer.context().cookies()).length, 0);
   assert.equal((await reviewer.request.get(origin + '/api/actions')).status(), 401);
@@ -357,7 +360,7 @@ async function run(browser) {
   await assertUnavailable(reviewer);
   await reviewer.goto(finalLink);
   await reviewer.getByText('You want to find out whether you can start before you feel ready.').waitFor();
-  assert.equal(await reviewer.getByText('You noticed it was easier to start', { exact: false }).count(), 0);
+  assert.equal(await reviewer.getByText('Wearing shoes made it easier to go downstairs.').count(), 0);
   await decide(reviewer, 'Approve');
   await patient.goto(patientUrl);
   await exact(patient, 'Therapist approved').waitFor();

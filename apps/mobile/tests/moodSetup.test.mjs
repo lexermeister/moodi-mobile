@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isMoodMeasurements, isRecordRatingCandidate, isLegacyRatingCandidate, isRatingAction, isRatingEntry } from '../src/features/actions/actionTypes.ts';
-import { initialReminderTime, moodSettingsForLink, moodSettingsFromCandidate, moodScheduleFields, scheduleFromSettings, toggleMeasurement, validMoodSchedule } from '../src/features/actions/moodSetup.ts';
+import { initialReminderTime, moodSettingsForLink, moodSettingsFromCandidate, moodScheduleFields, scheduleFromCandidate, scheduleFromSettings, toggleMeasurement, validMoodSchedule } from '../src/features/actions/moodSetup.ts';
 import { hasConfirmedMoodForToday, isMoodActionDue } from '../src/features/actions/moodSchedule.ts';
 
 const candidate = {
@@ -42,6 +42,25 @@ test('review defaults to 8 PM while keeping an exact time heard in the session',
   assert.equal(initialReminderTime('9:30 PM'), '21:30');
   assert.equal(initialReminderTime('at 7 am'), '07:00');
   assert.equal(initialReminderTime('at 19:15'), '19:15');
+});
+
+test('review keeps the confirmed-window suggestion separate from legacy duration and device defaults', () => {
+  const finite = { ...candidate, what_to_record: ['mood'], frequency: 'every evening',
+    timing: 'eight thirty in the evening, Dubai time', reference_period: 'whole day',
+    start_date: '2027-05-10', end_date: '2027-05-16',
+    suggested_schedule: { time: '20:30', time_zone: 'Asia/Dubai', duration_days: 7 } };
+  assert.equal(isRecordRatingCandidate(finite), true);
+  const schedule = scheduleFromCandidate(finite, 'America/New_York');
+  assert.deepEqual(schedule, { cadence: 'daily', time: '20:30', weeklyWeekday: null, timeZone: 'Asia/Dubai' });
+  const reviewed = moodSettingsFromCandidate(finite, ['mood'], schedule);
+  assert.equal(reviewed.duration_kind, 'fixed');
+  assert.equal(reviewed.duration_days, 7);
+  assert.equal(reviewed.start_date, '2027-05-10');
+  assert.equal(reviewed.end_date, '2027-05-16');
+  assert.equal(reviewed.preferred_check_in_time, '20:30');
+  assert.equal(reviewed.preferred_time_zone, 'Asia/Dubai');
+  assert.equal(isMoodActionDue({ settings: reviewed, state: 'active' }, new Date('2027-05-16T16:30:00Z')), true);
+  assert.equal(isMoodActionDue({ settings: reviewed, state: 'active' }, new Date('2027-05-17T16:30:00Z')), false);
 });
 
 test('existing schedule is prefilled from persisted preferences and retained when linking a new session', () => {

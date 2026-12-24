@@ -25,6 +25,15 @@ export function initialReminderTime(timing: string | null): string {
 
 export type MoodSchedule = { cadence: MoodCadence; time: string; weeklyWeekday: number | null; timeZone: string };
 
+export function scheduleFromCandidate(candidate: RecordRatingCandidate, deviceZone: string): MoodSchedule {
+  return {
+    cadence: suggestedCadence(candidate.frequency),
+    time: candidate.suggested_schedule?.time ?? initialReminderTime(candidate.timing),
+    weeklyWeekday: null,
+    timeZone: candidate.suggested_schedule?.time_zone ?? deviceZone,
+  };
+}
+
 export function validMoodSchedule(schedule: MoodSchedule) {
   return EXACT_TIME.test(schedule.time) && Boolean(schedule.timeZone) &&
     (schedule.cadence !== 'weekly' || (schedule.weeklyWeekday !== null &&
@@ -69,6 +78,7 @@ export function moodSettingsFromCandidate(
   origin: RecordRatingActionSettings['schedule_origin'] = 'user_selected',
 ): RecordRatingActionSettings | null {
   if (!candidate.configuration || !candidate.frequency || !candidate.reference_period || !validMoodSchedule(schedule)) return null;
+  const duration = candidate.suggested_schedule?.duration_days ?? null;
   return {
     what_to_record: measurements,
     exact_task: candidate.exact_task,
@@ -76,10 +86,10 @@ export function moodSettingsFromCandidate(
     timing: candidate.timing,
     reference_period: candidate.reference_period,
     configuration: candidate.configuration,
-    start_date: null,
-    end_date: null,
-    duration_kind: 'ongoing',
-    duration_days: null,
+    start_date: duration === null ? null : candidate.start_date,
+    end_date: duration === null ? null : candidate.end_date,
+    duration_kind: duration === null ? 'ongoing' : 'fixed',
+    duration_days: duration,
     ...moodScheduleFields(schedule),
     schedule_origin: origin,
   };
