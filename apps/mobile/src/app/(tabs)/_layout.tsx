@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { Tabs } from 'expo-router';
+import { Tabs, usePathname } from 'expo-router';
 import { useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Platform, StyleSheet, View } from 'react-native';
 import { DockClearance } from '@/ui/components';
@@ -11,6 +11,7 @@ import { InAppReminderBanner } from '@/features/reminders/InAppReminderBanner';
 import { theme } from '@/ui/theme';
 
 export default function TabLayout() {
+  const pathname = usePathname();
   const { open } = useMoodiPanel();
   const motion = useMoodiDockMotion(open);
   const { dock, insets, present } = motion;
@@ -42,7 +43,7 @@ export default function TabLayout() {
           <Tabs.Screen name="actions" options={{ href: null }} />
         </Tabs>
       </DockClearance.Provider>
-      {headerHeight !== undefined ? <InAppReminderBanner top={headerHeight + theme.spacing.small} /> : null}
+      {pathname !== '/me' && headerHeight !== undefined ? <InAppReminderBanner top={headerHeight + theme.spacing.small} /> : null}
     </View>
     <MoodiPanel motion={motion} />
   </View></InAppReminderProvider>;

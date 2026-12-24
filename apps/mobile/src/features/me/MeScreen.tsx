@@ -8,6 +8,7 @@ import { loadRecordedActions } from '../actions/loadRecordedActions';
 import { useFocusedActionData } from '../actions/useFocusedActionData';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { useMoodiPanel } from '../shell/MoodiPanel';
+import { InAppReminderBanner } from '../reminders/InAppReminderBanner';
 import { TestReminderButton } from '../reminders/TestReminderButton';
 import { PlanSections } from './PlanSections';
 import { completedActionCount } from './completedActionCount';
@@ -36,6 +37,7 @@ export function MeScreen() {
           size={22} tintColor={theme.colors.accent} />
       </Pressable>
     </View>
+    <InAppReminderBanner />
     <View style={styles.plan}>
       <Text accessibilityRole="header" style={styles.heading}>Your therapy plan</Text>
       <View style={styles.metrics}>

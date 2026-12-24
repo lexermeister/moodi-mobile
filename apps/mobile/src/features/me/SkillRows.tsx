@@ -44,7 +44,7 @@ export function SkillRows({ actions }: { actions: RecordedActions['actions'] }) 
         <View key={action.id} accessibilityRole="listitem" style={(index > 0 || moodIndex > 0) && styles.divider}>
           <Pressable accessibilityRole="button" accessibilityLabel="Record mood, Active" accessibilityHint="Opens check-in schedule"
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-            onPress={() => router.push({ pathname: '/actions/[actionId]/schedule', params: { actionId: action.id } })}>
+            onPress={() => router.push({ pathname: '/settings/reminders', params: { moodActionId: action.id } })}>
             {skill.icon}
             <Text style={styles.title}>{skill.title}</Text>
             <View style={styles.badge}><Text style={styles.badgeText}>Active</Text></View>

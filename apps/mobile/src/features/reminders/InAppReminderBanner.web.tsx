@@ -3,9 +3,9 @@ import { MoodiWave } from '@/ui/MoodiWave';
 import { useInAppReminders } from './InAppReminderProvider';
 import './InAppReminderBanner.web.css';
 
-export function InAppReminderBanner({ top }: { top: number }) {
+export function InAppReminderBanner({ top }: { top?: number }) {
   const { banner, opening, error, dismiss, open } = useInAppReminders();
-  return <div className="moodi-reminder-region" style={{ top }} aria-live="polite">
+  return <div className={top === undefined ? 'moodi-reminder-inline' : 'moodi-reminder-region'} style={{ top }} aria-live="polite">
     {banner ? <div key={banner.key} className="moodi-reminder-banner">
       <div className="moodi-reminder-icon"><MoodiWave width={24} color={theme.colors.accent} /></div>
       <div className="moodi-reminder-copy">

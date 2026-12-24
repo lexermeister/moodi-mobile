@@ -4,7 +4,7 @@ import { MoodiWave } from '@/ui/MoodiWave';
 import { theme } from '@/ui/theme';
 import { useInAppReminders } from './InAppReminderProvider';
 
-function ReminderCard({ text, title, openLabel, top }: { text: string; title: string; openLabel: string; top: number }) {
+function ReminderCard({ text, title, openLabel, top }: { text: string; title: string; openLabel: string; top?: number }) {
   const { opening, error, dismiss, open } = useInAppReminders();
   const [arrival] = useState(() => new Animated.Value(0));
 
@@ -26,7 +26,7 @@ function ReminderCard({ text, title, openLabel, top }: { text: string; title: st
     if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(`${title}. ${text}`);
   }, [text, title]);
 
-  return <Animated.View style={[styles.banner, { top, opacity: arrival,
+  return <Animated.View style={[styles.banner, top === undefined && styles.inline, { top, opacity: arrival,
     transform: [{ translateY: arrival.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }] }]}>
     <View style={styles.icon}><MoodiWave width={24} color={theme.colors.accent} /></View>
     <View style={styles.copy}>
@@ -48,7 +48,7 @@ function ReminderCard({ text, title, openLabel, top }: { text: string; title: st
   </Animated.View>;
 }
 
-export function InAppReminderBanner({ top }: { top: number }) {
+export function InAppReminderBanner({ top }: { top?: number }) {
   const { banner } = useInAppReminders();
   return banner ? <ReminderCard key={banner.key} text={banner.text} title={banner.title} openLabel={banner.openLabel} top={top} /> : null;
 }
@@ -63,6 +63,7 @@ const styles = StyleSheet.create({
     shadowColor: theme.colors.ink, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.14,
     shadowRadius: 12, elevation: 8,
   },
+  inline: { position: 'relative', left: 0, right: 0 },
   icon: { width: 38, height: 38, borderRadius: theme.radius.small, backgroundColor: theme.colors.soft,
     alignItems: 'center', justifyContent: 'center' },
   copy: { flex: 1, minWidth: 0 },

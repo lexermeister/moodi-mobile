@@ -11,7 +11,7 @@ export const DockClearance = createContext(0);
 
 export function Page({ title, subtitle, back, children }: PropsWithChildren<{
   title?: string; subtitle?: string;
-  back?: { label: string; accessibilityLabel?: string; onPress: () => void };
+  back?: { label: string; accessibilityLabel?: string; icon?: ReactNode; onPress: () => void };
 }>) {
   const clearance = useContext(DockClearance);
   return <SafeAreaView style={styles.page} edges={back ? ['top', 'bottom', 'left', 'right'] : ['left', 'right']}>

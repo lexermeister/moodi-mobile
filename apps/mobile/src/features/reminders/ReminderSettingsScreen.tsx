@@ -1,21 +1,44 @@
-import { useRouter } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, Card, Page, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
-import { getReminderPreferences, listActionReminderTargets, setReminderPreference } from '../actions/actionsApi';
+import { getReminderPreferences, listActionReminderTargets, listRatingActions, setReminderPreference } from '../actions/actionsApi';
+import { MoodScheduleScreen } from '../actions/MoodScheduleScreen';
+import { isMoodActionEditable } from '../actions/moodSchedule';
 import { todoTitle } from '../actions/todoTypes';
 import { useFocusedActionData } from '../actions/useFocusedActionData';
 import { practiceTitle } from '../actions/practiceFlowDomain';
 import { RecurringReminderEditor } from './RecurringReminderEditor';
 import { SessionReminderEditor } from './SessionReminderEditor';
 import { TodoReminderEditor } from './TodoReminderEditor';
-import { reminderCategories, type ReminderCategory, type ReminderPreferences } from './reminderTypes';
+import { type ReminderCategory, type ReminderPreferences } from './reminderTypes';
 
 const labels: Record<ReminderCategory, string> = { sessions: 'Sessions', check_ins: 'Check-ins', actions: 'Actions' };
 
+function ExpandChevron({ expanded }: { expanded: boolean }) {
+  return <View aria-hidden>
+    <SymbolView name={expanded
+      ? { ios: 'chevron.up', android: 'keyboard_arrow_up', web: 'keyboard_arrow_up' }
+      : { ios: 'chevron.down', android: 'keyboard_arrow_down', web: 'keyboard_arrow_down' }}
+      size={20} tintColor={theme.colors.muted}
+      fallback={<Text style={typography.caption}>{expanded ? '⌃' : '⌄'}</Text>} />
+  </View>;
+}
+
+async function loadCheckInActions() {
+  return (await listRatingActions()).filter(action => isMoodActionEditable(action));
+}
+
 export function ReminderSettingsScreen() {
   const router = useRouter();
+  const { moodActionId } = useLocalSearchParams<{ moodActionId?: string }>();
+  const checkIns = useFocusedActionData(loadCheckInActions);
+  const [selectedMood, setSelectedMood] = useState(moodActionId);
+  const [moodExpanded, setMoodExpanded] = useState(false);
+  const [sessionExpanded, setSessionExpanded] = useState(false);
+  const activeMood = checkIns.data?.find(action => action.id === selectedMood) ?? checkIns.data?.[0];
   const actions = useFocusedActionData(listActionReminderTargets);
   const [expandedAction, setExpandedAction] = useState<string>();
   const [preferences, setPreferences] = useState<ReminderPreferences>();
@@ -50,23 +73,51 @@ export function ReminderSettingsScreen() {
     }
   }
 
-  return <Page title="Reminders" back={{ label: 'Me', onPress: () => router.navigate('/me') }}>
+  return <Page title="Reminders" back={{ label: 'Back to Me', onPress: () => router.dismissTo('/me'),
+    icon: <SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }}
+      size={18} tintColor={theme.colors.accent} fallback={<Text style={typography.body}>←</Text>} /> }}>
     {failedUpdate ? <Button label="Retry" variant="tertiary"
       accessibilityLabel={`Retry ${labels[failedUpdate.category]} reminder setting`}
       onPress={() => void update(failedUpdate.category, failedUpdate.value)} /> : null}
-    {preferences ? <Card>{reminderCategories.map(category => <View key={category} style={styles.row}>
-      <View style={styles.label}>
-        <Text style={typography.heading}>{labels[category]}</Text>
-      </View>
-      <Switch accessibilityLabel={`${labels[category]} reminders`} value={preferences[category]}
-        disabled={pending !== undefined} onValueChange={value => void update(category, value)} />
-    </View>)}</Card> : error ?
-      <Button label="Retry" onPress={() => { setError(''); setRetry(version => version + 1); }} /> :
-      <ActivityIndicator accessibilityLabel="Loading reminder settings" color={theme.colors.accent} />}
-    <Card><SessionReminderEditor /></Card>
+    {error ? <Button label="Retry" onPress={() => { setError(''); setRetry(version => version + 1); }} /> : null}
+    <Card>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: moodExpanded }}
+        onPress={() => setMoodExpanded(value => !value)} style={styles.row}>
+        <Text style={[typography.heading, styles.label]}>Record mood</Text>
+        <ExpandChevron expanded={moodExpanded} />
+      </Pressable>
+      {moodExpanded && (preferences?.check_ins === false ?
+        <Button label="Resume check-in reminders" variant="secondary" disabled={pending !== undefined}
+          onPress={() => void update('check_ins', true)} /> :
+        checkIns.error ? <Button label="Retry check-in schedules" variant="tertiary" onPress={checkIns.retry} /> :
+        checkIns.loading ? <ActivityIndicator accessibilityLabel="Loading check-in schedules" /> :
+        activeMood ? <>
+          {checkIns.data && checkIns.data.length > 1 ? checkIns.data.map(action => {
+            const label = action.settings.start_date ?? action.created_at.slice(0, 10);
+            return <Pressable key={action.id} accessibilityRole="button"
+              accessibilityState={{ selected: action.id === activeMood.id }} style={styles.todo}
+              onPress={() => setSelectedMood(action.id)}>
+              <Text style={typography.body}>Record mood · {label}</Text>
+            </Pressable>;
+          }) : null}
+          <MoodScheduleScreen actionId={activeMood.id} embedded />
+        </> : <Text style={typography.caption}>No active Record mood schedule.</Text>)}
+    </Card>
+    <Card>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: sessionExpanded }}
+        onPress={() => setSessionExpanded(value => !value)} style={styles.row}>
+        <Text style={[typography.heading, styles.label]}>Sessions</Text>
+        <ExpandChevron expanded={sessionExpanded} />
+      </Pressable>
+      {sessionExpanded && (preferences?.sessions === false ?
+        <Button label="Resume session reminders" variant="secondary" disabled={pending !== undefined}
+          onPress={() => void update('sessions', true)} /> : <SessionReminderEditor />)}
+    </Card>
     <Card>
       <Text accessibilityRole="header" style={typography.heading}>Action reminders</Text>
-      {actions.error ? <>
+      {preferences?.actions === false ?
+        <Button label="Resume action reminders" variant="secondary" disabled={pending !== undefined}
+          onPress={() => void update('actions', true)} /> : actions.error ? <>
         <Text accessibilityRole="alert" style={typography.error}>Could not load your actions.</Text>
         <Button label="Retry actions" variant="tertiary" onPress={actions.retry} />
       </> : actions.loading ? <ActivityIndicator accessibilityLabel="Loading actions" color={theme.colors.accent} /> :
@@ -81,7 +132,7 @@ export function ReminderSettingsScreen() {
               onPress={() => setExpandedAction(current => current === action.id ? undefined : action.id)}
               style={styles.todo}>
               <Text style={[typography.body, styles.label]}>{title}</Text>
-              <Text aria-hidden style={typography.caption}>{expanded ? '−' : '+'}</Text>
+              <ExpandChevron expanded={expanded} />
             </Pressable>
             {expanded && (action.type === 'todo' ? <TodoReminderEditor id={action.id} dueDate={action.settings.due_date}
               categoryEnabled={preferences?.actions} /> : <RecurringReminderEditor action={action}
