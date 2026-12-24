@@ -34,9 +34,9 @@ export function Card({ children }: PropsWithChildren) {
 type ControlProps = { label: string; onPress: () => void; disabled?: boolean };
 
 export function Button({ label, onPress, disabled = false, secondary, variant = secondary ? 'secondary' : 'primary',
-  agent = false, icon, accessibilityLabel }: ControlProps & {
+  agent = false, icon, accessibilityLabel, compact }: ControlProps & {
   secondary?: boolean; variant?: 'primary' | 'secondary' | 'tertiary' | 'destructive';
-  agent?: boolean; icon?: ReactNode; accessibilityLabel?: string;
+  agent?: boolean; icon?: ReactNode; accessibilityLabel?: string; compact?: boolean;
 }) {
   const quiet = variant === 'tertiary' || variant === 'destructive';
   const backgroundColor = quiet ? 'transparent' : variant === 'secondary'
@@ -46,7 +46,7 @@ export function Button({ label, onPress, disabled = false, secondary, variant = 
     : (agent ? colors.panelText : colors.accent);
   return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
     accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [styles.button, quiet && styles.quiet, { backgroundColor }, (pressed || disabled) && styles.dim]}>
+    style={({ pressed }) => [styles.button, (compact ?? quiet) && styles.compact, { backgroundColor }, (pressed || disabled) && styles.dim]}>
     {icon}<Text style={[styles.buttonText, { color }]}>{label}</Text>
   </Pressable>;
 }
@@ -80,7 +80,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.card, padding: spacing.medium, gap: spacing.compact },
   button: { flexDirection: 'row', gap: spacing.small, minHeight: control.button, borderRadius: radius.button,
     paddingHorizontal: spacing.compact, paddingVertical: spacing.compact, alignItems: 'center', justifyContent: 'center' },
-  quiet: { minWidth: control.target, minHeight: control.target, paddingHorizontal: spacing.tiny, paddingVertical: spacing.small },
+  compact: { minWidth: control.target, minHeight: control.target, paddingHorizontal: spacing.tiny, paddingVertical: spacing.small },
   buttonText: { ...type.label, flexShrink: 1, textAlign: 'center' },
   icon: { width: control.target, minHeight: control.target, alignItems: 'center', justifyContent: 'center', borderRadius: radius.button },
   dim: { opacity: 0.55 },
