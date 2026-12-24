@@ -222,6 +222,8 @@ async function run(browser) {
     await button(patient, name).click();
     await button(patient, 'Add to my actions').click();
   }
+  await button(patient, 'Review Record mood').click();
+  await button(patient, 'Skip action').click();
 
   step = 'Share the reviewed version';
   const patientPanel = patient.getByRole('region', { name: 'Therapist review' });
