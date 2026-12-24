@@ -16,6 +16,7 @@ import {
   confirmActionReviews, getActionReviewConfirmation, getActivityCandidateResolution,
   getPracticeCandidateResolution, getRatingCandidateResolution, getTodoCandidateResolution, isMissingRecordingForActionReview,
 } from '../actions/actionsApi';
+import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
 import { measurementLabels } from '../actions/moodSetup';
 import { practiceTitle } from '../actions/practiceFlowDomain';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
@@ -26,6 +27,8 @@ import { shareSummaryPdf } from '../recordings/shareSummaryPdf';
 import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
 import { SessionInsightsEditor } from '../recordings/SessionInsightsEditor';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
+import { TherapistSharePanel } from './TherapistSharePanel';
+import { useTherapistReview } from './useTherapistReview';
 import { SummaryPoints } from './SummaryPoints';
 import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
 import { formatDuration, hasSessionTranscript, isProcessing, sessionDate, sessionProcessingMessage } from './sessionPresentation';
@@ -87,6 +90,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
   const [loadError, setLoadError] = useState<'retry' | 'missing_recording' | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [confirmed, setConfirmed] = useState(false);
+  const [reviewRefresh, setReviewRefresh] = useState(0);
   const [confirmationError, setConfirmationError] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [summaryConflict, setSummaryConflict] = useState(false);
@@ -110,6 +114,13 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
   const actionsReady = Boolean(recordingId && draftId && loaded && !loadError);
   const missingServerRecording = loadError === 'missing_recording';
   const showActions = !processing && !failed && candidates.length > 0;
+  const shareRecordingId = recording.demoCase && workspacesEnabled() && !isPrivateSession() &&
+    summaryAvailable && !processing && !failed && !limited ? recordingId : undefined;
+  const therapist = useTherapistReview(shareRecordingId,
+    [draftId, revision, summaryReviewed, confirmed, reviewRefresh].join(':'));
+  const canShare = Boolean(summaryReviewed && (confirmed || !candidates.length) &&
+    therapist.review?.version && therapist.review.draft_id === draftId &&
+    therapist.review.summary_revision === revision && !summaryBusy);
   const shouldConfirm = Boolean(showActions && actionsReady &&
     !pending.length && !confirmed && !confirmationError &&
     (!needsMoodSuggestion || completedSummaryRefresh === summaryRefresh));
@@ -150,6 +161,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
     returnToActions.current = true;
     setSourceId(undefined);
     setSelectedId(undefined);
+    setReviewRefresh(value => value + 1);
   }
 
   function closeEditor() {
@@ -374,10 +386,10 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
             <Text accessibilityLiveRegion="polite" style={styles.summaryReviewedText}>Summary reviewed</Text>
           </View> : <Button label={summaryOperation === 'review' ? 'Saving…' : 'Mark summary reviewed'}
             disabled={summaryBusy || summaryConflict} onPress={() => void markReviewed()} />}
-          <Button variant="tertiary" label={summaryOperation === 'pdf' ? 'Preparing PDF…' :
+          {(!shareRecordingId || therapist.review === null) ? <Button variant="tertiary" label={summaryOperation === 'pdf' ? 'Preparing PDF…' :
             exported || (exportedHere?.draftId === draftId && exportedHere?.revision === revision)
               ? 'Download PDF again' : 'Download summary PDF'}
-            disabled={summaryBusy || summaryConflict} onPress={() => void exportPdf()} />
+            disabled={summaryBusy || summaryConflict} onPress={() => void exportPdf()} /> : null}
           {reviewError ? <Text accessibilityRole="alert" style={typography.error}>{reviewError}</Text> : null}
           {summaryConflict ? <Button secondary label="Reload latest summary" disabled={refreshingSummary}
             onPress={() => { setReviewError(null); setSummaryRefresh(value => value + 1); }} /> : null}
@@ -444,6 +456,19 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
           <Button secondary label="Retry saving action review" onPress={() => setConfirmationError(false)} />
         </> : null}
       </View> : null}
+
+      {shareRecordingId && therapist.review ? <TherapistSharePanel recordingId={shareRecordingId}
+        review={therapist.review} canShare={canShare} checking={therapist.checking}
+        refresh={therapist.refresh} update={therapist.update}
+        confirmEmpty={summaryReviewed && !candidates.length && draftId && sourceVersion
+          ? () => confirmActionReviews(shareRecordingId, draftId, sourceVersion, { confirmEmpty: true })
+          : undefined} /> : null}
+      {shareRecordingId && therapist.error ? <Card>
+        <Text accessibilityRole="header" aria-level={2} style={typography.heading}>Therapist review</Text>
+        <Text accessibilityRole="alert" style={typography.error}>{therapist.error}</Text>
+        <Button variant="tertiary" compact={false} label="Refresh review status" disabled={therapist.checking}
+          onPress={therapist.refresh} />
+      </Card> : null}
 
       {insights.result.review_flags.some(flag => flag.code === 'missing_action_detail' &&
         flag.detail.startsWith('An activity action was omitted')) ?
