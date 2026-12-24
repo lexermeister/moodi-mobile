@@ -6,10 +6,11 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { getRatingCandidateResolution, reviewRatingCandidate } from './actionsApi';
 import type { MoodMeasurement, RatingAction, RecordRatingCandidate } from './actionTypes';
-import { initialReminderTime, measurementLabels, MOOD_MEASUREMENTS, moodSettingsForLink, moodSettingsFromCandidate, suggestedCadence, toggleMeasurement, validMoodSchedule, WEEKDAYS, type MoodSchedule } from './moodSetup';
-import { formatClockTime } from './scheduleFormatting';
+import { measurementLabels, MOOD_MEASUREMENTS, moodSettingsForLink, moodSettingsFromCandidate, scheduleFromCandidate, toggleMeasurement, validMoodSchedule, WEEKDAYS, type MoodSchedule } from './moodSetup';
+import { formatActionDuration, formatClockTime } from './scheduleFormatting';
 import { MoodScheduleFields } from './MoodScheduleFields';
 import { isMoodActionEditable } from './moodSchedule';
+import { appointmentDateLabel, localCalendarDate } from '../journey/upcomingSessionDateTime';
 
 export type RecordMoodSessionState =
   | 'loading' | 'needs_setup' | 'active' | 'already_active' | 'linked_existing'
@@ -34,8 +35,7 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
   const hasSource = Boolean(recordingId && draftId && sourceVersion);
   const [editedMeasurements, setEditedMeasurements] = useState<MoodMeasurement[]>();
   const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  const [schedule, setSchedule] = useState<MoodSchedule>({ cadence: suggestedCadence(candidate.frequency),
-    time: initialReminderTime(candidate.timing), weeklyWeekday: null, timeZone: deviceZone });
+  const [schedule, setSchedule] = useState<MoodSchedule>(() => scheduleFromCandidate(candidate, deviceZone));
   const [scheduleOrigin, setScheduleOrigin] = useState<'moodi_default' | 'user_selected'>('moodi_default');
   const [status, setStatus] = useState<RecordMoodSessionState>(hasSource ? 'loading' : 'error');
   const [existing, setExisting] = useState<RatingAction | null>(null);
@@ -111,6 +111,11 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
   const weekday = displayed ? displayed.weekly_weekday : schedule.weeklyWeekday;
   const reminderTime = displayed ? displayed.preferred_check_in_time : schedule.time;
   const timeZone = displayed ? displayed.preferred_time_zone : schedule.timeZone;
+  const plan = displayed ?? settings;
+  const durationLabel = plan?.duration_kind === 'fixed' ? formatActionDuration(plan) : null;
+  const datesLabel = plan?.duration_kind === 'fixed' && plan.start_date && plan.end_date
+    ? [plan.start_date, plan.end_date].map(date => appointmentDateLabel(localCalendarDate(date), { includeYear: false })).join(' – ')
+    : null;
   const frequencyLabel = cadence === 'weekly' ? `Weekly · ${weekday == null ? 'Choose day' : WEEKDAYS[weekday]}` :
     cadence === 'weekdays' ? 'Weekdays' : cadence === 'daily' ? 'Daily' : 'Not set';
 
@@ -125,6 +130,8 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
         <Text style={[styles.planRow, layout && light.text]}>Frequency  ·  {frequencyLabel}</Text>
         <Text style={[styles.planRow, layout && light.text]}>Check-in time  ·  {reminderTime ? formatClockTime(reminderTime) : 'Not set'}</Text>
         {timeZone ? <Text style={[styles.planRow, layout && light.text]}>Timezone  ·  {timeZone}</Text> : null}
+        {durationLabel ? <Text style={[styles.planRow, layout && light.text]}>Duration  ·  {durationLabel}</Text> : null}
+        {datesLabel ? <Text style={[styles.planRow, layout && light.text]}>Dates  ·  {datesLabel}</Text> : null}
         <Text style={[styles.planRow, layout && light.text]}>What to record  ·  {measurementLabels(existing?.settings.what_to_record ?? measurements)}</Text>
         {existing && isMoodActionEditable(existing) ? <Pressable accessibilityRole="button" onPress={openSchedule} style={styles.editButton}>
           <Text style={[styles.editText, layout && light.link]}>Edit schedule</Text></Pressable> : null}
@@ -135,6 +142,8 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
         <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Frequency</Text><Text style={[styles.planValue, layout && light.text]}>{frequencyLabel}</Text></View>
         <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Check-in time</Text><Text style={[styles.planValue, layout && light.text]}>{reminderTime ? formatClockTime(reminderTime) : 'Not set'}</Text></View>
         {timeZone ? <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Timezone</Text><Text style={[styles.planValue, layout && light.text]}>{timeZone}</Text></View> : null}
+        {durationLabel ? <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Duration</Text><Text style={[styles.planValue, layout && light.text]}>{durationLabel}</Text></View> : null}
+        {datesLabel ? <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Dates</Text><Text style={[styles.planValue, layout && light.text]}>{datesLabel}</Text></View> : null}
         <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>What to record</Text><Text style={[styles.planValue, layout && light.text]}>{measurementLabels(measurements)}</Text></View>
         <Pressable accessibilityRole="button" onPress={() => setEditing(value => !value)} style={styles.editButton}>
           <Text style={[styles.editText, layout && light.link]}>{editing ? 'Done editing' : linked ? 'Edit measurements' : '✎  Edit'}</Text>
