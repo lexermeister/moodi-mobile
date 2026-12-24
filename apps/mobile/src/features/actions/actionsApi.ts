@@ -1,3 +1,7 @@
+import {
+  isRecord, isRecurringReminderCard, isRecurringReminderSettings, isReminderPreferences, isTodoReminderCard, isTodoReminderSettings,
+  type ActionReminder, type RecurringReminderRule, type ReminderCategory, type ReminderPreferences, type TodoReminderCard, type TodoReminderRule,
+} from '../reminders/reminderTypes';
 import { workspaceApiUrl, moodiFetch } from '../demo/workspaceSession';
 import { actionReads } from './actionReadCache';
 import { isTodoAction, type TodoAction, type TodoActionSettings } from './todoTypes';
@@ -21,7 +25,7 @@ import { isActivityAction, isActivityAttempt, isActivitySuggestion,
   type ActivityAction, type ActivityAttempt, type ActivityAttemptData,
   type ActivitySettings, type ActivitySuggestion } from './activityTypes';
 
-class ActionsApiError extends Error {
+export class ActionsApiError extends Error {
   constructor(
     message: string,
     readonly status?: number,
@@ -408,6 +412,178 @@ export async function listMoodReminders(signal?: AbortSignal) {
     throw new ActionsApiError('The Moodi backend returned invalid reminders.');
   }
   return { enabled: feed.enabled, reminders: feed.reminders };
+}
+
+export type SessionReminderCard = { id: string; expires_at: string; kind: 'session' };
+type SessionAppointment = { date: string; time: string; time_zone: string };
+type SessionReminderSettings = { enabled: boolean; lead_hours: 1 | 24 | 48; appointment: SessionAppointment | null };
+
+function requireSessionSettings(value: unknown): SessionReminderSettings {
+  if (isRecord(value) && typeof value.enabled === 'boolean' &&
+      (value.lead_hours === 1 || value.lead_hours === 24 || value.lead_hours === 48) &&
+      (value.appointment === null || (isRecord(value.appointment) && typeof value.appointment.date === 'string' &&
+        typeof value.appointment.time === 'string' && typeof value.appointment.time_zone === 'string'))) {
+    return value as SessionReminderSettings;
+  }
+  throw new ActionsApiError('Could not read session reminder settings.');
+}
+
+export async function getSessionReminderSettings(signal?: AbortSignal) {
+  return requireSessionSettings(await requestJson('/reminders/session/settings', { signal }));
+}
+
+export async function loadSessionAppointment() {
+  try { return (await getSessionReminderSettings()).appointment; }
+  catch (error) {
+    if (error instanceof ActionsApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function storeSessionAppointment(schedule: { date: string; time: string }) {
+  try {
+    const current = await getSessionReminderSettings();
+    const time_zone = current.appointment?.time_zone ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+    await requestJson('/reminders/session/appointment', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: schedule.date, time: schedule.time, time_zone }),
+    });
+    return true;
+  } catch (error) {
+    if (error instanceof ActionsApiError && error.status === 404) return false;
+    throw error;
+  }
+}
+
+export async function saveSessionReminderSettings(enabled: boolean, lead_hours: SessionReminderSettings['lead_hours']) {
+  return requireSessionSettings(await requestJson('/reminders/session/settings', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled, lead_hours }),
+  }));
+}
+
+export async function openSessionReminder(card: SessionReminderCard) {
+  await requestJson(`/reminders/session/${encodeURIComponent(card.id)}/open`, { method: 'POST' });
+}
+
+export async function listReminders(signal?: AbortSignal) {
+  try {
+    const payload = await requestJson('/reminders', { signal });
+    if (!isRecord(payload) || typeof payload.check_ins_available !== 'boolean' || !Array.isArray(payload.reminders)) {
+      throw new ActionsApiError('The Moodi backend returned invalid reminders.');
+    }
+    const mood: MoodReminder[] = [];
+    const actions: ActionReminder[] = [];
+    for (const reminder of payload.reminders) {
+      if (isRecord(reminder) && reminder.kind === 'check_in' && isMoodReminder(reminder.card)) {
+        mood.push(reminder.card);
+      } else if (isRecord(reminder) && reminder.kind === 'todo' && isTodoReminderCard(reminder.card)) {
+        actions.push({ kind: 'todo', card: reminder.card });
+      } else if (isRecord(reminder) && (reminder.kind === 'activity' || reminder.kind === 'practice') &&
+          isRecurringReminderCard(reminder.card)) {
+        actions.push({ kind: reminder.kind, card: reminder.card });
+      }
+    }
+    const candidate = payload.session;
+    const session: SessionReminderCard | undefined = isRecord(candidate) && candidate.kind === 'session' &&
+      typeof candidate.id === 'string' && typeof candidate.expires_at === 'string'
+      ? { kind: 'session', id: candidate.id, expires_at: candidate.expires_at } : undefined;
+    return { feed: { enabled: payload.check_ins_available, reminders: mood }, actions, session };
+  } catch (error) {
+    if (!(error instanceof ActionsApiError) || error.status !== 404) throw error;
+    return { feed: await listMoodReminders(signal), actions: [], session: undefined };
+  }
+}
+
+export async function openTodoReminder(card: TodoReminderCard): Promise<TodoAction> {
+  const payload = await requestJson(
+    `/reminders/todo/${encodeURIComponent(card.action_id)}/${encodeURIComponent(card.id)}/open`,
+    { method: 'POST' },
+  );
+  if (!isRecord(payload) || payload.kind !== 'todo' || !isTodoAction(payload.action) ||
+      payload.action.id !== card.action_id || payload.action.completed_at) {
+    throw new ActionsApiError('This To-do reminder is no longer available.');
+  }
+  return payload.action;
+}
+
+export async function openRecurringReminder(reminder: Exclude<ActionReminder, { kind: 'todo' }>) {
+  const { kind, card } = reminder;
+  const payload = await requestJson(
+    `/reminders/${kind}/${encodeURIComponent(card.action_id)}/${encodeURIComponent(card.id)}/open`,
+    { method: 'POST' },
+  );
+  if (!isRecord(payload) || payload.kind !== kind || !isRecurringReminderCard(payload.card) ||
+      payload.card.id !== card.id || payload.card.action_id !== card.action_id) {
+    throw new ActionsApiError('This action reminder is no longer available.');
+  }
+  return payload.card;
+}
+
+export type ActionReminderTarget = TodoAction | ActivityAction | PracticeAction;
+
+export async function listActionReminderTargets(): Promise<ActionReminderTarget[]> {
+  try {
+    const value = await requestJson('/reminders/action-targets');
+    if (!Array.isArray(value) || !value.every(item => isTodoAction(item) || isActivityAction(item) || isPracticeAction(item))) {
+      throw new ActionsApiError('Could not load actions for reminder settings.');
+    }
+    return value;
+  } catch (error) {
+    if (!(error instanceof ActionsApiError) || error.status !== 404) throw error;
+    return listTodoReminderTargets();
+  }
+}
+
+export async function getRecurringReminder(actionId: string, signal?: AbortSignal) {
+  const value = await requestJson(`/actions/${encodeURIComponent(actionId)}/recurring-reminder`, { signal });
+  if (!isRecurringReminderSettings(value)) throw new ActionsApiError('Could not load the reminder.');
+  return value;
+}
+
+export async function saveRecurringReminder(actionId: string, rule: RecurringReminderRule, revision: number) {
+  const value = await requestJson(`/actions/${encodeURIComponent(actionId)}/recurring-reminder`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rule, expected_revision: revision }),
+  });
+  if (!isRecurringReminderSettings(value)) throw new ActionsApiError('Could not save the reminder.');
+  return value;
+}
+
+export async function getReminderPreferences(signal?: AbortSignal): Promise<ReminderPreferences> {
+  const value = await requestJson('/reminders/preferences', { signal });
+  if (!isReminderPreferences(value)) throw new ActionsApiError('Could not load reminder settings.');
+  return value;
+}
+
+export async function setReminderPreference(category: ReminderCategory, enabled: boolean): Promise<ReminderPreferences> {
+  const value = await requestJson(`/reminders/preferences/${category}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+  });
+  if (!isReminderPreferences(value)) throw new ActionsApiError('Could not save reminder settings.');
+  return value;
+}
+
+export async function listTodoReminderTargets(): Promise<TodoAction[]> {
+  const value = await requestJson('/reminders/todos');
+  if (!Array.isArray(value) || !value.every(isTodoAction)) {
+    throw new ActionsApiError('Could not load To-dos for reminder settings.');
+  }
+  return value;
+}
+
+export async function getTodoReminder(actionId: string, signal?: AbortSignal) {
+  const value = await requestJson(`/actions/${encodeURIComponent(actionId)}/todo-reminder`, { signal });
+  if (!isTodoReminderSettings(value)) throw new ActionsApiError('Could not load the To-do reminder.');
+  return value;
+}
+
+export async function saveTodoReminder(actionId: string, rule: TodoReminderRule, revision: number) {
+  const value = await requestJson(`/actions/${encodeURIComponent(actionId)}/todo-reminder`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rule, expected_revision: revision }),
+  });
+  if (!isTodoReminderSettings(value)) throw new ActionsApiError('Could not save the To-do reminder.');
+  return value;
 }
 
 export async function getMoodSchedule(actionId: string, signal?: AbortSignal): Promise<MoodSchedulePreview> {

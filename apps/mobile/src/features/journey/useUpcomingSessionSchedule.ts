@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import type { UpcomingSessionDraft } from './upcomingSessionDateTime';
-import { loadUpcomingSession } from './upcomingSessionStorage';
+import { loadUpcomingSession } from './sharedUpcomingSessionStorage';
 
 export function useUpcomingSessionSchedule() {
   const [schedule, setSchedule] = useState<UpcomingSessionDraft | null>();

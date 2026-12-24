@@ -4,7 +4,7 @@ import { SymbolView } from 'expo-symbols';
 import { Button } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { isSessionStarting } from '../journey/upcomingSessionDateTime';
-import { loadUpcomingSession } from '../journey/upcomingSessionStorage';
+import { loadUpcomingSession } from '../journey/sharedUpcomingSessionStorage';
 import { useSharedRecordingLibrary } from './RecordingLibraryProvider';
 import { DemoTranscriptPicker } from './DemoTranscriptPicker';
 import { useRecordingAnnouncement } from './useRecordingAnnouncement';

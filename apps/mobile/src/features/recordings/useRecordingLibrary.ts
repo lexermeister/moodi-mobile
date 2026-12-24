@@ -18,6 +18,7 @@ import { clearPreSessionNote } from '../journey/preSessionNoteStorage';
 
 import {
   generateSessionInsights,
+  getSavedSessionInsights,
   getSessionInsightsReview,
   NoSpeechResultError,
   RecordingUploadRejectedError,
@@ -607,14 +608,25 @@ export function useRecordingLibrary() {
   );
 
   const loadSavedSummary = useCallback(async (recording: RecordingMetadata, signal: AbortSignal) => {
-    if (!recording.backendRecordingId) return;
-    const summary = await getSessionInsightsReview(recording.backendRecordingId);
-    if (signal.aborted || !summary || summary.recording_id !== recording.backendRecordingId ||
-      summary.draft_id !== recording.sessionInsights?.draft_id ||
-      summary.source_version !== recording.sessionInsights?.source_version) return;
-    if (JSON.stringify(summary) !== JSON.stringify(recording.sessionInsightsReview)) {
-      await saveRecordingUpdate(recording, { sessionInsightsReview: summary });
+    const { backendRecordingId, sessionInsights } = recording;
+    if (!backendRecordingId || !sessionInsights) return;
+    const needsMoodSuggestion = !sessionInsights.result.action_candidates.some(candidate => candidate.type === 'record_mood');
+    const [summary, refreshed] = await Promise.all([
+      sessionInsights.result.status === 'draft' ? getSessionInsightsReview(backendRecordingId) : null,
+      needsMoodSuggestion ? getSavedSessionInsights(backendRecordingId, signal).catch(() => null) : null,
+    ]);
+    if (signal.aborted) return;
+    const matchesDraft = (result: { recording_id: string; draft_id?: string; source_version: string }) =>
+      result.recording_id === backendRecordingId && result.draft_id === sessionInsights.draft_id &&
+      result.source_version === sessionInsights.source_version;
+    const updates: Partial<RecordingMetadata> = {};
+    if (summary && matchesDraft(summary) && JSON.stringify(summary) !== JSON.stringify(recording.sessionInsightsReview)) {
+      updates.sessionInsightsReview = summary;
     }
+    if (refreshed && matchesDraft(refreshed) && refreshed.result.action_candidates.some(candidate => candidate.type === 'record_mood')) {
+      updates.sessionInsights = refreshed;
+    }
+    if (Object.keys(updates).length) await saveRecordingUpdate(recording, updates);
   }, [saveRecordingUpdate]);
 
   const markSummaryExported = useCallback((recording: RecordingMetadata, draftId: string, revision: number) =>

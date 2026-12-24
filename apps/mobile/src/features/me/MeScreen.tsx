@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -21,11 +21,21 @@ function PlanMetric({ label, value, loading }: { label: string; value?: number; 
 }
 
 export function MeScreen() {
+  const router = useRouter();
   const library = useSharedRecordingLibrary();
   const { entryVersion } = useMoodiPanel();
   const { data, error, loading, retry } = useFocusedActionData(loadRecordedActions, entryVersion);
   const actionsUnavailable = Boolean(error || data?.incomplete);
-  return <Page title="Me">
+  return <Page>
+    <View style={styles.titleRow}>
+      <Text accessibilityRole="header" style={typography.title}>Me</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Settings"
+        onPress={() => router.push('/settings/reminders')}
+        style={({ pressed }) => [styles.settings, pressed && styles.settingsPressed]}>
+        <SymbolView name={{ ios: 'gearshape', android: 'settings', web: 'settings' }}
+          size={22} tintColor={theme.colors.accent} />
+      </Pressable>
+    </View>
     <View style={styles.plan}>
       <Text accessibilityRole="header" style={styles.heading}>Your therapy plan</Text>
       <View style={styles.metrics}>
@@ -57,6 +67,11 @@ export function MeScreen() {
 }
 
 const styles = StyleSheet.create({
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  settings: { width: theme.control.target, height: theme.control.target, borderRadius: theme.control.target / 2,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.soft,
+    borderWidth: 1, borderColor: theme.colors.lavender },
+  settingsPressed: { backgroundColor: theme.colors.lavender },
   plan: { gap: 12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6,
     backgroundColor: theme.colors.soft, borderWidth: 1, borderColor: theme.colors.lavender, borderRadius: theme.radius.card },
   heading: typography.heading,

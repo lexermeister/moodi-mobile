@@ -10,7 +10,7 @@ import {
   isCalendarDate, isUpcomingSessionSchedule, localCalendarDate, sessionTimeLabel,
   type SessionDateTimeFieldsHandle, type UpcomingSessionDraft, type UpcomingSessionSchedule,
 } from './upcomingSessionDateTime';
-import { saveUpcomingSession } from './upcomingSessionStorage';
+import { saveUpcomingSession } from './sharedUpcomingSessionStorage';
 import { useUpcomingSessionSchedule } from './useUpcomingSessionSchedule';
 
 export function UpcomingSession({ onPrepare, last }: { onPrepare: () => void; last: boolean }) {

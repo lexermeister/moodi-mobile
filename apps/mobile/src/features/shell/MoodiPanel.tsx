@@ -8,6 +8,7 @@ import { MoodiWave } from '@/ui/MoodiWave';
 import { MoodEntryWizard } from '../actions/MoodEntryWizard';
 import { ActivityActionFlow, type ActivityFlowStep } from '../actions/ActivityActionFlow';
 import { TodoCheckIn } from '../actions/TodoCheckIn';
+import type { ScheduledReminderDay } from '../reminders/reminderTypes';
 import type { TodoAction } from '../actions/todoTypes';
 import type { RatingAction, RatingEntry } from '../actions/actionTypes';
 import { openDailyMoodEntry, openMoodReminder } from '../actions/actionsApi';
@@ -30,10 +31,10 @@ const practiceDialogHeights: Record<PracticeFlowStep, number> = {
   agreement: 480, choice: 420, timer: 420, outcome: 530, tension: 640, notes: 480, review: 560,
 };
 type PanelState = {
-  practiceSession: { actionId: string; attemptId?: string } | null;
+  practiceSession: { actionId: string; attemptId?: string; reminderDay?: ScheduledReminderDay } | null;
   practiceStep: PracticeFlowStep;
   setPracticeStep: (step: PracticeFlowStep) => void;
-  openPracticeCheckIn: (actionId: string, attemptId?: string) => void;
+  openPracticeCheckIn: (actionId: string, attemptId?: string, reminderDay?: ScheduledReminderDay) => void;
   finishCheckIn: () => void;
   finishing: boolean;
   practiceSaved: () => void;
@@ -42,12 +43,13 @@ type PanelState = {
   openRecordingPrompt: () => void;
   moodSession: MoodSession | null;
   activityActionId: string | null;
+  activityReminderDay: ScheduledReminderDay | undefined;
   activityStep: ActivityFlowStep;
   setActivityStep: (step: ActivityFlowStep) => void;
   openMoodCheckIn: (session: MoodSession) => Promise<boolean>;
   moodOpening: boolean;
   moodOpenError: string | null;
-  openActivityCheckIn: (actionId: string) => void;
+  openActivityCheckIn: (actionId: string, reminderDay?: ScheduledReminderDay) => void;
   todoAction: TodoAction | null;
   openTodoAction: (action: TodoAction) => void;
   clearPanelFlow: () => void;
@@ -57,12 +59,13 @@ type PanelState = {
 };
 const PanelContext = createContext<PanelState | null>(null);
 export function MoodiPanelProvider({ children }: PropsWithChildren) {
-  const [practiceSession, setPracticeSession] = useState<{ actionId: string; attemptId?: string } | null>(null);
+  const [practiceSession, setPracticeSession] = useState<{ actionId: string; attemptId?: string; reminderDay?: ScheduledReminderDay } | null>(null);
   const [practiceStep, setPracticeStep] = useState<PracticeFlowStep>('agreement');
   const [open, setOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [moodSession, setMoodSession] = useState<MoodSession | null>(null);
   const [activityActionId, setActivityActionId] = useState<string | null>(null);
+  const [activityReminderDay, setActivityReminderDay] = useState<ScheduledReminderDay>();
   const [activityStep, setActivityStep] = useState<ActivityFlowStep>('agreement');
   const [todoAction, setTodoAction] = useState<TodoAction | null>(null);
   const [entryVersion, setEntryVersion] = useState(0);
@@ -102,18 +105,21 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
       return false;
     } finally { if (request === moodRequest.current) setMoodOpening(false); }
   }
-  const openActivityCheckIn = (actionId: string) => {
-    if (activityActionId === actionId) { setOpen(true); return; }
+  const openActivityCheckIn = (actionId: string, reminderDay?: ScheduledReminderDay) => {
+    if (activityActionId === actionId && activityReminderDay?.local_date === reminderDay?.local_date &&
+        activityReminderDay?.time_zone === reminderDay?.time_zone) { setOpen(true); return; }
     switchTask(() => {
       clearPanelFlow();
-      setActivityStep('agreement'); setActivityActionId(actionId); setOpen(true);
+      setActivityStep('agreement'); setActivityActionId(actionId); setActivityReminderDay(reminderDay); setOpen(true);
     });
   };
-  const openPracticeCheckIn = (actionId: string, attemptId?: string) => {
-    if (practiceSession?.actionId === actionId && practiceSession.attemptId === attemptId) { setOpen(true); return; }
+  const openPracticeCheckIn = (actionId: string, attemptId?: string, reminderDay?: ScheduledReminderDay) => {
+    if (practiceSession?.actionId === actionId && practiceSession.attemptId === attemptId &&
+        practiceSession.reminderDay?.local_date === reminderDay?.local_date &&
+        practiceSession.reminderDay?.time_zone === reminderDay?.time_zone) { setOpen(true); return; }
     switchTask(() => {
       clearPanelFlow();
-      setPracticeStep('agreement'); setPracticeSession({ actionId, attemptId }); setOpen(true);
+      setPracticeStep('agreement'); setPracticeSession({ actionId, attemptId, reminderDay }); setOpen(true);
     });
   };
   const finishCheckIn = () => { setFinishing(true); setOpen(false); setEntryVersion(value => value + 1); };
@@ -126,6 +132,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     setPracticeSession(null);
     setMoodSession(null);
     setActivityActionId(null);
+    setActivityReminderDay(undefined);
     setTodoAction(null);
   }, []);
   const openTodoAction = (action: TodoAction) => switchTask(() => {
@@ -139,7 +146,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     clearPanelFlow(); setOpen(true);
   }), [clearPanelFlow, switchTask]);
   const resetPanel = () => { clearPanelFlow(); setOpen(false); setEntryVersion(value => value + 1); };
-  return <PanelContext.Provider value={{ practiceSession, practiceStep, setPracticeStep, openPracticeCheckIn, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityStep, setActivityStep, openMoodCheckIn,
+  return <PanelContext.Provider value={{ practiceSession, practiceStep, setPracticeStep, openPracticeCheckIn, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityReminderDay, activityStep, setActivityStep, openMoodCheckIn,
     openActivityCheckIn, todoAction, openTodoAction, clearPanelFlow, todoSaved,
     resetPanel, entryVersion, moodOpening, moodOpenError }}>{children}</PanelContext.Provider>;
 }
@@ -149,7 +156,7 @@ export function useMoodiPanel() {
   return value;
 }
 export function MoodiPanel({ motion }: { motion: MoodiDockMotion }) {
-  const { practiceSession, practiceStep, setPracticeStep, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityStep, setActivityStep,
+  const { practiceSession, practiceStep, setPracticeStep, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityReminderDay, activityStep, setActivityStep,
     todoAction, clearPanelFlow, todoSaved, moodOpening, moodOpenError } = useMoodiPanel();
   const library = useSharedRecordingLibrary();
   const { finishedRecordingId, recordingSaveFailed } = library;
@@ -243,14 +250,14 @@ export function MoodiPanel({ motion }: { motion: MoodiDockMotion }) {
       <Animated.View pointerEvents={open ? 'auto' : 'none'} style={[styles.panelReveal, motion.sheet, !present && styles.hidden]}>
         {practiceSession ? <View style={[styles.moodPanel, styles.activityPanel,
           { height: practiceDialogHeights[practiceStep] }]}>
-          <PracticeActionFlow key={`${practiceSession.actionId}:${practiceSession.attemptId ?? 'new'}`}
-            actionId={practiceSession.actionId} initialAttemptId={practiceSession.attemptId}
+          <PracticeActionFlow key={`${practiceSession.actionId}:${practiceSession.attemptId ?? practiceSession.reminderDay?.local_date ?? 'new'}`}
+            actionId={practiceSession.actionId} initialAttemptId={practiceSession.attemptId} reminderDay={practiceSession.reminderDay}
             onClose={finishCheckIn} onSaved={practiceSaved} onStepChange={setPracticeStep} />
         </View> : moodSession ? <View style={styles.moodPanel}>
           <MoodEntryWizard key={moodSession.draft?.id ?? moodSession.action.id} action={moodSession.action} draft={moodSession.draft!} onClose={finishCheckIn} />
         </View> : activityActionId ? <View style={[styles.moodPanel, styles.activityPanel,
           { height: activityDialogHeights[activityStep] }]}>
-          <ActivityActionFlow key={activityActionId} actionId={activityActionId}
+          <ActivityActionFlow key={`${activityActionId}:${activityReminderDay?.local_date ?? "new"}`} actionId={activityActionId} reminderDay={activityReminderDay}
             onClose={finishCheckIn} onStepChange={setActivityStep} />
         </View> : todoAction ? <View style={[styles.panel, styles.todoPanel]}>
           <TodoCheckIn key={todoAction.id} action={todoAction} onSaved={todoSaved} />

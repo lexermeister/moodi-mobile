@@ -32,7 +32,7 @@ export function RecordMoodSetupCard(props: Props) {
 function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, onSessionStateChange, onResolved, layout }: Props) {
   const router = useRouter();
   const hasSource = Boolean(recordingId && draftId && sourceVersion);
-  const [measurements, setMeasurements] = useState<MoodMeasurement[]>(candidate.what_to_record ?? ['mood']);
+  const [editedMeasurements, setEditedMeasurements] = useState<MoodMeasurement[]>();
   const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const [schedule, setSchedule] = useState<MoodSchedule>({ cadence: suggestedCadence(candidate.frequency),
     time: initialReminderTime(candidate.timing), weeklyWeekday: null, timeZone: deviceZone });
@@ -68,6 +68,10 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
 
   const linked = status === 'already_active' && existing !== null;
   const saved = status === 'active' || status === 'linked_existing';
+  const suggested = candidate.source_ids.length === 0;
+  const initialMeasurements =
+    (suggested && linked ? existing.settings.what_to_record : candidate.what_to_record) ?? ['mood'];
+  const measurements = editedMeasurements ?? initialMeasurements;
   const settings = linked && existing ? moodSettingsForLink(candidate, measurements, existing.settings) :
     moodSettingsFromCandidate(candidate, measurements, schedule, scheduleOrigin);
   function openSchedule() {
@@ -112,7 +116,9 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
 
   const content = <View style={styles.card}>
     <Text accessibilityRole="header" style={[styles.title, layout && light.title]}>Record mood</Text>
-    {!layout ? <Text style={styles.intro}>You agreed to check in about your mood. Does this plan look right?</Text> : null}
+    {!layout ? <Text style={styles.intro}>{suggested ? 'Moodi suggests a mood check-in. Does this plan look right?' :
+      'You agreed to check in about your mood. Does this plan look right?'}</Text> :
+      suggested && !linked && !saved && !rejected ? <Text style={[styles.body, light.muted]}>Suggested by Moodi</Text> : null}
     {saved ? <>
       <Text style={[styles.success, layout && light.link]}>Action activated</Text>
       <View style={[styles.plan, layout && light.card]}>
@@ -149,7 +155,7 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
           return <Pressable key={item.id} accessibilityRole="checkbox" accessibilityLabel={item.label}
             accessibilityState={{ checked, disabled: item.id === 'mood' || busy || status === 'error' }}
             disabled={item.id === 'mood' || busy || status === 'error'}
-            onPress={() => setMeasurements(current => toggleMeasurement(current, item.id))}
+            onPress={() => setEditedMeasurements(current => toggleMeasurement(current ?? initialMeasurements, item.id))}
             style={[styles.choice, checked && styles.selected, layout && (checked ? light.chosen : light.choice)]}>
             <Text style={[styles.choiceText, checked && styles.selectedText, layout && light.text]}>{checked ? '✓ ' : ''}{item.label}{item.id === 'mood' ? ' · Required' : ''}</Text>
           </Pressable>;

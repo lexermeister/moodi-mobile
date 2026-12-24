@@ -238,6 +238,25 @@ export async function registerDemoTranscript(testCase: DemoTranscriptCase): Prom
   }
 }
 
+export async function getSavedSessionInsights(
+  recordingId: string,
+  signal: AbortSignal,
+): Promise<SessionInsightsResponse> {
+  const response = await moodiFetch(`${getApiUrl()}/recordings/${recordingId}/insights?include_todos=true`, {
+    cache: 'no-store',
+    signal,
+  });
+  const body = await response.text();
+  if (!response.ok) {
+    throw new MoodiApiError(errorMessage(body, 'Session insights could not be loaded.'), response.status);
+  }
+  const payload = parseJson(body);
+  if (!isSessionInsightsResponse(payload)) {
+    throw new MoodiApiError('The Moodi backend returned an invalid session insights response.');
+  }
+  return payload;
+}
+
 export async function generateSessionInsights(
   recordingId: string,
   sessionDate: string,

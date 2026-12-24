@@ -63,6 +63,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
   const exported = Boolean(recording.summaryExport && recording.summaryExport.draftId === draftId &&
     recording.summaryExport.revision === revision);
   const candidates = useMemo(() => reviewableActionCandidates(insights), [insights]);
+  const needsMoodSuggestion = Boolean(draftId && !candidates.some(candidate => candidate.type === 'record_mood'));
   const reviewRequest = summaryReviewRequest(insights);
   const summaryAvailable = Boolean(reviewRequest && recordingId);
   const processing = isProcessing(recording) || recording.processingStatus === 'local';
@@ -110,7 +111,8 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
   const missingServerRecording = loadError === 'missing_recording';
   const showActions = !processing && !failed && candidates.length > 0;
   const shouldConfirm = Boolean(showActions && actionsReady &&
-    !pending.length && !confirmed && !confirmationError);
+    !pending.length && !confirmed && !confirmationError &&
+    (!needsMoodSuggestion || completedSummaryRefresh === summaryRefresh));
   useRecordingAnnouncement(transcriptOpen ? null : recovery?.message ?? (processing ? processingMessage : null));
 
   usePreventRemove(editing && editorDirty, ({ repeat }) => {
@@ -121,7 +123,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
   });
 
   useEffect(() => {
-    if (!summaryAvailable || processing || failed) return;
+    if (!recordingId || !draftId || processing || failed) return;
     const controller = new AbortController();
     void refreshSummary(controller.signal).then(() => {
       if (!controller.signal.aborted) setSummaryConflict(false);
@@ -131,7 +133,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
       if (!controller.signal.aborted) setCompletedSummaryRefresh(summaryRefresh);
     });
     return () => controller.abort();
-  }, [draftId, failed, processing, recordingId, summaryAvailable, summaryRefresh]);
+  }, [draftId, failed, processing, recordingId, summaryRefresh]);
 
   function jumpToActions() {
     const anchor = actionsAnchor.current;
@@ -405,6 +407,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
               .filter(Boolean).join(' · ') || (candidate.type === 'record_mood' ? measurementLabels(candidate.what_to_record ?? ['mood']) : '');
             const canEditTodoDate = candidate.type === 'todo' && state === 'active';
             const label = state === 'not_added' ? 'Skipped' : state === 'linked_existing' ? 'Already in Actions' :
+              state === 'already_active' ? 'Already active · Review ›' :
               canEditTodoDate ? 'Added · Edit date' : resolved ? 'Added' : 'Review ›';
             const row = <View style={[styles.row, styles.actionRow, index > 0 && styles.divider]}>
               {candidate.type === 'practise_relaxation_breathing' ? <PracticeIcon /> :
@@ -419,7 +422,8 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
               {actionsReady ? <Text style={styles.actionStatus}>{label}</Text> : null}
             </View>;
             return !actionsReady || (resolved && !canEditTodoDate) ? <View key={candidate.id}>{row}</View> :
-              <Pressable key={candidate.id} accessibilityRole="button" accessibilityLabel={`Review ${title}`}
+              <Pressable key={candidate.id} accessibilityRole="button" accessibilityLabel={
+                state === 'already_active' ? `Review ${title}, already active` : `Review ${title}`}
                 onPress={() => setSelectedId(candidate.id)}>{row}</Pressable>;
           })}
         </Card>

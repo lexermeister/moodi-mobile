@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SessionDateTimeFields } from '../journey/SessionDateTimeFields';
 import { calendarDateValue, isCalendarDate, localCalendarDate } from '../journey/upcomingSessionDateTime';
+import type { ScheduledReminderDay } from '../reminders/reminderTypes';
+import { localMoodDate } from './moodPreparationDomain';
 import { getActivityAction, listActivityAttempts, listActivitySuggestions, saveActivityAttempt } from './actionsApi';
 import { activityAgreementText, activityChoices, formatElapsed, newActivityAttemptId, outcomeLabels, parseOptionalMinutes } from './activityFlowDomain';
 import type { ActivityAction, ActivityAttempt, ActivityAttemptData, ActivityOutcome,
@@ -26,8 +28,8 @@ function Field({ label, value, onChangeText, placeholder, multiline = false, num
   </View>;
 }
 
-export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
-  actionId: string; onClose: () => void; onStepChange: (step: ActivityFlowStep) => void;
+export function ActivityActionFlow({ actionId, reminderDay, onClose, onStepChange }: {
+  actionId: string; reminderDay?: ScheduledReminderDay; onClose: () => void; onStepChange: (step: ActivityFlowStep) => void;
 }) {
   const [action, setAction] = useState<ActivityAction | null>(null);
   const [suggestions, setSuggestions] = useState<ActivitySuggestion[]>([]);
@@ -66,7 +68,8 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
         if (suggestionResult.status === 'rejected' || historyResult.status === 'rejected') {
           setError('Some activity ideas or past check-ins could not be loaded. You can still use this Action.');
         }
-        const draft = loadedHistory.find(item => item.status === 'draft');
+        const draft = loadedHistory.find(item => item.status === 'draft' && (!reminderDay ||
+          (item.relevant_date ?? localMoodDate(reminderDay.time_zone, new Date(item.created_at))) === reminderDay.local_date));
         if (draft) {
           setAttempt(draft); setAttemptId(draft.id); setSelection(draft.selection);
           setPlannedInput(draft.planned_minutes?.toString() ?? '');
@@ -78,7 +81,7 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
       .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'Could not load the activity.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [actionId]);
+  }, [actionId, reminderDay]);
 
   useEffect(() => {
     if (timerStartedAt === null) return;
@@ -91,7 +94,7 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
   const predefinedChoices = choices.filter(item => item.origin === 'predefined');
   const plannedMinutes = parseOptionalMinutes(plannedInput);
   const actualMinutes = parseOptionalMinutes(actualInput);
-  const today = calendarDateValue(new Date());
+  const today = reminderDay?.local_date ?? calendarDateValue(new Date());
   const validDate = isCalendarDate(activityDate) && activityDate <= today;
   const canSaveDate = validDate || (attempt?.status === 'confirmed' && !activityDate);
 
@@ -128,6 +131,7 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
     setBusy(true); setError(null);
     const data: ActivityAttemptData = {
       status: 'draft', selection, planned_minutes: planned,
+      ...(reminderDay ? { relevant_date: reminderDay.local_date } : {}),
       outcome: null, actual_minutes: null, how_it_went: null, feelings_after: null,
     };
     try {
@@ -266,7 +270,7 @@ export function ActivityActionFlow({ actionId, onClose, onStepChange }: {
 
         {step === 'outcome' ? <>
           <Text style={styles.body}>You can tell me what happened and roughly how long it lasted.</Text>
-          <SessionDateTimeFields dateOnly dateLabel="Activity date" maximumDate={new Date()} disabled={busy}
+          <SessionDateTimeFields dateOnly dateLabel="Activity date" maximumDate={localCalendarDate(today)} disabled={busy}
             schedule={{ date: activityDate, time: null }} onChange={({ date }) => setActivityDate(date)} />
           <Field label="What happened?" value={howItWent} onChangeText={setHowItWent}
             placeholder="e.g. I stopped after 5 minutes" multiline maxLength={2000} />

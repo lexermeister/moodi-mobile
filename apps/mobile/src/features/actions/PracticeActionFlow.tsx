@@ -1,3 +1,4 @@
+import type { ScheduledReminderDay } from '../reminders/reminderTypes';
 import { Button } from '@/ui/components';
 import { PracticeSummary, practiceStyles } from './PracticeUI';
 import { useEffect, useRef, useState } from 'react';
@@ -12,15 +13,18 @@ import type { PracticeAction, PracticeAttempt, PracticeAttemptData, PracticeStep
 import { PracticeAttemptDetail } from '../journey/PracticeAttemptDetail';
 
 export type PracticeFlowStep = 'agreement' | PracticeStep;
-export function PracticeActionFlow({ actionId, initialAttemptId, onClose, onSaved, onStepChange }: {
-  actionId: string; initialAttemptId?: string; onClose: () => void; onSaved: () => void;
+export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, onClose, onSaved, onStepChange }: {
+  actionId: string; initialAttemptId?: string; reminderDay?: ScheduledReminderDay; onClose: () => void; onSaved: () => void;
   onStepChange: (step: PracticeFlowStep) => void;
 }) {
   const [action, setAction] = useState<PracticeAction | null>(null);
   const [history, setHistory] = useState<PracticeAttempt[]>([]);
   const [selectedHistory, setSelectedHistory] = useState<PracticeAttempt | null>(null);
   const [attempt, setAttempt] = useState<PracticeAttempt | null>(null);
-  const [data, setData] = useState<PracticeAttemptData>(newPracticeData);
+  const [data, setData] = useState<PracticeAttemptData>(() => {
+    const initial = newPracticeData();
+    return reminderDay ? { ...initial, relevant_date: reminderDay.local_date } : initial;
+  });
   const [attemptId, setAttemptId] = useState(newActivityAttemptId);
   const initialId = useRef(attemptId);
   const [step, setStep] = useState<PracticeFlowStep>('agreement');
@@ -43,7 +47,7 @@ export function PracticeActionFlow({ actionId, initialAttemptId, onClose, onSave
       if (!active) return;
       setAction(loaded); setHistory(attempts);
       const draft = initialAttemptId ? attempts.find(item => item.id === initialAttemptId)
-        : attempts.find(item => item.status === 'draft');
+        : attempts.find(item => item.status === 'draft' && (!reminderDay || item.relevant_date === reminderDay.local_date));
       if (initialAttemptId && !draft) { setAction(null); setError('This practice record could not be found.'); return; }
       writer.current = new PracticeAttemptWriter({
         save: (values, revision) => savePracticeAttempt(actionId, draft?.id ?? initialId.current, loaded.revision, revision, values),
@@ -56,7 +60,7 @@ export function PracticeActionFlow({ actionId, initialAttemptId, onClose, onSave
     }).catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'Could not load your practice.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [actionId, initialAttemptId, retry]);
+  }, [actionId, initialAttemptId, reminderDay, retry]);
   useEffect(() => {
     if (startedAt === null) return;
     const interval = setInterval(() => setNow(Date.now()), 500);
