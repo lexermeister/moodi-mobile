@@ -8,6 +8,11 @@ export function practiceSettings(candidate: PracticeCandidate): PracticeSettings
 export function practiceTitle(settings: Pick<PracticeSettings, 'exact_task' | 'technique'>): string {
   return /breath/i.test(`${settings.exact_task} ${settings.technique ?? ''}`) ? 'Practice breathing' : 'Practice relaxation';
 }
+/** The same practice as something that happened, for Journey. */
+export function practiceEntryTitle(settings?: Pick<PracticeSettings, 'exact_task' | 'technique'>): string {
+  if (!settings) return 'Relaxation or breathing practice';
+  return practiceTitle(settings) === 'Practice breathing' ? 'Breathing practice' : 'Relaxation practice';
+}
 export function parsePracticeMinutes(text: string): number | null | undefined {
   if (!text.trim()) return null;
   if (!/^\d+(?:\.\d+)?$/.test(text.trim())) return undefined;

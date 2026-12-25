@@ -7,7 +7,8 @@ import { isCalendarDate, type SessionDateTimeFieldsHandle } from '../journey/upc
 import { initialTodoReminder, validTodoReminder } from '../reminders/actionReminderRules';
 import { TodoReminderEditor } from '../reminders/TodoReminderEditor';
 import { ActionReminderRow, ActionReviewReminder } from './ActionReviewReminder';
-import { ActionReviewButtons, type ActionSetupLayout } from './ActionSetupLayout';
+import { ActionReviewButtons, actionSetupLight as light, type ActionSetupLayout } from './ActionSetupLayout';
+import { AgreedDetails } from './AgreedDetails';
 import { getTodoCandidateResolution, reviewTodoCandidate, updateTodoDueDate } from './actionsApi';
 import { suggestedTodoDueDate } from './todoDates';
 import { todoTitle, type TodoAction, type TodoCandidate } from './todoTypes';
@@ -133,9 +134,11 @@ export function TodoSetupCard({ candidate, recordingId, draftId, sourceVersion, 
       onAdd={() => void submit('approve')} onSkip={() => void submit('skip')} /> :
     approvedAction && dueDate !== (approvedAction.settings.due_date ?? '') ?
       <Button label={busy ? 'Saving…' : 'Save due date'} disabled={busy} onPress={() => void submit('update_date')} /> : undefined;
-  const content = <Card><View style={styles.card}>
-    {status === 'needs_setup' && editingText ? <>
-      <Text accessibilityRole="header" style={typography.heading}>Edit to-do</Text>
+  const editingNow = status === 'needs_setup' && editingText;
+  const content = <View style={styles.page}>
+    <Text accessibilityRole="header" style={typography.detail}>{editingNow ? 'Edit to-do' : title}</Text>
+    <Card><View style={styles.card}>
+    {editingNow ? <>
       <View style={styles.field}>
         <Text style={styles.label}>Title</Text>
         <TextInput accessibilityLabel="Title" autoFocus editable={!busy} maxLength={44}
@@ -147,15 +150,18 @@ export function TodoSetupCard({ candidate, recordingId, draftId, sourceVersion, 
           style={[styles.input, styles.description]} value={draftDescription} onChangeText={setDraftDescription} />
       </View>
     </> : <>
-      <Text accessibilityRole="header" style={typography.heading}>{title}</Text>
+      <Text style={light.link}>{status === 'active' ? 'Added' : status === 'not_added' ? 'Skipped' : 'Agreed in session'}</Text>
       {!sameDescription ? <Text style={typography.body}>{description}</Text> :
         onViewSource ? <Text style={typography.body}>“{candidate.source_excerpt}”</Text> : null}
-      {status === 'needs_setup' ? <Button label="Edit title and description" secondary
-        disabled={busy} onPress={() => setEditingText(true)} /> : null}
     </>}
-    {candidate.timing ? <Text style={typography.body}>Agreed timing · {candidate.timing}</Text> : null}
-    {onViewSource ? <Button label="View transcript" variant="tertiary" onPress={onViewSource} /> :
-      <Text style={typography.body}>“{candidate.source_excerpt}”</Text>}
+    {candidate.timing ? <AgreedDetails details={[['When', candidate.timing]]} /> : null}
+    {onViewSource ? null : <Text style={typography.body}>“{candidate.source_excerpt}”</Text>}
+    <View style={styles.links}>
+      {onViewSource ? <Button label="View transcript" variant="tertiary" onPress={onViewSource} /> : null}
+      {status === 'needs_setup' && !editingText ? <Button label="Edit" accessibilityLabel="Edit title and description"
+        variant="tertiary" disabled={busy} onPress={() => setEditingText(true)} /> : null}
+    </View>
+    </View></Card>
     {status === 'needs_setup' || status === 'active' ? <View style={styles.date}>
       <SessionDateTimeFields ref={fields} dateOnly dateOptional dateLabel="Due date (optional)"
         schedule={{ date: dueDate, time: null }} onChange={({ date }) => setDueDate(date)} disabled={busy} />
@@ -166,8 +172,6 @@ export function TodoSetupCard({ candidate, recordingId, draftId, sourceVersion, 
     {status === 'active' && approvedAction && !approvedAction.completed_at ? <ActionReminderRow>
       <TodoReminderEditor id={approvedAction.id} dueDate={approvedAction.settings.due_date} onSaved={updateRevision} />
     </ActionReminderRow> : null}
-    {status === 'active' ? <Text style={typography.body}>Added</Text> : null}
-    {status === 'not_added' ? <Text style={typography.body}>Skipped</Text> : null}
     {error ? <Text accessibilityRole="alert" style={typography.error}>{error}</Text> : null}
     {status === 'error' && ready ? <Button label="Retry" secondary onPress={() => {
       setError(null);
@@ -175,12 +179,15 @@ export function TodoSetupCard({ candidate, recordingId, draftId, sourceVersion, 
       setRetry(value => value + 1);
     }} /> : null}
     {layout ? null : controls}
-  </View></Card>;
+  </View>;
   return layout ? layout(content, controls) : content;
 }
 
 const styles = StyleSheet.create({
-  card: { gap: theme.spacing.medium },
+  page: { gap: theme.spacing.compact },
+  card: { gap: theme.spacing.compact },
+  // Tertiary buttons carry their own side padding. Pull it back so the links line up with the text.
+  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.medium, marginLeft: -theme.spacing.tiny },
   date: { gap: theme.spacing.small },
   field: { gap: 6 },
   label: { color: theme.colors.ink, fontSize: 14, fontWeight: '600' },

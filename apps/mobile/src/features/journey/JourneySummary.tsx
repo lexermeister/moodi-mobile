@@ -3,8 +3,7 @@ import { AccessibilityInfo, ActivityIndicator, BackHandler, Platform, Pressable,
 import { usePreventRemove } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Button, Card, typography } from '@/ui/components';
-import { MoodiWave } from '@/ui/MoodiWave';
-import { PracticeIcon } from '@/ui/PracticeIcon';
+import { ActionIcon } from '@/ui/ActionIcon';
 import { theme } from '@/ui/theme';
 import { Alert } from '@/ui/alert';
 import { ActivitySetupCard } from '../actions/ActivitySetupCard';
@@ -17,6 +16,7 @@ import {
   getPracticeCandidateResolution, getRatingCandidateResolution, getTodoCandidateResolution, isMissingRecordingForActionReview,
 } from '../actions/actionsApi';
 import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
+import { activityTitle, agreedRhythm } from '../actions/actionPresentation';
 import { measurementLabels } from '../actions/moodSetup';
 import { practiceTitle } from '../actions/practiceFlowDomain';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
@@ -37,6 +37,10 @@ import { formatDuration, hasSessionTranscript, isProcessing, sessionDate, sessio
 import { actionReviewComplete, activityCandidates, isActionResolved, reviewableActionCandidates, summaryReviewRequest } from './sessionReviewDomain';
 
 type Candidate = ReturnType<typeof reviewableActionCandidates>[number];
+const candidateKinds = {
+  record_mood: 'mood', do_enjoyable_or_meaningful_activity: 'activity',
+  practise_relaxation_breathing: 'practice', todo: 'todo',
+} as const;
 type ActionState = RecordMoodSessionState;
 type ActionReview = { status: ActionState; approvedTitle?: string };
 
@@ -44,7 +48,7 @@ function actionTitle(candidate: Candidate) {
   if (candidate.type === 'record_mood') return 'Record mood';
   if (candidate.type === 'practise_relaxation_breathing') return practiceTitle(candidate);
   if (candidate.type === 'todo') return todoTitle(candidate.title, candidate.exact_task);
-  return candidate.agreed_activity || 'Do an enjoyable activity';
+  return activityTitle(candidate);
 }
 
 export function JourneySummary({ navigation, recording, onClose, onRecordAgain, initialTranscriptOpen, initialActivityCandidateId, recordingDetails, transcript }: {
@@ -318,7 +322,8 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
     };
     const onViewSource = () => setSourceId(selected.id);
     if (selected.type === 'record_mood') return <RecordMoodSetupCard key={selected.id} {...setup}
-      candidate={selected} onSessionStateChange={updateStatus} />;
+      candidate={selected} onSessionStateChange={updateStatus}
+      onViewSource={selected.source_ids.length ? onViewSource : undefined} />;
     if (selected.type === 'practise_relaxation_breathing') return <PracticeSetupCard key={selected.id} {...setup}
       candidate={selected} onStatusChange={updateStatus} onViewSource={onViewSource} />;
     if (selected.type === 'todo') return <TodoSetupCard key={`${draftId}:${selected.id}`} {...setup}
@@ -446,7 +451,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
             const state = states[candidate.id]?.status;
             const title = states[candidate.id]?.approvedTitle ?? actionTitle(candidate);
             const resolved = isActionResolved(state);
-            const detail = [candidate.type === 'todo' ? null : candidate.frequency, candidate.timing,
+            const detail = [agreedRhythm({ frequency: candidate.type === 'todo' ? null : candidate.frequency, timing: candidate.timing }),
               candidate.type === 'practise_relaxation_breathing' && candidate.duration_minutes != null ? `${candidate.duration_minutes} min` : null]
               .filter(Boolean).join(' · ') || (candidate.type === 'record_mood' ? measurementLabels(candidate.what_to_record ?? ['mood']) : '');
             const canEditTask = candidate.type !== 'record_mood' && state === 'active';
@@ -454,11 +459,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
               state === 'already_active' ? 'Already active · Review ›' :
               canEditTask ? 'Added · Edit' : resolved ? 'Added' : 'Review ›';
             const row = <View style={[styles.row, styles.actionRow, index > 0 && styles.divider]}>
-              {candidate.type === 'practise_relaxation_breathing' ? <PracticeIcon /> :
-                <View style={styles.icon}>{candidate.type === 'record_mood' ? <MoodiWave color={theme.colors.accent} width={20} /> :
-                  <SymbolView name={candidate.type === 'todo' ?
-                    { ios: 'doc.text', android: 'description', web: 'description' } :
-                    { ios: 'heart', android: 'favorite', web: 'favorite' }} size={20} tintColor={theme.colors.accent} />}</View>}
+              <ActionIcon kind={candidateKinds[candidate.type]} />
               <View style={styles.copy}>
                 <Text style={styles.label}>{title}</Text>
                 {detail ? <Text style={styles.meta}>{detail}</Text> : null}
@@ -539,7 +540,6 @@ const styles = StyleSheet.create({
   actionRow: { minHeight: 44 },
   divider: { borderTopWidth: 1, borderTopColor: theme.colors.line, paddingTop: 12 },
   status: { gap: 10, borderRadius: theme.radius.button, padding: 14, backgroundColor: theme.colors.soft },
-  icon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.soft },
   summaryControls: { gap: theme.spacing.tiny },
   actionStatus: { ...theme.type.secondary, color: theme.colors.accent, fontWeight: '600', maxWidth: '43%' },
 });

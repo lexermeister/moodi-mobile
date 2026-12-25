@@ -7,6 +7,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { getRatingCandidateResolution, reviewRatingCandidate } from './actionsApi';
 import type { MoodMeasurement, RatingAction, RecordRatingCandidate } from './actionTypes';
 import { measurementLabels, MOOD_MEASUREMENTS, moodSettingsForLink, moodSettingsFromCandidate, scheduleFromCandidate, toggleMeasurement, validMoodSchedule, WEEKDAYS, type MoodSchedule } from './moodSetup';
+import type { AgreedDetail } from './actionPresentation';
+import { AgreedDetails } from './AgreedDetails';
 import { formatActionDuration, formatClockTime } from './scheduleFormatting';
 import { MoodScheduleFields } from './MoodScheduleFields';
 import { isMoodActionEditable } from './moodSchedule';
@@ -24,13 +26,14 @@ type Props = {
   onSessionStateChange?: (status: RecordMoodSessionState) => void;
   layout?: ActionSetupLayout;
   onResolved?: () => void;
+  onViewSource?: () => void;
 };
 
 export function RecordMoodSetupCard(props: Props) {
   return <RecordMoodSetupForm key={`${props.recordingId}:${props.draftId}:${props.sourceVersion}:${props.candidate.id}`} {...props} />;
 }
 
-function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, onSessionStateChange, onResolved, layout }: Props) {
+function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, onSessionStateChange, onResolved, onViewSource, layout }: Props) {
   const router = useRouter();
   const hasSource = Boolean(recordingId && draftId && sourceVersion);
   const [editedMeasurements, setEditedMeasurements] = useState<MoodMeasurement[]>();
@@ -119,6 +122,11 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
   const frequencyLabel = cadence === 'weekly' ? `Weekly · ${weekday == null ? 'Choose day' : WEEKDAYS[weekday]}` :
     cadence === 'weekdays' ? 'Weekdays' : cadence === 'daily' ? 'Daily' : 'Not set';
 
+  const planDetails = (items: MoodMeasurement[]) => ([
+    ['Frequency', frequencyLabel], ['Check-in time', reminderTime ? formatClockTime(reminderTime) : 'Not set'],
+    ['Timezone', timeZone], ['Duration', durationLabel], ['Dates', datesLabel], ['What to record', measurementLabels(items)],
+  ] as const).flatMap(([label, value]): AgreedDetail[] => value ? [[label, value]] : []);
+
   const content = <View style={styles.card}>
     <Text accessibilityRole="header" style={[styles.title, layout && light.title]}>Record mood</Text>
     {!layout ? <Text style={styles.intro}>{suggested ? 'Moodi suggests a mood check-in. Does this plan look right?' :
@@ -127,29 +135,28 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
     {saved ? <>
       <Text style={[styles.success, layout && light.link]}>Action activated</Text>
       <View style={[styles.plan, layout && light.card]}>
-        <Text style={[styles.planRow, layout && light.text]}>Frequency  ·  {frequencyLabel}</Text>
-        <Text style={[styles.planRow, layout && light.text]}>Check-in time  ·  {reminderTime ? formatClockTime(reminderTime) : 'Not set'}</Text>
-        {timeZone ? <Text style={[styles.planRow, layout && light.text]}>Timezone  ·  {timeZone}</Text> : null}
-        {durationLabel ? <Text style={[styles.planRow, layout && light.text]}>Duration  ·  {durationLabel}</Text> : null}
-        {datesLabel ? <Text style={[styles.planRow, layout && light.text]}>Dates  ·  {datesLabel}</Text> : null}
-        <Text style={[styles.planRow, layout && light.text]}>What to record  ·  {measurementLabels(existing?.settings.what_to_record ?? measurements)}</Text>
+        <AgreedDetails dark={!layout} details={planDetails(existing?.settings.what_to_record ?? measurements)} />
         {existing && isMoodActionEditable(existing) ? <Pressable accessibilityRole="button" onPress={openSchedule} style={styles.editButton}>
           <Text style={[styles.editText, layout && light.link]}>Edit schedule</Text></Pressable> : null}
       </View>
     </> : rejected ? <Text style={[styles.body, layout && light.muted]}>This action was not added.</Text> : <>
       <View style={[styles.plan, layout && light.card]}>
+        {!suggested ? <>
+          <Text style={[styles.badge, layout && light.link]}>Agreed in session</Text>
+          <Text style={[styles.task, layout && light.text]}>{candidate.exact_task}</Text>
+        </> : null}
         {!linked && scheduleOrigin === 'moodi_default' ? <Text style={[styles.hint, layout && light.muted]}>Suggested schedule</Text> : null}
-        <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Frequency</Text><Text style={[styles.planValue, layout && light.text]}>{frequencyLabel}</Text></View>
-        <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Check-in time</Text><Text style={[styles.planValue, layout && light.text]}>{reminderTime ? formatClockTime(reminderTime) : 'Not set'}</Text></View>
-        {timeZone ? <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Timezone</Text><Text style={[styles.planValue, layout && light.text]}>{timeZone}</Text></View> : null}
-        {durationLabel ? <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Duration</Text><Text style={[styles.planValue, layout && light.text]}>{durationLabel}</Text></View> : null}
-        {datesLabel ? <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Dates</Text><Text style={[styles.planValue, layout && light.text]}>{datesLabel}</Text></View> : null}
-        <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>What to record</Text><Text style={[styles.planValue, layout && light.text]}>{measurementLabels(measurements)}</Text></View>
+        <AgreedDetails dark={!layout} details={planDetails(measurements)} />
+        <View style={styles.planLinks}>
+        {onViewSource ? <Pressable accessibilityRole="button" onPress={onViewSource} style={styles.editButton}>
+          <Text style={[styles.editText, layout && light.link]}>View transcript</Text>
+        </Pressable> : null}
         <Pressable accessibilityRole="button" onPress={() => setEditing(value => !value)} style={styles.editButton}>
-          <Text style={[styles.editText, layout && light.link]}>{editing ? 'Done editing' : linked ? 'Edit measurements' : '✎  Edit'}</Text>
+          <Text style={[styles.editText, layout && light.link]}>{editing ? 'Done editing' : linked ? 'Edit measurements' : 'Edit schedule'}</Text>
         </Pressable>
         {linked ? <Pressable accessibilityRole="button" disabled={busy} onPress={openSchedule} style={styles.editButton}>
           <Text style={[styles.editText, layout && light.link]}>Edit schedule</Text></Pressable> : null}
+        </View>
       </View>
       {editing ? <View style={styles.editor}>
         {!linked ? <MoodScheduleFields schedule={schedule} disabled={busy} dark={!layout} deviceZone={deviceZone}
@@ -204,11 +211,10 @@ const styles = StyleSheet.create({
   intro: { ...theme.type.body, color: theme.colors.panelMuted },
   body: { fontSize: 14, lineHeight: 21, color: theme.colors.panelMuted },
   hint: { ...theme.type.caption, color: '#BDB7CB' },
-  plan: { borderWidth: 1, borderColor: theme.colors.panelLine, backgroundColor: theme.colors.panelSurface, borderRadius: 15, padding: 14, gap: 4 },
-  planLine: { borderTopWidth: 1, borderTopColor: '#514D5A', paddingVertical: 11, flexDirection: 'row', gap: 12 },
-  planLabel: { flex: 1, fontSize: 13, color: '#C7C2D0' },
-  planValue: { flex: 1, fontSize: 13, color: theme.colors.panelText, fontWeight: '700', textAlign: 'right' },
-  planRow: { color: theme.colors.panelText, fontSize: 13, fontWeight: '700' },
+  plan: { borderWidth: 1, borderColor: theme.colors.panelLine, backgroundColor: theme.colors.panelSurface, borderRadius: theme.radius.card, padding: theme.spacing.medium, gap: theme.spacing.tiny },
+  planLinks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.large },
+  badge: { ...theme.type.label, color: theme.colors.panelSuccess },
+  task: { ...theme.type.body, color: theme.colors.panelText, marginBottom: theme.spacing.small },
   editButton: { paddingVertical: 12, minHeight: 44, justifyContent: 'center' }, editText: { color: theme.colors.panelAccent, fontWeight: '700' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   editor: { gap: 10 }, editorLabel: { color: theme.colors.panelMuted, fontSize: 13, fontWeight: '700' },

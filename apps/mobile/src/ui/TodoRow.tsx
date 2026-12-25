@@ -1,29 +1,24 @@
-import { MoodiWave } from './MoodiWave';
-import { PracticeIcon } from './PracticeIcon';
+import { ActionIcon, type ActionKind } from './ActionIcon';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { theme } from './theme';
 
 const icons = {
   session: { name: { ios: 'doc.text', android: 'description', web: 'description' }, color: '#287453', background: theme.colors.successSurface },
-  mood: { name: { ios: 'bell', android: 'notifications', web: 'notifications' }, color: theme.colors.practice, background: theme.colors.practiceSurface },
-  activity: { name: { ios: 'heart', android: 'favorite', web: 'favorite' }, color: theme.colors.activity, background: theme.colors.activitySurface },
-  recording: { name: { ios: 'mic', android: 'mic', web: 'mic' }, color: theme.colors.accent, background: '#EEE8FF' },
-  todo: { name: { ios: 'checklist', android: 'checklist', web: 'checklist' }, color: '#5B4C80', background: '#EEE8FF' },
+  recording: { name: { ios: 'mic', android: 'mic', web: 'mic' }, color: theme.colors.accent, background: theme.colors.selected },
 } as const;
 
-type TodoKind = keyof typeof icons | 'practice' | 'moodi';
+type TodoKind = keyof typeof icons | ActionKind | 'moodi';
 
 export function TodoRow({ kind, title, subtitle, onPress }: {
   kind: TodoKind; title: string; subtitle?: string; onPress: () => void;
 }) {
-  const icon = kind === 'practice' || kind === 'moodi' ? null : icons[kind];
+  const icon = kind === 'session' || kind === 'recording' ? icons[kind] : null;
   return <Pressable accessibilityRole="button" accessibilityLabel={subtitle ? `${title}. ${subtitle}` : title}
     onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-    {kind === 'practice' ? <PracticeIcon /> : <View style={[styles.icon, { backgroundColor: icon?.background ?? icons.recording.background }]}>
-      {icon ? <SymbolView name={icon.name} size={22} tintColor={icon.color} /> :
-        <MoodiWave color={theme.colors.accent} width={21} />}
-    </View>}
+    {icon ? <View aria-hidden style={[styles.icon, { backgroundColor: icon.background }]}>
+      <SymbolView name={icon.name} size={22} tintColor={icon.color} />
+    </View> : <ActionIcon kind={kind === 'moodi' ? 'mood' : kind as ActionKind} />}
     <View style={styles.copy}><Text style={styles.title}>{title}</Text>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
     </View>

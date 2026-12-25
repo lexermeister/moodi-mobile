@@ -114,7 +114,7 @@ async function editMoodSchedule(page) {
   await signIn(undefined, 'A', page);
   await text(page, 'Me').click();
   const skill = button(page, 'Record mood, Active');
-  await skill.getByText('Active', { exact: true }).waitFor();
+  await skill.waitFor();
   await skill.click();
   await page.waitForURL('**/settings/reminders?*');
   await button(page, 'Record mood').click();

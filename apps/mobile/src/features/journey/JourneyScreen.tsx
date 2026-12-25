@@ -1,4 +1,6 @@
 import { loadRecordedActions } from '../actions/loadRecordedActions';
+import { practiceEntryTitle } from '../actions/practiceFlowDomain';
+import { isPracticeAction } from '../actions/practiceTypes';
 import { PracticeAttemptDetail } from './PracticeAttemptDetail';
 import { useRouter } from 'expo-router';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
@@ -36,6 +38,8 @@ export function JourneyScreen() {
   const actionCounts = activeSessionActionCounts(sessions, settled && !error ? data?.actions ?? [] : []);
   const groups = completedActionTimeline(sessions, data?.entries ?? [], data?.activityAttempts ?? [],
     data?.practiceAttempts ?? [], data?.actions.filter(action => action.type === 'todo') ?? []);
+  const practices = new Map(data?.actions.filter(isPracticeAction).map(action => [action.id, action.settings]));
+  const practiceTitle = (actionId: string) => practiceEntryTitle(practices.get(actionId));
   const beforeFirst = groups[sessions.length];
   const hasHistory = sessions.length > 0 || beforeFirst.length > 0;
   const shortDate = (index: number) => sessionDate(sessions[index]).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -66,14 +70,14 @@ export function JourneyScreen() {
             <TimelineMarker />
             <Text style={styles.emptyActions}>No completed actions recorded&nbsp;yet</Text>
           </View> : null}
-          <TimelineSection entries={groups[index]} onSelect={selectAction}
+          <TimelineSection entries={groups[index]} onSelect={selectAction} practiceTitle={practiceTitle}
             earlierPeriod={latest ? undefined : `${shortDate(index)} – ${shortDate(index - 1)}`} />
           <ReviewedJourneySession recording={recording} latest={latest} count={count}
             last={index === sessions.length - 1 && !beforeFirst.length}
             onPress={() => router.push({ pathname: '/session/[id]', params: { id: recording.id } })} />
         </View>;
       })}
-      <TimelineSection entries={beforeFirst} onSelect={selectAction} last
+      <TimelineSection entries={beforeFirst} onSelect={selectAction} practiceTitle={practiceTitle} last
         earlierPeriod={sessions.length ? `Before ${shortDate(sessions.length - 1)}` : undefined} />
     </View>
     {historyComplete && !hasHistory ? <Card>
@@ -81,7 +85,7 @@ export function JourneyScreen() {
       <Text style={typography.body}>Use the Moodi button to record a session. Saved sessions appear here.</Text>
     </Card> : null}
     {selected?.kind === 'mood' ? <MoodEntryDetail entry={selected.entry} onClose={() => setSelected(null)} /> : null}
-    {selected?.kind === 'practice' ? <PracticeAttemptDetail attempt={selected.attempt}
+    {selected?.kind === 'practice' ? <PracticeAttemptDetail attempt={selected.attempt} title={practiceTitle(selected.attempt.action_id)}
       onClose={() => setSelected(null)} onEdit={() => {
         openPracticeCheckIn(selected.attempt.action_id, selected.attempt.id); setSelected(null);
       }} /> : null}

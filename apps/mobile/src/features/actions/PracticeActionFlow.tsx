@@ -9,7 +9,7 @@ import { getPracticeAction, listPracticeAttempts, savePracticeAttempt } from './
 import { formatElapsed, newActivityAttemptId, outcomeLabels } from './activityFlowDomain';
 import type { ActivityOutcome } from './activityTypes';
 import { MoodScale } from './MoodScale';
-import { newPracticeData, PracticeAttemptWriter, parsePracticeMinutes, practiceTitle, timerSeconds, practiceLogTime } from './practiceFlowDomain';
+import { newPracticeData, PracticeAttemptWriter, parsePracticeMinutes, practiceEntryTitle, practiceTitle, timerSeconds, practiceLogTime } from './practiceFlowDomain';
 import type { PracticeAction, PracticeAttempt, PracticeAttemptData, PracticeStep } from './practiceTypes';
 import { PracticeAttemptDetail } from '../journey/PracticeAttemptDetail';
 
@@ -256,7 +256,7 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
       {error ? <Text accessibilityRole="alert" style={practiceStyles.error}>{error}</Text> : null}
     </ScrollView>
     {!loading && action ? <GuidedActionFooter>{footer}</GuidedActionFooter> : null}
-    {selectedHistory ? <PracticeAttemptDetail attempt={selectedHistory} onClose={() => setSelectedHistory(null)}
+    {selectedHistory ? <PracticeAttemptDetail attempt={selectedHistory} title={practiceEntryTitle(action?.settings)} onClose={() => setSelectedHistory(null)}
       onEdit={() => { setSelectedHistory(null); edit(selectedHistory); }} /> : null}
   </View>;
 }

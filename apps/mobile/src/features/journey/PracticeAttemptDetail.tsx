@@ -4,10 +4,10 @@ import { PracticeSummary } from '../actions/PracticeUI';
 import type { PracticeAttempt } from '../actions/practiceTypes';
 import { practiceLogTime } from '../actions/practiceFlowDomain';
 
-export function PracticeAttemptDetail({ attempt, onClose, onEdit }: {
-  attempt: PracticeAttempt; onClose: () => void; onEdit: () => void;
+export function PracticeAttemptDetail({ attempt, title, onClose, onEdit }: {
+  attempt: PracticeAttempt; title: string; onClose: () => void; onEdit: () => void;
 }) {
-  return <EntrySheet title="Relaxation / breathing practice" doneLabel="Done viewing breathing practice"
+  return <EntrySheet title={title} doneLabel="Done viewing breathing practice"
     onClose={onClose} action={<Button variant="secondary" label="Edit outcome" onPress={onEdit} />}>
     <PracticeSummary data={attempt} loggedAt={practiceLogTime(attempt)} saved />
   </EntrySheet>;
