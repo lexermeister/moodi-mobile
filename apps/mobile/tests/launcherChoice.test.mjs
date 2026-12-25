@@ -21,6 +21,12 @@ test('the first load waits for the list instead of swapping it in later', () => 
   assert.equal(tap({ loading: true }), true);
 });
 
+test('check-ins are read again when the local day changes', () => {
+  const pending = source('features/actions/PendingCheckIns.tsx');
+  assert.match(pending, /const key = `\$\{useLocalDay\(\)\}:\$\{refreshKey\}`/);
+  assert.equal(pending.match(/(?:useFocusedActionData\(listActions, |useToday\w+Actions\()key\)/g).length, 4);
+});
+
 test('the sheet lists the same check-ins as Home and never starts recording itself', () => {
   const sheet = source('features/shell/MoodiSheet.tsx');
   assert.match(source('features/shell/MoodiScreen.tsx'), /<PendingCheckIns pending=\{pending\} \/>/);

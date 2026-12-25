@@ -7,13 +7,16 @@ import { TodoActionsSections } from './TodoActionsSections';
 import { pendingTodos } from './todoDates';
 import { isTodoAction } from './todoTypes';
 import { useFocusedActionData } from './useFocusedActionData';
+import { useLocalDay } from './useLocalDay';
 
 /** Everything the patient could check in on now. Home and the agent's sheet read the same list. */
 export function usePendingCheckIns(refreshKey: number) {
-  const actions = useFocusedActionData(listActions, refreshKey);
-  const mood = useTodayMoodActions(refreshKey);
-  const activities = useTodayActivityActions(refreshKey);
-  const practices = useTodayPracticeActions(refreshKey);
+  // What is pending depends on the day, so an app left open overnight reads it again.
+  const key = `${useLocalDay()}:${refreshKey}`;
+  const actions = useFocusedActionData(listActions, key);
+  const mood = useTodayMoodActions(key);
+  const activities = useTodayActivityActions(key);
+  const practices = useTodayPracticeActions(key);
   const todos = pendingTodos(actions.data?.filter(isTodoAction) ?? []);
   const results = [actions, mood, activities, practices];
   return {

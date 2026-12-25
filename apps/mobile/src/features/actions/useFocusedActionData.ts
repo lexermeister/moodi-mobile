@@ -4,13 +4,13 @@ import { getActionResetVersion, subscribeToActionReset } from './actionReadCache
 
 type ActionResult<T> = {
   resetVersion: number;
-  refreshKey: number;
+  refreshKey: number | string;
   retryVersion: number;
   data?: T;
   error: unknown;
 };
 
-export function useFocusedActionData<T>(load: () => Promise<T>, refreshKey = 0) {
+export function useFocusedActionData<T>(load: () => Promise<T>, refreshKey: number | string = 0) {
   const resetVersion = useSyncExternalStore(subscribeToActionReset, getActionResetVersion, getActionResetVersion);
   const [result, setResult] = useState<ActionResult<T>>();
   const [retryVersion, setRetryVersion] = useState(0);

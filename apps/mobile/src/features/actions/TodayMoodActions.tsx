@@ -14,7 +14,7 @@ import { formatMoodOpening } from './moodPreparationDomain';
 import type { MoodReminder } from './moodReminderDomain';
 import { loadTodayMoodActions } from './loadTodayMoodActions';
 
-export function useTodayMoodActions(refreshKey: number) {
+export function useTodayMoodActions(refreshKey: number | string) {
   return useFocusedActionData(loadTodayMoodActions, refreshKey);
 }
 

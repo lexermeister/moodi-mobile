@@ -23,7 +23,7 @@ async function loadActions() {
   return rows.filter(row => row.pending);
 }
 
-export function useTodayPracticeActions(refreshKey: number) {
+export function useTodayPracticeActions(refreshKey: number | string) {
   return useFocusedActionData(loadActions, refreshKey);
 }
 
