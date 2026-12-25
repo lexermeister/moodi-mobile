@@ -1,3 +1,4 @@
+import { useInspectorSource } from '../agent/inspectSession';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View, type ScrollView } from 'react-native';
 import { usePreventRemove } from 'expo-router';
@@ -62,6 +63,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
   transcript: ReactNode;
 }) {
   const library = useSharedRecordingLibrary();
+  useInspectorSource(recording, true);
   const insights = recording.sessionInsights;
   const { backendRecordingId: recordingId } = recording;
   const draftId = insights?.draft_id;

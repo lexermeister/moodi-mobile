@@ -9,6 +9,6 @@ export function PracticeAttemptDetail({ attempt, title, onClose, onEdit }: {
 }) {
   return <EntrySheet title={title} doneLabel="Done viewing breathing practice"
     onClose={onClose} action={<Button variant="secondary" label="Edit outcome" onPress={onEdit} />}>
-    <PracticeSummary data={attempt} loggedAt={practiceLogTime(attempt)} saved />
+    <PracticeSummary data={{ ...attempt, notes: attempt.notes_summary?.trim() || attempt.notes }} loggedAt={practiceLogTime(attempt)} saved />
   </EntrySheet>;
 }

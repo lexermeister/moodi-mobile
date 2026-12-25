@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { theme } from '@/ui/theme';
-import { demoTranscriptCases, type DemoTranscriptCase } from './demoTranscripts';
+import { showAgentSample } from '../agent/inspectSession';
+import { workspaceTranscriptCases, demoTranscriptCases, type DemoTranscriptCase } from './demoTranscripts';
 
 export function DemoTranscriptPicker({ expanded, busy, onToggle, onSelect }: {
   expanded: boolean;
@@ -15,7 +16,7 @@ export function DemoTranscriptPicker({ expanded, busy, onToggle, onSelect }: {
     </Pressable>
     {expanded ? <View style={styles.options}>
       <Text style={styles.copy}>Fictional sessions only. No microphone or audio upload. Moodi generates a new AI summary.</Text>
-      {demoTranscriptCases.map(item => <Pressable key={item.id} accessibilityRole="button"
+      {(showAgentSample() ? workspaceTranscriptCases : demoTranscriptCases).map(item => <Pressable key={item.id} accessibilityRole="button"
         disabled={busy} onPress={() => onSelect(item.id)} style={({ pressed }) => [styles.option, pressed && styles.pressed]}>
         <Text style={styles.optionText}>{item.label}</Text>
       </Pressable>)}

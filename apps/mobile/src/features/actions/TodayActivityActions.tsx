@@ -31,14 +31,14 @@ export function useTodayActivityActions(refreshKey: number | string) {
 }
 
 export function TodayActivityActions({ result, agent }: { result: ReturnType<typeof useTodayActivityActions>; agent?: boolean }) {
-  const { openActivityCheckIn } = useMoodiPanel();
+  const { openActivityConversation } = useMoodiPanel();
   const { data: items = [], loading, error, retry } = result;
   const message = error instanceof Error ? error.message : error ? 'Could not load your activities.' : null;
 
   function open(action: ActivityAction) {
     const zone = action.schedule?.time_zone;
     const day = zone ? { local_date: dayInZone(new Date(), zone).key, time_zone: zone } : undefined;
-    openActivityCheckIn(action.id, day);
+    openActivityConversation(action.id, day);
   }
 
   return <>

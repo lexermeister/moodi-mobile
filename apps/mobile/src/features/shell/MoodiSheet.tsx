@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { Animated, BackHandler, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { theme } from '@/ui/theme';
 import { Button } from '@/ui/components';
 import { MoodiWave } from '@/ui/MoodiWave';
@@ -11,7 +11,7 @@ import { MoodEntryWizard } from '../actions/MoodEntryWizard';
 import { PendingCheckIns, usePendingCheckIns } from '../actions/PendingCheckIns';
 import { PracticeActionFlow } from '../actions/PracticeActionFlow';
 import { TodoCheckIn } from '../actions/TodoCheckIn';
-import { formatDuration, recordingHandoffState } from '../journey/sessionPresentation';
+import { formatDuration, recordingHandoffState, sortedSessions } from '../journey/sessionPresentation';
 import { isSessionStarting } from '../journey/upcomingSessionDateTime';
 import { useUpcomingSessionSchedule } from '../journey/useUpcomingSessionSchedule';
 import { RecordingConsentPrompt } from '../recordings/RecordingConsentPrompt';
@@ -20,6 +20,11 @@ import { recordingRecovery } from '../recordings/recordingRecovery';
 import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
 import { offersCheckIns } from './launcherChoice';
 import { useMoodiPanel } from './MoodiPanel';
+import { showAgentSample } from '../agent/inspectSession';
+import { getRatingAction, invalidateActionReads, listActions } from '../actions/actionsApi';
+import { isTodoAction } from '../actions/todoTypes';
+import { WaveChat } from './WaveChat';
+import type { WaveReply } from './useWaveConversation';
 import { RecordingHandoff } from './RecordingHandoff';
 import { RecordingWaveform } from './RecordingWaveform';
 import type { MoodiDockMotion } from './useMoodiDockMotion';
@@ -27,8 +32,40 @@ import type { MoodiDockMotion } from './useMoodiDockMotion';
 export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   const { practiceSession, setPracticeStep, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt,
     recordingRequested, setRecordingRequested, checkInUntouched, entryVersion, moodSession, activityActionId, activityReminderDay, setActivityStep,
-    todoAction, todoOccurrenceDate, clearPanelFlow, todoSaved, moodOpening, moodOpenError } = useMoodiPanel();
+    todoAction, todoOccurrenceDate, clearPanelFlow, todoSaved, moodOpening, moodOpenError, activityConversation,
+    refreshActions, waveConversation, openActivityCheckIn, openPracticeCheckIn, openMoodCheckIn, openTodoAction } = useMoodiPanel();
   const library = useSharedRecordingLibrary();
+  const router = useRouter();
+  async function handleWaveReply(reply: WaveReply) {
+    if (reply.changed) { invalidateActionReads(); refreshActions(); }
+    const id = reply.action_id;
+    switch (reply.destination) {
+      case 'recording': openRecordingPrompt(); break;
+      case 'brief':
+        setOpen(false);
+        router.push({ pathname: '/journey/pre-session-insights', params: { fromWave: '1' } });
+        break;
+      case 'reminders':
+        setOpen(false);
+        router.push('/settings/reminders');
+        break;
+      case 'review': {
+        const latest = sortedSessions(library.recordings)[0];
+        setOpen(false);
+        if (latest) router.push({ pathname: '/session/[id]', params: { id: latest.id, fromMoodi: '1' } });
+        else router.push('/journey');
+        break;
+      }
+      case 'activity': if (id) openActivityCheckIn(id); break;
+      case 'practice': if (id) openPracticeCheckIn(id); break;
+      case 'mood': if (id) await openMoodCheckIn({ action: await getRatingAction(id) }); break;
+      case 'todo': {
+        const action = (await listActions()).find(item => item.id === id);
+        if (action && isTodoAction(action)) await openTodoAction(action);
+        break;
+      }
+    }
+  }
   const { finishedRecordingId, recordingSaveFailed } = library;
   const [refreshes, setRefreshes] = useState(0);
   const pending = usePendingCheckIns(entryVersion + refreshes);
@@ -56,6 +93,7 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
     !(finishedRecording.demoCase && recordingHandoffState(finishedRecording) === 'processing');
   const startAnother = () => { setRecordingRequested(true); setNewRecordingForId(finishedRecordingId); };
   const checkInOpen = Boolean(practiceSession || moodSession || activityActionId || todoAction || moodOpening);
+  const showWave = showAgentSample() && (activityConversation || (!active && !showHandoff)) && !moodOpening && !moodOpenError;
   const showCheckIns = !recordingRequested && !checkInOpen && !active && !showHandoff && (pending.loading || pending.count > 0);
   function openMoodi() {
     if (active) { openRecordingPrompt(); return; }
@@ -162,7 +200,7 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
           <MoodEntryWizard key={moodSession.draft?.id ?? moodSession.action.id} action={moodSession.action} draft={moodSession.draft!} onClose={finishCheckIn} />
         </View> : activityActionId ? <View style={styles.guidedPanel}>
           <ActivityActionFlow key={`${activityActionId}:${activityReminderDay?.local_date ?? "new"}`} actionId={activityActionId} reminderDay={activityReminderDay}
-            onClose={finishCheckIn} onStepChange={setActivityStep} />
+            onClose={finishCheckIn} onSaved={refreshActions} onStepChange={setActivityStep} />
         </View> : todoAction ? <View style={[styles.panel, styles.todoPanel]}>
           <TodoCheckIn key={todoAction.id + (todoOccurrenceDate ?? "")} action={todoAction} occurrenceDate={todoOccurrenceDate} onSaved={todoSaved} />
         </View> : present ? <View style={styles.panel}>
@@ -187,6 +225,7 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
               </Pressable> : null}
               {!recordingSaveFailed ? errorMessage : null}
             </ScrollView>
+            {showWave && <WaveChat conversation={waveConversation} onReply={handleWaveReply} />}
             {showCheckIns ? <View style={styles.checkInFooter}>
               <Button agent secondary label="Record a session" onPress={() => setRecordingRequested(true)} />
             </View> : null}

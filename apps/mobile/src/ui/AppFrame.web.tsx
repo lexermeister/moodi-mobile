@@ -1,3 +1,4 @@
+import { AgentInspector } from '../features/agent/AgentInspector.web';
 import { useEffect, useRef, type PropsWithChildren } from 'react';
 import './AppFrame.web.css';
 
@@ -22,6 +23,7 @@ export function AppFrame({ children }: PropsWithChildren) {
       <div className="moodi-phone-stage">
         <div className="moodi-phone-app">{children}</div>
       </div>
+      {process.env.EXPO_PUBLIC_AGENT_INSPECTOR === '1' && <AgentInspector />}
     </div>
   );
 }

@@ -85,6 +85,10 @@ async function requestJson(path: string, init?: RequestInit): Promise<unknown> {
   return body ? parseJson(body) : null;
 }
 
+export function invalidateActionReads() {
+  actionReads.clear();
+}
+
 type ActionReadOptions = { reuseRecent?: boolean };
 type Action = RatingAction | ActivityAction | PracticeAction | TodoAction;
 

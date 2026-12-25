@@ -13,6 +13,12 @@ type Account = {
 
 let account: Account | undefined;
 let leaving = false;
+let inspectorAvailable = false;
+
+export function agentInspectorEnabled() {
+  return process.env.EXPO_PUBLIC_AGENT_INSPECTOR === '1' &&
+    inspectorAvailable && !!workspaceId && !account && !leaving;
+}
 
 export function privateEntryEnabled() {
   return typeof document !== 'undefined' && process.env.EXPO_PUBLIC_PRIVATE_ACCESS === '1';
@@ -90,7 +96,7 @@ export function workspaceStorageKey(key: string) {
 async function openWorkspace() {
   const response = await fetch('/api/demo/session', { method: 'POST', cache: 'no-store' });
   if (!response.ok) throw new Error('Could not open your demo workspace. Please try again.');
-  const data = await response.json() as { workspace_id?: unknown };
+  const data = await response.json() as { workspace_id?: unknown; agent_inspector?: unknown };
   if (typeof data.workspace_id !== 'string' || !data.workspace_id) {
     throw new Error('Could not open your demo workspace. Please try again.');
   }
@@ -104,6 +110,7 @@ async function openWorkspace() {
   const previous = localStorage.getItem(lastWorkspaceKey);
   localStorage.setItem(lastWorkspaceKey, data.workspace_id);
   workspaceId = data.workspace_id;
+  inspectorAvailable = data.agent_inspector === true;
   return previous !== null && previous !== workspaceId;
 }
 
@@ -134,10 +141,24 @@ export async function moodiFetch(url: RequestInfo | URL, init?: RequestInit): Pr
   if (!workspaceId) throw new Error('Wait for your demo workspace to open.');
   const headers = new Headers(init?.headers);
   headers.set(workspaceHeader, workspaceId);
-  const response = await fetch(url, { ...init, headers, cache: 'no-store' });
+  const showRun = agentInspectorEnabled() && init?.method === 'POST' && typeof url === 'string' &&
+    (url === '/api/pre-session-insights' ||
+      /^\/api\/actions\/[a-f0-9-]+\/entries\/[a-f0-9-]+\/(prepare|reflect|summary|confirm)$/.test(url)) &&
+    window.matchMedia('(min-width: 1024px)').matches;
+  if (showRun) {
+    headers.set('X-Moodi-Agent', '1');
+    window.dispatchEvent(new Event('moodi:agent-update'));
+  }
+  const response = await fetch(url, { ...init, headers, cache: 'no-store' }).finally(() => {
+    if (showRun) window.dispatchEvent(new Event('moodi:agent-update'));
+  });
   if (response.headers.get('X-Moodi-Workspace-Changed') === '1') {
     window.location.reload();
     throw new Error('Your workspace changed. Reopening the demo.');
+  }
+  if (agentInspectorEnabled() && response.ok && init?.method === 'PUT' &&
+    typeof url === 'string' && url.startsWith('/api/recordings/')) {
+    window.dispatchEvent(new Event('moodi:review-saved'));
   }
   return response;
 }

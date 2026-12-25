@@ -32,8 +32,9 @@ function Field({ label, value, onChangeText, placeholder, showLabel = false, mul
   </View>;
 }
 
-export function ActivityActionFlow({ actionId, reminderDay, onClose, onStepChange }: {
-  actionId: string; reminderDay?: ScheduledReminderDay; onClose: () => void; onStepChange: (step: ActivityFlowStep) => void;
+export function ActivityActionFlow({ actionId, reminderDay, onClose, onSaved, onStepChange }: {
+  actionId: string; reminderDay?: ScheduledReminderDay; onClose: () => void; onSaved: () => void;
+  onStepChange: (step: ActivityFlowStep) => void;
 }) {
   const [action, setAction] = useState<ActivityAction | null>(null);
   const [suggestions, setSuggestions] = useState<ActivitySuggestion[]>([]);
@@ -179,6 +180,7 @@ export function ActivityActionFlow({ actionId, reminderDay, onClose, onStepChang
       setAttempt(saved);
       setHistory(current => [saved, ...current.filter(item => item.id !== saved.id)]);
       setStep('saved');
+      onSaved();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save your outcome.'); }
     finally { setBusy(false); }
   }

@@ -1,6 +1,7 @@
-import { useRouter } from 'expo-router';
+import { useBriefTrace } from '../agent/inspectSession';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, Card, Page, typography } from '@/ui/components';
 import { fieldStyles } from '@/ui/fields';
@@ -24,12 +25,16 @@ const appointmentWeekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' })
 
 export function PreSessionInsightsScreen() {
   const router = useRouter();
+  const { fromWave } = useLocalSearchParams<{ fromWave?: string }>();
   const { recordings, isLoading } = useSharedRecordingLibrary();
   const { schedule, setSchedule, loadError, retry } = useUpcomingSessionSchedule();
   const [editing, setEditing] = useState(false);
+  const [dismissedSchedule, setDismissedSchedule] = useState(false);
   const [viewingSample, setViewingSample] = useState(false);
   const scheduled = !loadError && isUpcomingSessionSchedule(schedule);
   const latest = sortedSessions(recordings)[0];
+  const needsWaveSchedule = fromWave === '1' && schedule !== undefined && !loadError &&
+    !scheduled && !dismissedSchedule;
   const sampleRecordingId = !isPrivateSession() && workspacesEnabled() && latest?.demoCase
     ? latest.backendRecordingId : undefined;
   return <Page>
@@ -54,12 +59,13 @@ export function PreSessionInsightsScreen() {
         {!viewingSample || !sampleRecordingId ? <>
           <NextSessionDate schedule={schedule} onEdit={() => setEditing(true)} />
           <BriefContent key={`${latest?.id ?? 'new'}:${latest?.backendRecordingId ?? ''}`} noteKey={latest?.id ?? 'new'}
-            recordingId={latest?.backendRecordingId ?? null} startedAt={latest?.createdAt ?? null} />
+            recordingId={latest?.backendRecordingId ?? null} startedAt={latest?.createdAt ?? null} autoGenerate={fromWave === '1'} />
         </> : null}
         {sampleRecordingId ? <PreSessionSamplePreview key={sampleRecordingId} recordingId={sampleRecordingId}
           open={viewingSample} onOpenChange={setViewingSample} /> : null}
       </> : <Text style={typography.body}>Set your next session’s date and time in Journey to open the brief.</Text>}
-    {editing && scheduled ? <UpcomingSessionEditor schedule={schedule} onClose={() => setEditing(false)}
+    {(editing && scheduled) || needsWaveSchedule ? <UpcomingSessionEditor schedule={schedule ?? null}
+      onClose={() => { setEditing(false); setDismissedSchedule(true); }}
       onSave={value => { setSchedule(value); setEditing(false); }} /> : null}
   </Page>;
 }
@@ -82,8 +88,8 @@ function NextSessionDate({ schedule, onEdit }: { schedule: UpcomingSessionSchedu
   </View>;
 }
 
-function BriefContent({ noteKey, recordingId, startedAt }: {
-  noteKey: string; recordingId: string | null; startedAt: string | null;
+function BriefContent({ noteKey, recordingId, startedAt, autoGenerate }: {
+  noteKey: string; recordingId: string | null; startedAt: string | null; autoGenerate: boolean;
 }) {
   const [brief, setBrief] = useState<PreSessionBrief | null>(null);
   const briefId = brief?.brief_id;
@@ -92,6 +98,7 @@ function BriefContent({ noteKey, recordingId, startedAt }: {
   const [loading, setLoading] = useState(true);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [generating, setGenerating] = useState(false);
+  useBriefTrace(recordingId, generating, briefId);
   const [editingBrief, setEditingBrief] = useState(false);
   const [briefConflict, setBriefConflict] = useState(false);
   const generation = useRef<{ controller: AbortController; timeout: ReturnType<typeof setTimeout> } | null>(null);
@@ -134,7 +141,7 @@ function BriefContent({ noteKey, recordingId, startedAt }: {
     return () => { active = false; };
   }, [noteKey, loadNoteAttempt]);
 
-  async function generateBrief() {
+  const generateBrief = useCallback(async () => {
     if (generation.current) return;
     const controller = new AbortController();
     const pending = { controller, timeout: setTimeout(() => controller.abort(), 180_000) };
@@ -156,7 +163,14 @@ function BriefContent({ noteKey, recordingId, startedAt }: {
         setGenerating(false);
       }
     }
-  }
+  }, [recordingId, startedAt]);
+
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoGenerate || autoStarted.current || loading || error || brief) return;
+    autoStarted.current = true;
+    void generateBrief();
+  }, [autoGenerate, loading, error, brief, generateBrief]);
 
   function reloadBrief() {
     setError(null);
