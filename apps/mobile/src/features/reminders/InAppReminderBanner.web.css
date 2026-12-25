@@ -36,6 +36,7 @@
 .moodi-reminder-copy { min-width: 0; }
 .moodi-reminder-title { font-size: 16px; line-height: 22px; font-weight: 600; }
 .moodi-reminder-message { margin-top: 4px; font-size: 14px; line-height: 20px; color: #666271; overflow-wrap: anywhere; }
+.moodi-reminder-subject { color: #232129; }
 .moodi-reminder-error { margin-top: 4px; font-size: 13px; line-height: 18px; color: #a33747; }
 .moodi-reminder-open, .moodi-reminder-dismiss {
   background: transparent;

@@ -7,6 +7,10 @@ export type Dismissals = Record<string, number>;
 export const dismissalStorageKey = 'moodi.reminder-dismissals.v1';
 export const dismissalLifetime = 48 * 60 * 60 * 1000;
 
+export function spokenReminder(...parts: (string | undefined)[]) {
+  return parts.filter(part => part !== undefined).map(part => /[.!?…]$/.test(part) ? part : `${part}.`).join(' ');
+}
+
 export async function dismissalKey(scope: string, id: string) {
   const input = JSON.stringify([scope, id]);
   try {

@@ -1,7 +1,7 @@
 import type { ActionSchedule, ActionScheduleSettings } from './actionSchedule';
 import {
-  isRecord, isRecurringReminderCard, isRecurringReminderSettings, isReminderPreferences, isTodoReminderCard, isTodoReminderSettings,
-  type ActionReminder, type RecurringReminderRule, type ReminderCategory, type ReminderPreferences, type TodoReminderCard, type TodoReminderRule,
+  isRecord, isRecurringReminderCard, isRecurringReminderSettings, isReminderPreferences, isTodoReminderCard, isTodoReminderSettings, readSessionReminder,
+  type ActionReminder, type RecurringReminderRule, type ReminderCategory, type ReminderPreferences, type SessionReminderCard, type TodoReminderCard, type TodoReminderRule,
 } from '../reminders/reminderTypes';
 import { workspaceApiUrl, moodiFetch } from '../demo/workspaceSession';
 import { actionReads } from './actionReadCache';
@@ -431,7 +431,6 @@ export async function listMoodReminders(signal?: AbortSignal) {
   return { enabled: feed.enabled, reminders: feed.reminders };
 }
 
-export type SessionReminderCard = { id: string; expires_at: string; kind: 'session' };
 type SessionAppointment = { date: string; time: string; time_zone: string };
 type SessionReminderSettings = { enabled: boolean; lead_hours: 1 | 24 | 48; appointment: SessionAppointment | null };
 
@@ -500,11 +499,7 @@ export async function listReminders(signal?: AbortSignal) {
         actions.push({ kind: reminder.kind, card: reminder.card });
       }
     }
-    const candidate = payload.session;
-    const session: SessionReminderCard | undefined = isRecord(candidate) && candidate.kind === 'session' &&
-      typeof candidate.id === 'string' && typeof candidate.expires_at === 'string'
-      ? { kind: 'session', id: candidate.id, expires_at: candidate.expires_at } : undefined;
-    return { feed: { enabled: payload.check_ins_available, reminders: mood }, actions, session };
+    return { feed: { enabled: payload.check_ins_available, reminders: mood }, actions, session: readSessionReminder(payload.session) };
   } catch (error) {
     if (!(error instanceof ActionsApiError) || error.status !== 404) throw error;
     return { feed: await listMoodReminders(signal), actions: [], session: undefined };

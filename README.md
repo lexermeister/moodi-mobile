@@ -127,6 +127,11 @@ Enable `MOOD_REMINDERS_ENABLED=true` on the backend to receive scheduled context
 reminders. The app refreshes ready reminders when foregrounded and every 15 seconds
 while open. Dismissing the banner keeps the check-in available on Today.
 
+Action and session reminders show what the reminder is for, then one line about why it
+matters. The backend writes that line from the approved plan when
+`CONTEXTUAL_REMINDERS_ENABLED=true`. Otherwise it sends neutral wording. Reasons appear only
+inside Moodi. iPhone notifications always say “You have a reminder in Moodi.”
+
 ### Standalone reminder walkthrough
 
 Open `/demo/reminders` in a local web build to preview the walkthrough. Select **Try a
