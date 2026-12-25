@@ -5,7 +5,7 @@ import {
 } from '../reminders/reminderTypes';
 import { workspaceApiUrl, moodiFetch } from '../demo/workspaceSession';
 import { actionReads } from './actionReadCache';
-import { isTodoAction, type TodoAction, type TodoActionSettings } from './todoTypes';
+import { isTodoAction, latestTodoOutcome, type TodoAction, type TodoActionSettings, type TodoOutcomeStatus } from './todoTypes';
 import { isMoodReminder, type MoodReminder } from './moodReminderDomain';
 import { isPracticeAction, isPracticeAttempt, type PracticeAction, type PracticeAttempt, type PracticeAttemptData, type PracticeSettings } from './practiceTypes';
 import {
@@ -152,13 +152,19 @@ export async function reviewTodoCandidate({ recordingId, candidateId, draftId, s
   throw new ActionsApiError('The Moodi backend returned an invalid To-do review.');
 }
 
-export async function completeTodo(actionId: string, occurrenceDate?: string | null): Promise<TodoAction> {
-  const suffix = occurrenceDate ? '/' + encodeURIComponent(occurrenceDate) : '';
-  const payload = await requestJson(`/actions/${encodeURIComponent(actionId)}/completion${suffix}`, { method: 'PUT' });
-  if (!isTodoAction(payload) || (occurrenceDate
-    ? !payload.occurrence_completions?.some(entry => entry.local_date === occurrenceDate)
-    : !payload.completed_at)) {
-    throw new ActionsApiError('The Moodi backend returned an invalid To-do completion.');
+export async function saveTodoOutcome(action: TodoAction, {
+  outcome, date, occurrence, note, timeZone,
+}: { outcome: TodoOutcomeStatus; date: string; occurrence: string | null; note: string; timeZone: string }): Promise<TodoAction> {
+  const payload = await requestJson(`/actions/${encodeURIComponent(action.id)}/outcome`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      outcome, relevant_date: date, occurrence_date: occurrence, note: note.trim() ? note : null,
+      time_zone: timeZone, expected_revision: action.revision,
+      expected_outcome_id: latestTodoOutcome(action, occurrence)?.id ?? null,
+    }),
+  });
+  if (!isTodoAction(payload) || latestTodoOutcome(payload, occurrence)?.outcome !== outcome) {
+    throw new ActionsApiError('The Moodi backend returned an invalid To-do outcome.');
   }
   return payload;
 }

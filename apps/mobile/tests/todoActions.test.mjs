@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { suggestedTodoDueDate, todoStatus, todoOccurrenceDate, pendingTodos, nextTodoOccurrence, todoScheduleLabel } from '../src/features/actions/todoDates.ts';
+import { canReportTodoDate, suggestedTodoDueDate, todoStatus, todoOccurrenceDate, pendingTodos, nextTodoOccurrence, todoScheduleLabel } from '../src/features/actions/todoDates.ts';
 import { isTodoAction, isTodoCandidate, todoTitle } from '../src/features/actions/todoTypes.ts';
 import { calendarDateValue } from '../src/features/journey/upcomingSessionDateTime.ts';
 
@@ -105,4 +105,17 @@ test('recurring To-dos appear for their own local days and completing one does n
   assert.deepEqual(pendingTodos([completed], tuesday), [completed]);
   assert.deepEqual(pendingTodos([completed], new Date('2027-01-08T21:00:00Z')), []);
   assert.equal(nextTodoOccurrence(completed, new Date('2027-01-08T21:00:00Z')), null);
+});
+
+
+test('report dates include past scheduled days and only the explicitly opened future alert', () => {
+  const repeated = { ...action, schedule: {
+    date: '2026-12-09', time_zone: 'UTC', repeat: 'weekdays', end_date: '2026-12-15',
+  } };
+  assert.equal(canReportTodoDate(repeated, '2026-12-10', friday), true);
+  assert.equal(canReportTodoDate(repeated, '2026-12-12', friday, '2026-12-12'), false);
+  assert.equal(canReportTodoDate(repeated, '2026-12-14', friday), false);
+  assert.equal(canReportTodoDate(repeated, '2026-12-14', friday, '2026-12-14'), true);
+  assert.equal(canReportTodoDate(repeated, '2026-12-16', friday, '2026-12-16'), false);
+  assert.equal(canReportTodoDate(action, '2026-12-12', friday, '2026-12-12'), false);
 });

@@ -4,7 +4,8 @@ import { ActionIcon } from '@/ui/ActionIcon';
 import { theme } from '@/ui/theme';
 import { outcomeLabels } from '../actions/activityFlowDomain';
 import { entryTimeLabel } from '../actions/moodEntryPresentation';
-import { todoTitle } from '../actions/todoTypes';
+import { todoDueDateLabel } from '../actions/todoDates';
+import { todoOutcomeLabels, todoTitle } from '../actions/todoTypes';
 import { hasRecordedThought, type JourneyActionEntry } from './completedActionTimeline';
 import { actionTimeLabel, journalPreview } from './sessionPresentation';
 import { TimelineMarker } from './TimelineMarker';
@@ -49,11 +50,14 @@ function ActionRow({ item, previous, onSelect, practiceTitle, past, last }: {
   const title = item.kind === 'mood' ? 'Mood check-in' : item.kind === 'practice' ? practiceTitle(item.attempt.action_id) :
     item.kind === 'activity' ? item.attempt.selection.label : todoTitle(item.action.title, item.action.settings.exact_task);
   const result = item.kind === 'activity' || item.kind === 'practice' ? item.attempt.outcome : null;
-  const outcome = result && outcomeLabels[result];
+  const todo = item.kind === 'todo' ? item.reports?.at(-1) : undefined;
+  const todoDate = item.kind === 'todo' ? todo?.relevant_date ?? item.occurrenceDate : undefined;
+  const outcome = item.kind === 'todo' ? todoOutcomeLabels[todo?.outcome ?? 'completed'] : result && outcomeLabels[result];
+  const dateLabel = todoDate ? todoDueDateLabel(todoDate) : actionTimeLabel(item, previous);
   const preview = journalPreview(item, title);
   const label = item.kind === 'mood'
     ? `${title}, ${item.entry.values.mood_value} out of 10, ${entryTimeLabel(item.entry)}${hasRecordedThought(item) ? ', saved note' : ''}`
-    : `${item.kind === 'todo' ? 'Completed to-do, ' : ''}${title}, ${outcome ? outcome + ', ' : ''}${new Date(item.occurredAt).toLocaleString()}`;
+    : `${item.kind === 'todo' ? 'To-do, ' : ''}${title}, ${outcome ? outcome + ', ' : ''}${todoDate ? dateLabel : new Date(item.occurredAt).toLocaleString()}`;
 
   return <Pressable accessibilityRole="button" accessibilityLabel={preview ? `${label}, ${preview}` : label}
     accessibilityHint="Opens the full entry"
@@ -65,8 +69,8 @@ function ActionRow({ item, previous, onSelect, practiceTitle, past, last }: {
           <Text style={styles.name}>{title}</Text>
           {item.kind === 'mood' ? <Text style={styles.score}>{item.entry.values.mood_value}<Text style={styles.outOf}>/10</Text></Text> : null}
         </View>
-        <Text style={styles.date}>{actionTimeLabel(item, previous)}
-          {outcome && result !== 'completed' ? ` · ${outcome}` : ''}
+        <Text style={styles.date}>{dateLabel}
+          {outcome && (item.kind === 'todo' || result !== 'completed') ? ` · ${outcome}` : ''}
         </Text>
       </View>
       {preview ? <Text numberOfLines={1} ellipsizeMode="tail" style={styles.preview}>{preview}</Text> : null}
