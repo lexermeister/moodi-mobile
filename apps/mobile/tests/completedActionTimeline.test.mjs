@@ -111,3 +111,27 @@ test('each repeating To-do occurrence gets its own Journey entry and keeps its r
   // Converting to one-off on an already-completed date must not duplicate the log.
   assert.equal(completedActionTimeline([], [], [], [], [{ ...action, completed_at: records[1].completed_at }])[0].length, 2);
 });
+
+test('a To-do has one Journey card per occurrence and retains earlier notes after completion', () => {
+  const partial = {
+    id: 'partial', outcome: 'partly_completed', relevant_date: '2026-11-21', occurrence_date: '2026-11-21',
+    recorded_at: '2026-11-21T11:00:00Z', note: 'I wrote a draft.',
+  };
+  const done = { ...partial, id: 'done', outcome: 'completed', recorded_at: '2026-11-21T13:00:00Z', note: null };
+  const skipped = {
+    id: 'skipped', outcome: 'skipped', relevant_date: '2026-11-22', occurrence_date: '2026-11-22',
+    recorded_at: '2026-11-22T11:00:00Z', note: null,
+  };
+  const todo = {
+    id: 'reports', completed_at: null, outcomes: [partial, done, skipped],
+    occurrence_completions: [
+      { local_date: '2026-11-21', completed_at: done.recorded_at },
+      { local_date: '2026-11-20', completed_at: '2026-11-20T11:00:00Z' },
+    ],
+  };
+  const [group] = completedActionTimeline([], [], [], [], [todo]);
+  assert.deepEqual(group.map(item => [item.occurrenceDate, item.reports?.at(-1).outcome]), [
+    ['2026-11-22', 'skipped'], ['2026-11-21', 'completed'], ['2026-11-20', undefined],
+  ]);
+  assert.deepEqual(group[1].reports, [partial, done]);
+});

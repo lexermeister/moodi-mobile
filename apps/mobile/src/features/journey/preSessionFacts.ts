@@ -19,7 +19,7 @@ export type ActionFacts = {
   title: string;
   schedule: typeof schedules[number];
   in_progress: boolean;
-  records: { day: string; outcome: Outcome; reported_date_only: boolean }[];
+  records: { day: string; outcome: Outcome; reported_date_only: boolean; note?: string }[];
 };
 export type IntervalFacts = {
   time_zone: string;
@@ -55,7 +55,8 @@ export function isIntervalFacts(value: unknown, start: string, end: string): val
     Array.isArray(facts.actions) && facts.actions.every(action => action && actionKinds.includes(action.kind) &&
       typeof action.title === 'string' && schedules.includes(action.schedule) && typeof action.in_progress === 'boolean' &&
       Array.isArray(action.records) && action.records.every((record: ActionFacts['records'][number]) =>
-        record && inRange(record.day) && isOutcome(record.outcome) && typeof record.reported_date_only === 'boolean'));
+        record && inRange(record.day) && isOutcome(record.outcome) && typeof record.reported_date_only === 'boolean' &&
+        (record.note === undefined || typeof record.note === 'string')));
 }
 
 export function outcomeSummary(action: ActionFacts) {

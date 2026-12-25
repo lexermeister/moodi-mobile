@@ -17,6 +17,7 @@ import { useMoodiPanel } from '../shell/MoodiPanel';
 import { ActivityAttemptDetail } from './ActivityAttemptDetail';
 import { JourneySessionCard } from './JourneySessionCard';
 import { completedActionTimeline, type JourneyActionEntry } from './completedActionTimeline';
+import { TodoOutcomeDetail } from './TodoOutcomeDetail';
 import { TimelineMarker } from './TimelineMarker';
 import { TimelineSection } from './TimelineSection';
 import { activeSessionActionCounts, sessionDate, sessionDateLabel, sortedSessions } from './sessionPresentation';
@@ -27,9 +28,9 @@ import { useTherapistReview } from './useTherapistReview';
 
 export function JourneyScreen() {
   const library = useSharedRecordingLibrary();
-  const { entryVersion, openPracticeCheckIn, openTodoAction } = useMoodiPanel();
+  const { entryVersion, openPracticeCheckIn } = useMoodiPanel();
   const router = useRouter();
-  const [selected, setSelected] = useState<Exclude<JourneyActionEntry, { kind: 'todo' }> | null>(null);
+  const [selected, setSelected] = useState<JourneyActionEntry | null>(null);
   const { data, error, loading: actionsLoading, settled, retry } = useFocusedActionData(loadRecordedActions, entryVersion);
   const actionsError = error || data?.incomplete;
   const showHistoryFeedback = library.isLoading || actionsLoading || actionsError || library.error;
@@ -43,10 +44,6 @@ export function JourneyScreen() {
   const beforeFirst = groups[sessions.length];
   const hasHistory = sessions.length > 0 || beforeFirst.length > 0;
   const shortDate = (index: number) => sessionDate(sessions[index]).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  function selectAction(item: JourneyActionEntry) {
-    if (item.kind === 'todo') openTodoAction(item.action, item.occurrenceDate);
-    else setSelected(item);
-  }
   return <Page title="Journey">
     <View>
       <UpcomingSession last={!hasHistory} onPrepare={() => router.push('/journey/pre-session-insights')} />
@@ -68,22 +65,23 @@ export function JourneyScreen() {
         return <View key={recording.id}>
           {latest && historyComplete && !groups[index].length ? <View style={styles.feedbackRow}>
             <TimelineMarker />
-            <Text style={styles.emptyActions}>No completed actions recorded&nbsp;yet</Text>
+            <Text style={styles.emptyActions}>No action outcomes recorded&nbsp;yet</Text>
           </View> : null}
-          <TimelineSection entries={groups[index]} onSelect={selectAction} practiceTitle={practiceTitle}
+          <TimelineSection entries={groups[index]} onSelect={setSelected} practiceTitle={practiceTitle}
             earlierPeriod={latest ? undefined : `${shortDate(index)} – ${shortDate(index - 1)}`} />
           <ReviewedJourneySession recording={recording} latest={latest} count={count}
             last={index === sessions.length - 1 && !beforeFirst.length}
             onPress={() => router.push({ pathname: '/session/[id]', params: { id: recording.id } })} />
         </View>;
       })}
-      <TimelineSection entries={beforeFirst} onSelect={selectAction} practiceTitle={practiceTitle} last
+      <TimelineSection entries={beforeFirst} onSelect={setSelected} practiceTitle={practiceTitle} last
         earlierPeriod={sessions.length ? `Before ${shortDate(sessions.length - 1)}` : undefined} />
     </View>
     {historyComplete && !hasHistory ? <Card>
       <Text style={typography.heading}>Your journey starts here</Text>
       <Text style={typography.body}>Use the Moodi button to record a session. Saved sessions appear here.</Text>
     </Card> : null}
+    {selected?.kind === 'todo' ? <TodoOutcomeDetail item={selected} onClose={() => setSelected(null)} /> : null}
     {selected?.kind === 'mood' ? <MoodEntryDetail entry={selected.entry} onClose={() => setSelected(null)} /> : null}
     {selected?.kind === 'practice' ? <PracticeAttemptDetail attempt={selected.attempt} title={practiceTitle(selected.attempt.action_id)}
       onClose={() => setSelected(null)} onEdit={() => {

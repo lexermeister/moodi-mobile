@@ -45,6 +45,13 @@ export function todoOccurrenceDate(action: TodoAction, now = new Date()): string
   return occursOn(schedule, day) ? day.key : null;
 }
 
+export function canReportTodoDate(action: TodoAction, date: string, today: string, alertDate?: string | null) {
+  if (!isCalendarDate(date) || (date > today && date !== alertDate)) return false;
+  if (!action.schedule?.repeat) return date <= today;
+  const weekday = (new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7;
+  return occursOn(action.schedule, { key: date, weekday });
+}
+
 export function todoOccurrenceCompleted(action: TodoAction, occurrenceDate: string) {
   return action.occurrence_completions?.some(entry => entry.local_date === occurrenceDate) ?? false;
 }
