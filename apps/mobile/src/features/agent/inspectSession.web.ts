@@ -10,7 +10,7 @@ const subscribe = (notify: () => void) => {
   return () => { listeners.delete(notify); };
 };
 let activeGoal = '';
-const current = () => sources.get(false) === 'hidden' && !sources.get(true)
+const current = () => activeGoal.startsWith('wave/') ? activeGoal : sources.get(false) === 'hidden' && !sources.get(true)
   ? 'hidden' : activeGoal || sources.get(true) || sources.get(false) || '';
 const notify = () => listeners.forEach(listener => listener());
 
@@ -63,3 +63,10 @@ export function useInspectorSource(recording: RecordingMetadata | undefined, rev
 }
 
 export { agentInspectorEnabled as showAgentSample };
+
+export function publishWaveTrace(runId: string) {
+  if (!agentInspectorEnabled()) return;
+  activeGoal = 'wave/' + runId;
+  notify();
+  window.dispatchEvent(new Event('moodi:agent-update'));
+}

@@ -1,7 +1,7 @@
 import { PracticeActionFlow, type PracticeFlowStep } from '../actions/PracticeActionFlow';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
 import { Animated, BackHandler, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Alert } from '@/ui/alert';
 import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
@@ -11,13 +11,16 @@ import { TodoCheckIn } from '../actions/TodoCheckIn';
 import type { ScheduledReminderDay } from '../reminders/reminderTypes';
 import type { TodoAction } from '../actions/todoTypes';
 import type { RatingAction, RatingEntry } from '../actions/actionTypes';
-import { openDailyMoodEntry, openMoodReminder } from '../actions/actionsApi';
+import { getRatingAction, invalidateActionReads, listActions, openDailyMoodEntry, openMoodReminder } from '../actions/actionsApi';
 import type { MoodReminder } from '../actions/moodReminderDomain';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { RecordingConsentPrompt } from '../recordings/RecordingConsentPrompt';
 import { recordingRecovery } from '../recordings/recordingRecovery';
 import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
-import { formatDuration } from '../journey/sessionPresentation';
+import { formatDuration, sortedSessions } from '../journey/sessionPresentation';
+import { showAgentSample } from '../agent/inspectSession';
+import { isTodoAction } from '../actions/todoTypes';
+import { WaveChat, type WaveReply } from './WaveChat';
 import { RecordingHandoff } from './RecordingHandoff';
 import { RecordingWaveform } from './RecordingWaveform';
 import type { MoodiDockMotion } from './useMoodiDockMotion';
@@ -41,6 +44,9 @@ type PanelState = {
   open: boolean;
   setOpen: (value: boolean) => void;
   openRecordingPrompt: () => void;
+  openWave: () => void;
+  recordingRequested: boolean;
+  refreshActions: () => void;
   moodSession: MoodSession | null;
   activityActionId: string | null;
   activityReminderDay: ScheduledReminderDay | undefined;
@@ -62,6 +68,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   const [practiceSession, setPracticeSession] = useState<{ actionId: string; attemptId?: string; reminderDay?: ScheduledReminderDay } | null>(null);
   const [practiceStep, setPracticeStep] = useState<PracticeFlowStep>('agreement');
   const [open, setOpen] = useState(false);
+  const [recordingRequested, setRecordingRequested] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [moodSession, setMoodSession] = useState<MoodSession | null>(null);
   const [activityActionId, setActivityActionId] = useState<string | null>(null);
@@ -127,6 +134,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   const clearPanelFlow = useCallback(() => {
     ++moodRequest.current;
     setFinishing(false);
+    setRecordingRequested(false);
     setMoodOpening(false);
     setMoodOpenError(null);
     setPracticeSession(null);
@@ -143,12 +151,14 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     setEntryVersion(value => value + 1);
   };
   const openRecordingPrompt = useCallback(() => switchTask(() => {
-    clearPanelFlow(); setOpen(true);
+    clearPanelFlow(); setRecordingRequested(true); setOpen(true);
   }), [clearPanelFlow, switchTask]);
+  const openWave = () => { setRecordingRequested(false); setOpen(true); };
+  const refreshActions = () => setEntryVersion(value => value + 1);
   const resetPanel = () => { clearPanelFlow(); setOpen(false); setEntryVersion(value => value + 1); };
   return <PanelContext.Provider value={{ practiceSession, practiceStep, setPracticeStep, openPracticeCheckIn, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityReminderDay, activityStep, setActivityStep, openMoodCheckIn,
     openActivityCheckIn, todoAction, openTodoAction, clearPanelFlow, todoSaved,
-    resetPanel, entryVersion, moodOpening, moodOpenError }}>{children}</PanelContext.Provider>;
+    resetPanel, entryVersion, moodOpening, moodOpenError, openWave, recordingRequested, refreshActions }}>{children}</PanelContext.Provider>;
 }
 export function useMoodiPanel() {
   const value = useContext(PanelContext);
@@ -157,8 +167,40 @@ export function useMoodiPanel() {
 }
 export function MoodiPanel({ motion }: { motion: MoodiDockMotion }) {
   const { practiceSession, practiceStep, setPracticeStep, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityReminderDay, activityStep, setActivityStep,
-    todoAction, clearPanelFlow, todoSaved, moodOpening, moodOpenError } = useMoodiPanel();
+    todoAction, clearPanelFlow, todoSaved, moodOpening, moodOpenError, openWave, recordingRequested,
+    refreshActions, openActivityCheckIn, openPracticeCheckIn, openMoodCheckIn, openTodoAction } = useMoodiPanel();
   const library = useSharedRecordingLibrary();
+  const router = useRouter();
+  async function handleWaveReply(reply: WaveReply) {
+    if (reply.changed) { invalidateActionReads(); refreshActions(); }
+    const id = reply.action_id;
+    switch (reply.destination) {
+      case 'recording': openRecordingPrompt(); break;
+      case 'brief':
+        setOpen(false);
+        router.push({ pathname: '/journey/pre-session-insights', params: { fromWave: '1' } });
+        break;
+      case 'reminders':
+        setOpen(false);
+        router.push('/settings/reminders');
+        break;
+      case 'review': {
+        const latest = sortedSessions(library.recordings)[0];
+        setOpen(false);
+        if (latest) router.push({ pathname: '/session/[id]', params: { id: latest.id, fromMoodi: '1' } });
+        else router.push('/journey');
+        break;
+      }
+      case 'activity': if (id) openActivityCheckIn(id); break;
+      case 'practice': if (id) openPracticeCheckIn(id); break;
+      case 'mood': if (id) await openMoodCheckIn({ action: await getRatingAction(id) }); break;
+      case 'todo': {
+        const action = (await listActions()).find(item => item.id === id);
+        if (action && isTodoAction(action)) await openTodoAction(action);
+        break;
+      }
+    }
+  }
   const { finishedRecordingId, recordingSaveFailed } = library;
   const { dock, insets, present, progress } = motion;
   const [laneWidth, setLaneWidth] = useState<number>(theme.control.launcher);
@@ -174,6 +216,7 @@ export function MoodiPanel({ motion }: { motion: MoodiDockMotion }) {
   const showRecordingControls = library.hasActiveSession && !library.isStarting;
   const finishedRecording = library.recordings.find(recording => recording.id === finishedRecordingId);
   const showHandoff = library.isStopping || (!active && Boolean(finishedRecording) && newRecordingForId !== finishedRecordingId);
+  const showWave = showAgentSample() && !active && !showHandoff && !recordingRequested && !moodOpening && !moodOpenError;
   const canStartAnother = showHandoff && !active && finishedRecording && recordingRecovery(finishedRecording)?.action !== 'record';
   const startAnother = () => setNewRecordingForId(finishedRecordingId);
   const recordingStatus = library.isStopping ? 'Saving your recording…'
@@ -261,6 +304,8 @@ export function MoodiPanel({ motion }: { motion: MoodiDockMotion }) {
             onClose={finishCheckIn} onStepChange={setActivityStep} />
         </View> : todoAction ? <View style={[styles.panel, styles.todoPanel]}>
           <TodoCheckIn key={todoAction.id} action={todoAction} onSaved={todoSaved} />
+        </View> : present && showWave ? <View style={styles.panel}>
+          <WaveChat onReply={handleWaveReply} />
         </View> : present ? <View style={styles.panel}>
             <ScrollView style={styles.scroller} contentContainerStyle={styles.panelContent} keyboardShouldPersistTaps="handled">
               {moodOpening ? <Text accessibilityLiveRegion="polite" style={styles.copy}>Opening your check-in…</Text> : null}
@@ -293,7 +338,7 @@ export function MoodiPanel({ motion }: { motion: MoodiDockMotion }) {
       </Animated.View>
       <Animated.View style={[styles.launcher, { backgroundColor, transform: [{ translateX }] }]}>
         <Pressable ref={launcher} accessibilityRole="button" accessibilityLabel={launcherLabel}
-          aria-expanded={open} disabled={finishing} onPress={open ? closePanel : active ? openRecordingPrompt : () => setOpen(true)}
+          aria-expanded={open} disabled={finishing} onPress={open ? closePanel : active ? openRecordingPrompt : openWave}
           style={styles.launcherButton}>
           <MoodiWave color={motion.darkWave || showRecordingControls ? theme.colors.panelInk : theme.colors.panelAccent} />
           {library.isRecording ? <View style={styles.recordingIndicator} /> : null}

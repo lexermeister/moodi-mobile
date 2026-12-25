@@ -7,7 +7,7 @@ const runs = '/api/demo/agent/runs';
 export function useAgentRun(target: string) {
   const [view, setView] = useState<{ snapshot: Snapshot | null; error?: string }>({ snapshot: null });
   useEffect(() => {
-    const inline = /^(?:check-ins\/[a-f0-9-]{36}\/[a-f0-9-]{36}|briefs\/[a-f0-9-]{36}(?:\?brief_id=[a-f0-9]{64})?)$/.test(target);
+    const inline = /^(?:wave\/[a-f0-9-]{36}|check-ins\/[a-f0-9-]{36}\/[a-f0-9-]{36}|briefs\/[a-f0-9-]{36}(?:\?brief_id=[a-f0-9]{64})?)$/.test(target);
     if (!inline && !target.startsWith('{')) return;
     const desktop = window.matchMedia('(min-width: 1024px)');
     let snapshot: Snapshot | null = null;

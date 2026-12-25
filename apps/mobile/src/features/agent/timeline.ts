@@ -1,5 +1,17 @@
 // All copy is local. Never render provider output, tool arguments or arbitrary trace strings.
 const decisions = {
+  read_wave_actions: 'Find matching actions',
+  read_wave_reminders: 'Check reminders',
+  show_wave_actions: 'Show open and finished actions',
+  complete_wave_action: 'Record the outcome',
+  log_wave_mood: 'Log mood',
+  open_wave_action: 'Open the action',
+  update_wave_reminder: 'Update the reminder',
+  open_wave_reminders: 'Open reminders',
+  open_wave_recording: 'Open recording',
+  open_wave_review: 'Open session review',
+  open_wave_brief: 'Open next-session prep',
+  clarify_wave: 'Ask a question',
   read_check_ins: 'Check recent entries',
   read_agreement: 'Check the agreement',
   open_today: 'Ask about today',
@@ -25,6 +37,9 @@ const decisions = {
 };
 
 const outcomes = {
+  wave_actions_found: 'Actions checked', wave_no_match: 'No matching action', wave_reminders_found: 'Reminders checked',
+  wave_already_saved: 'Already saved or unavailable', wave_saved: 'Saved',
+  wave_opened: 'Ready to open', wave_clarification_pending: 'Waiting for clarification',
   no_history: 'No recent check-ins', history_found: 'Recent check-ins',
   agreement_found: 'Measurements agreed', opening_ready: 'Question ready',
   rating_pending: 'Waiting for a rating', reply_pending: 'Waiting for a reply',
@@ -61,7 +76,7 @@ type TraceEvent = {
 
 export type Snapshot = {
   run_id: string;
-  goal: 'review_session' | 'record_mood' | 'prepare_session';
+  goal: 'review_session' | 'record_mood' | 'prepare_session' | 'wave';
   revision: number;
   status: 'running' | 'waiting_for_user' | 'completed' | 'stopped';
   events: TraceEvent[];
@@ -82,7 +97,7 @@ export type Row = {
 export function readSnapshot(data: Snapshot, last: Snapshot | null) {
   if (!data || !/^[a-f0-9-]{36}$/.test(data.run_id) || !Number.isSafeInteger(data.revision) ||
     !['running', 'waiting_for_user', 'completed', 'stopped'].includes(data.status) ||
-    (data.goal !== undefined && !['review_session', 'record_mood', 'prepare_session'].includes(data.goal)) ||
+    (data.goal !== undefined && !['review_session', 'record_mood', 'prepare_session', 'wave'].includes(data.goal)) ||
     !Array.isArray(data.events) || data.events.some((e, i) => e.id !== i + 1 || !Number.isSafeInteger(e.turn) || e.turn < 0 ||
       (e.tool != null && !['finish_reflection', 'generate_brief', 'prepare_check_in'].includes(e.tool)) ||
       (e.count != null && (!Number.isSafeInteger(e.count) || e.count < 0)) ||

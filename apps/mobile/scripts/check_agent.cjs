@@ -48,13 +48,42 @@ async function check(browser, scenario = 'ordinary') {
       return;
     }
     await inspector.getByText('Waiting for action review').waitFor();
-    if (scenario === 'continuity') {
+    if (scenario === 'continuity' || scenario === 'wave') {
       await button('Mark summary reviewed').click();
       await button(/^Review Record mood/i).click();
       await button('Add to my actions').click();
       await inspector.getByText('Review saved').waitFor();
       await button('Done').click();
       await page.getByText('Moodi', {exact: true}).first().click();
+      if (scenario === 'wave') {
+        await button('Ask Moodi').click();
+        const input = page.getByRole('textbox', { name: 'Message Moodi' });
+        async function send(message) {
+          await input.fill(message);
+          await input.press('Enter');
+        }
+        await send('I finished it');
+        await page.getByText('Which action did you finish?', { exact: true }).waitFor();
+        await inspector.getByText('Waiting for clarification', { exact: true }).waitFor();
+        await send('Log my mood as four');
+        await page.getByText('Logged today’s mood.', { exact: true }).waitFor();
+        await inspector.getByText('Replan', { exact: true }).waitFor();
+        await inspector.getByText(/log_wave_mood\(\)/).waitFor();
+        await inspector.getByText('Verify', { exact: true }).waitFor();
+        await button('Minimize Moodi').click();
+        await button('Ask Moodi').click();
+        await send('Prepare my next session');
+        await button(/Pick a date/).click();
+        await page.locator('[aria-current=date]').press('ArrowRight');
+        await page.keyboard.press('Enter');
+        await page.locator('input[type=time]').fill('14:00');
+        await button('Save').click();
+        await button('Edit summary').waitFor();
+        await inspector.getByText('Brief ready', { exact: true }).waitFor();
+        assert.deepEqual(errors, []);
+        console.log('PASS Wave clarification, direct mood save and automatic next-session prep');
+        return;
+      }
       await page.getByText('Record mood', {exact: true}).first().click();
       await inspector.getByText('Waiting for a rating').waitFor();
       await inspector.getByText(/prepare_check_in\(\)/).waitFor();
@@ -126,5 +155,5 @@ async function check(browser, scenario = 'ordinary') {
 
 (async () => {
   const browser = await chromium.launch({channel:'chrome', headless:true});
-  try { await check(browser); await check(browser, 'interrupt'); await check(browser, 'continuity'); } finally { await browser.close(); }
+  try { await check(browser); await check(browser, 'interrupt'); await check(browser, 'continuity'); await check(browser, 'wave'); } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

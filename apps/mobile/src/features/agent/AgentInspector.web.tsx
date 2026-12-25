@@ -5,6 +5,7 @@ import { useAgentRun } from './useAgentRun.web';
 import './inspector.web.css';
 
 const goals = {
+  wave: 'Moodi Wave',
   review_session: 'Review session actions',
   record_mood: 'Record mood',
   prepare_session: 'Prepare for next session',
@@ -51,6 +52,7 @@ function Run({ target }: { target: string }) {
     <header><h2>Moodi agent</h2><span role="status">{status}</span></header>
     {!snapshot || !rows.length ? <p className="agent-empty">{error ? null :
       target === 'brief-idle' ? 'Prepare for next session' :
+      target.startsWith('wave/') ? 'Checking your request…' :
       target.startsWith('briefs/') ? 'Preparing your brief…' :
       target.startsWith('check-ins/') ? 'Preparing your check-in…' :
       target === 'idle' ? 'Choose a sample session to begin.' :
