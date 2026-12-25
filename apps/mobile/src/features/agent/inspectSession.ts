@@ -6,3 +6,7 @@ export function useInspectorSource(recording: RecordingMetadata | undefined, rev
 export function showAgentSample() {
   return false;
 }
+
+export function useCheckInTrace(actionId: string, entryId: string) {}
+
+export function useBriefTrace(recordingId: string | null, generating: boolean, briefId?: string) {}

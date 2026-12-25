@@ -141,7 +141,17 @@ export async function moodiFetch(url: RequestInfo | URL, init?: RequestInit): Pr
   if (!workspaceId) throw new Error('Wait for your demo workspace to open.');
   const headers = new Headers(init?.headers);
   headers.set(workspaceHeader, workspaceId);
-  const response = await fetch(url, { ...init, headers, cache: 'no-store' });
+  const showRun = agentInspectorEnabled() && init?.method === 'POST' && typeof url === 'string' &&
+    (url === '/api/pre-session-insights' ||
+      /^\/api\/actions\/[a-f0-9-]+\/entries\/[a-f0-9-]+\/(prepare|reflect|summary|confirm)$/.test(url)) &&
+    window.matchMedia('(min-width: 1024px)').matches;
+  if (showRun) {
+    headers.set('X-Moodi-Agent', '1');
+    window.dispatchEvent(new Event('moodi:agent-update'));
+  }
+  const response = await fetch(url, { ...init, headers, cache: 'no-store' }).finally(() => {
+    if (showRun) window.dispatchEvent(new Event('moodi:agent-update'));
+  });
   if (response.headers.get('X-Moodi-Workspace-Changed') === '1') {
     window.location.reload();
     throw new Error('Your workspace changed. Reopening the demo.');

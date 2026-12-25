@@ -7,12 +7,22 @@ const runs = '/api/demo/agent/runs';
 export function useAgentRun(target: string) {
   const [view, setView] = useState<{ snapshot: Snapshot | null; error?: string }>({ snapshot: null });
   useEffect(() => {
-    if (!target.startsWith('{')) return;
+    const inline = /^(?:check-ins\/[a-f0-9-]{36}\/[a-f0-9-]{36}|briefs\/[a-f0-9-]{36}(?:\?brief_id=[a-f0-9]{64})?)$/.test(target);
+    if (!inline && !target.startsWith('{')) return;
     const desktop = window.matchMedia('(min-width: 1024px)');
     let snapshot: Snapshot | null = null;
     let disposed = false;
     let finished = false;
     let retries = 0;
+    let refresh = false;
+    let emptyReads = 0;
+    function wake() {
+      if (!inline) return;
+      finished = false;
+      emptyReads = 0;
+      if (active) refresh = true;
+      else void poll();
+    }
     let timer: ReturnType<typeof setTimeout>;
     let active: AbortController | undefined;
 
@@ -22,11 +32,11 @@ export function useAgentRun(target: string) {
       active = new AbortController();
       const deadline = setTimeout(() => active?.abort(), 8000);
       const waiting = snapshot?.status === 'waiting_for_user';
-      const path = snapshot ? runs + '/' + snapshot.run_id + (waiting ? '/recheck' : '') : runs;
+      const path = inline ? '/api/demo/agent/' + target : snapshot ? runs + '/' + snapshot.run_id + (waiting ? '/recheck' : '') : runs;
       try {
         const response = await moodiFetch(path, {
-          method: !snapshot || waiting ? 'POST' : 'GET',
-          ...(!snapshot && { headers: { 'Content-Type': 'application/json' }, body: target }),
+          method: !inline && (!snapshot || waiting) ? 'POST' : 'GET',
+          ...(!inline && !snapshot && { headers: { 'Content-Type': 'application/json' }, body: target }),
           signal: active.signal,
         });
         if (disposed) return;
@@ -36,7 +46,19 @@ export function useAgentRun(target: string) {
           return;
         }
         if (!response.ok) throw new Error('Unavailable');
-        const update = readSnapshot(await response.json(), snapshot);
+        const data = await response.json();
+        if (disposed) return;
+        if (inline && data === null) {
+          if (target.includes('?brief_id=')) {
+            finished = true;
+            setView({ snapshot: null, error: 'Brief already saved' });
+          } else if (++emptyReads >= 8) {
+            finished = true;
+            setView({ snapshot: null, error: 'No active run' });
+          }
+          return;
+        }
+        const update = readSnapshot(data, snapshot);
         if (disposed) return;
         if (update !== snapshot || retries) setView({ snapshot: update });
         snapshot = update;
@@ -49,7 +71,10 @@ export function useAgentRun(target: string) {
       } finally {
         active = undefined;
         clearTimeout(deadline);
-        if (!disposed && !finished && !document.hidden && desktop.matches) {
+        if (refresh && !disposed) {
+          refresh = false;
+          wake();
+        } else if (!disposed && !finished && !document.hidden && desktop.matches) {
           timer = setTimeout(poll, retries ? Math.min(1000 * 2 ** retries, 12000)
             : snapshot?.status === 'waiting_for_user' ? 3000 : 500);
         }
@@ -57,6 +82,7 @@ export function useAgentRun(target: string) {
     }
 
     void poll();
+    window.addEventListener('moodi:agent-update', wake);
     desktop.addEventListener('change', poll);
     document.addEventListener('visibilitychange', poll);
     window.addEventListener('moodi:review-saved', poll);
@@ -64,6 +90,7 @@ export function useAgentRun(target: string) {
       disposed = true;
       active?.abort();
       clearTimeout(timer);
+      window.removeEventListener('moodi:agent-update', wake);
       desktop.removeEventListener('change', poll);
       document.removeEventListener('visibilitychange', poll);
       window.removeEventListener('moodi:review-saved', poll);

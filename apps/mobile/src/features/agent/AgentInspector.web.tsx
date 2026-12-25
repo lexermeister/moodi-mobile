@@ -4,6 +4,11 @@ import { timeline, type Row } from './timeline';
 import { useAgentRun } from './useAgentRun.web';
 import './inspector.web.css';
 
+const goals = {
+  review_session: 'Review session actions',
+  record_mood: 'Record mood',
+  prepare_session: 'Prepare for next session',
+};
 const states = { running: 'Working', waiting_for_user: 'Paused', stopped: 'Stopped', completed: 'Done' };
 const markers = { running: '', waiting: 'Ⅱ', succeeded: '✓', failed: '!', abandoned: '–' };
 
@@ -29,7 +34,7 @@ function Run({ target }: { target: string }) {
   const list = useRef<HTMLOListElement>(null);
   const follow = useRef(true);
   const rows = snapshot ? timeline(snapshot) : [];
-  const status = error || (snapshot ? states[snapshot.status] : target === 'idle' ? 'Ready'
+  const status = error || (snapshot ? states[snapshot.status] : ['idle', 'brief-idle'].includes(target) ? 'Ready'
     : target === 'failed' ? 'Stopped' : 'Preparing');
   useEffect(() => {
     const el = list.current;
@@ -37,11 +42,14 @@ function Run({ target }: { target: string }) {
   }, [snapshot]);
   return <aside className="moodi-inspector" aria-label="Agent execution">
     <header><h2>Moodi agent</h2><span role="status">{status}</span></header>
-    {!rows.length ? <p className="agent-empty">{error ? 'Waiting for the session' :
+    {!snapshot || !rows.length ? <p className="agent-empty">{error ? null :
+      target === 'brief-idle' ? 'Prepare for next session' :
+      target.startsWith('briefs/') ? 'Preparing your brief…' :
+      target.startsWith('check-ins/') ? 'Preparing your check-in…' :
       target === 'idle' ? 'Choose a sample session to begin.' :
       target === 'failed' ? 'Sample unavailable' :
       target === 'preparing' ? 'Preparing session insights…' : 'Checking the plan…'}</p> : <>
-      <p className="agent-goal">Review session actions</p>
+      <p className="agent-goal">{goals[snapshot.goal]}</p>
       <ol ref={list} aria-live="polite" onScroll={event => {
         const el = event.currentTarget;
         follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;

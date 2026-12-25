@@ -1,3 +1,4 @@
+import { useBriefTrace } from '../agent/inspectSession';
 import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
@@ -90,6 +91,7 @@ function BriefContent({ noteKey, recordingId, startedAt }: {
   const [loading, setLoading] = useState(true);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [generating, setGenerating] = useState(false);
+  useBriefTrace(recordingId, generating, briefId);
   const [editingBrief, setEditingBrief] = useState(false);
   const [briefConflict, setBriefConflict] = useState(false);
   const generation = useRef<{ controller: AbortController; timeout: ReturnType<typeof setTimeout> } | null>(null);

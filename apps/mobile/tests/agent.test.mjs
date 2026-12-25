@@ -70,3 +70,51 @@ test('failed tools and untrusted trace copy cannot get a success tick', () => {
   assert.equal(timeline(snap)[0].state, 'failed');
   assert.throws(() => readSnapshot(trace({ ...call, choice: 'secret text' }), null));
 });
+
+test('saved input replaces a pause, and only a confirmed entry reports a saved note', () => {
+  const snap = trace(
+    { kind: 'decision', choice: 'open_today' },
+    { kind: 'tool_call', choice: 'open_today', tool: 'prepare_check_in' },
+    { kind: 'observation', outcome: 'opening_ready' },
+    { kind: 'verification', outcome: 'rating_pending' },
+    { kind: 'input', outcome: 'rating_received' },
+    { kind: 'decision', choice: 'suggest_note' },
+    { kind: 'tool_call', choice: 'suggest_note', tool: 'finish_reflection' },
+    { kind: 'observation', outcome: 'note_proposed' },
+    { kind: 'verification', outcome: 'note_pending' },
+  );
+  snap.goal = 'record_mood';
+  snap.status = 'waiting_for_user';
+  const rows = timeline(snap);
+  assert.equal(rows[0].result, 'Rating received');
+  assert.equal(rows[1].tool, 'finish_reflection');
+  assert.equal(rows.at(-1).state, 'waiting');
+  assert.equal(rows.length, 3);
+  snap.events.push({id: 10, kind: 'verification', outcome: 'note_saved'});
+  snap.status = 'completed';
+  assert.equal(timeline(snap).at(-1).title, 'Check-in and note saved');
+  assert.equal(timeline(snap).length, 3);
+});
+
+test('brief shows real tool names, counts and a change of focus without inventing a failed call', () => {
+  const snap = trace(
+    {kind:'decision', choice:'find_topics'},
+    {kind:'tool_call', choice:'find_topics'},
+    {kind:'observation', outcome:'topics_found', count:1},
+    {kind:'decision', choice:'assess_patterns'},
+    {kind:'tool_call', choice:'assess_patterns'},
+    {kind:'observation', outcome:'limited_ratings', count:1},
+    {kind:'replan', choice:'brief_topics', previous:'assess_patterns'},
+    {kind:'tool_call', choice:'brief_topics', tool:'generate_brief'},
+    {kind:'observation', outcome:'brief_ready'},
+  );
+  snap.goal = 'prepare_session';
+  const rows = timeline(readSnapshot(snap, null));
+  assert.equal(rows[0].result, '1 saved topic');
+  assert.equal(rows[1].state, 'succeeded');
+  assert.equal(rows[2].previous, rows[1].title);
+  assert.equal(rows[2].tool, 'generate_brief');
+  assert.equal(rows[2].result, 'Brief ready');
+  snap.events[7].tool = 'untrusted';
+  assert.throws(() => readSnapshot(snap, null));
+});

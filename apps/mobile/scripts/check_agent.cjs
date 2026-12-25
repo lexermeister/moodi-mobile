@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 assert.match(process.argv[2] || '', /^\d+$/);
 const origin = 'http://127.0.0.1:' + process.argv[2];
 
-async function check(browser, interrupt = false) {
+async function check(browser, scenario = 'ordinary') {
   const context = await browser.newContext({ viewport: { width: 1280, height: 840 }, reducedMotion: 'reduce' });
   const page = await context.newPage();
   page.setDefaultTimeout(9000);
@@ -21,7 +21,7 @@ async function check(browser, interrupt = false) {
     await button(/Use a sample transcript/).click();
     await button(/Daily mood check-in/).click();
     await button('Review summary draft').click();
-    if (interrupt) {
+    if (scenario === 'interrupt') {
       await inspector.getByText('New action needed').waitFor();
       const observer = await context.newPage();
       observer.setDefaultTimeout(9000);
@@ -45,6 +45,40 @@ async function check(browser, interrupt = false) {
       return;
     }
     await inspector.getByText('Waiting for action review').waitFor();
+    if (scenario === 'continuity') {
+      await button('Mark summary reviewed').click();
+      await button(/^Review Record mood/i).click();
+      await button('Add to my actions').click();
+      await inspector.getByText('Review saved').waitFor();
+      await button('Done').click();
+      await page.getByText('Moodi', {exact: true}).first().click();
+      await page.getByText('Record mood', {exact: true}).first().click();
+      await inspector.getByText('Waiting for a rating').waitFor();
+      await page.locator('input[type=range]').first().press('ArrowLeft');
+      await button('Continue').click();
+      await inspector.getByText('Waiting for a reply').waitFor();
+      await button('Skip question and review').click();
+      await button('Finish check-in').click();
+      await inspector.getByText('Check-in saved').waitFor();
+      await page.getByText('Journey', {exact: true}).first().click();
+      await button(/Next session.*Set date/).click();
+      await button(/Pick a date/).click();
+      await page.locator('[aria-current=date]').press('ArrowRight');
+      await page.keyboard.press('Enter');
+      await page.locator('input[type=time]').fill('14:00');
+      await button('Save').click();
+      await button(/Next session.*Prepare for session/).click();
+      await button('Generate insights').click();
+      await button('Edit summary').waitFor();
+      await inspector.getByText('Brief ready').waitFor();
+      await inspector.getByText('Only one rated day').waitFor();
+      await inspector.getByText('Focus on experiences').click();
+      await inspector.getByText(/generate_brief\(\)/).waitFor();
+      assert.equal(await inspector.locator('.agent-turn').count(), 1);
+      assert.deepEqual(errors, []);
+      console.log('PASS live check-in, skip, confirmation and single-day brief replan');
+      return;
+    }
     await inspector.getByText('Check for duplicates').click();
     await inspector.getByText(/resolve_actions\(\)/).waitFor();
     for (const width of [320, 390, 795, 1023, 1024, 1280, 1440]) {
@@ -81,5 +115,5 @@ async function check(browser, interrupt = false) {
 
 (async () => {
   const browser = await chromium.launch({channel:'chrome', headless:true});
-  try { await check(browser); await check(browser, true); } finally { await browser.close(); }
+  try { await check(browser); await check(browser, 'interrupt'); await check(browser, 'continuity'); } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

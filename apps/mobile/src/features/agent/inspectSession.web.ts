@@ -9,7 +9,33 @@ const subscribe = (notify: () => void) => {
   listeners.add(notify);
   return () => { listeners.delete(notify); };
 };
-const current = () => sources.get(true) ?? sources.get(false) ?? '';
+let activeGoal = '';
+const current = () => sources.get(false) === 'hidden' && !sources.get(true)
+  ? 'hidden' : activeGoal || sources.get(true) || sources.get(false) || '';
+const notify = () => listeners.forEach(listener => listener());
+
+export function useCheckInTrace(actionId: string, entryId: string) {
+  useEffect(() => {
+    if (!agentInspectorEnabled()) return;
+    // Keep the last saved check-in visible when the phone returns to Today.
+    activeGoal = `check-ins/${actionId}/${entryId}`;
+    notify();
+  }, [actionId, entryId]);
+}
+
+export function useBriefTrace(recordingId: string | null, generating: boolean, briefId?: string) {
+  const value = !recordingId ? 'hidden' : generating ? 'briefs/' + recordingId :
+    briefId ? 'briefs/' + recordingId + '?brief_id=' + encodeURIComponent(briefId) : 'brief-idle';
+  useEffect(() => {
+    if (!agentInspectorEnabled()) return;
+    activeGoal = value;
+    notify();
+    return () => {
+      if (activeGoal === value) activeGoal = '';
+      notify();
+    };
+  }, [value]);
+}
 const empty = () => '';
 
 export function useInspectorSample() {
@@ -26,6 +52,7 @@ export function useInspectorSource(recording: RecordingMetadata | undefined, rev
       : 'preparing';
   useEffect(() => {
     if (!agentInspectorEnabled()) return;
+    activeGoal = '';
     sources.set(reviewing, value);
     listeners.forEach(notify => notify());
     return () => {

@@ -1,3 +1,4 @@
+import { useCheckInTrace } from '../agent/inspectSession';
 import { Button } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { useEffect, useRef, useState } from 'react';
@@ -33,6 +34,7 @@ function dateLabel(values: RatingEntryValues) {
 
 export function MoodEntryWizard({ action, draft, onClose }: { action: RatingAction; draft: RatingEntry; onClose: () => void }) {
   const entryId = draft.id;
+  useCheckInTrace(action.id, entryId);
   const adaptive = draft.adaptive === true;
   const pastRatings = adaptive && (draft.values.current_step === 'reflection' || draft.values.current_step === 'review');
   const lastRatingStep = action.settings.what_to_record.some(item => item !== 'mood') ? 'additional_ratings' : 'mood';
