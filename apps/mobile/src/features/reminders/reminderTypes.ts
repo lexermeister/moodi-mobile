@@ -18,12 +18,29 @@ export type TodoReminderSettings = {
   reminder: TodoReminder | null;
 };
 
-export type TodoReminderCard = { id: string; action_id: string; text: string; title?: string | null; expires_at: string; local_date?: string; time_zone?: string };
+export type TodoReminderCard = { id: string; action_id: string; text: string; context?: string | null; title?: string | null; expires_at: string; local_date?: string; time_zone?: string };
 
 export function isTodoReminderCard(value: unknown): value is TodoReminderCard {
   return isRecord(value) && typeof value.id === 'string' && typeof value.action_id === 'string' &&
     typeof value.text === 'string' && typeof value.expires_at === 'string' &&
-    (value.title === undefined || value.title === null || typeof value.title === 'string');
+    [value.title, value.context].every(text => text === undefined || text === null || typeof text === 'string');
+}
+
+export type SessionReminderCard = { id: string; expires_at: string; kind: 'session'; text?: string; context?: string };
+
+export function readSessionReminder(value: unknown): SessionReminderCard | undefined {
+  if (!isRecord(value) || value.kind !== 'session' || typeof value.id !== 'string' || typeof value.expires_at !== 'string') return undefined;
+  return {
+    kind: 'session', id: value.id, expires_at: value.expires_at,
+    ...(typeof value.text === 'string' && { text: value.text }),
+    ...(typeof value.context === 'string' && { context: value.context }),
+  };
+}
+
+/** An iPhone is discreet unless the backend says it shows details. */
+export function readPushDevice(value: unknown) {
+  if (!isRecord(value) || typeof value.available !== 'boolean' || typeof value.registered !== 'boolean') return undefined;
+  return { available: value.available, registered: value.registered, details: value.details === true };
 }
 
 export type ScheduledReminderDay = { local_date: string; time_zone: string };

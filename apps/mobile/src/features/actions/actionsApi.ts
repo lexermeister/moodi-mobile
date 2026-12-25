@@ -1,7 +1,7 @@
 import type { ActionSchedule, ActionScheduleSettings } from './actionSchedule';
 import {
-  isRecord, isRecurringReminderCard, isRecurringReminderSettings, isReminderPreferences, isTodoReminderCard, isTodoReminderSettings,
-  type ActionReminder, type RecurringReminderRule, type ReminderCategory, type ReminderPreferences, type TodoReminderCard, type TodoReminderRule,
+  isRecord, isRecurringReminderCard, isRecurringReminderSettings, isReminderPreferences, isTodoReminderCard, isTodoReminderSettings, readPushDevice, readSessionReminder,
+  type ActionReminder, type RecurringReminderRule, type ReminderCategory, type ReminderPreferences, type SessionReminderCard, type TodoReminderCard, type TodoReminderRule,
 } from '../reminders/reminderTypes';
 import { workspaceApiUrl, moodiFetch } from '../demo/workspaceSession';
 import { actionReads } from './actionReadCache';
@@ -437,7 +437,6 @@ export async function listMoodReminders(signal?: AbortSignal) {
   return { enabled: feed.enabled, reminders: feed.reminders };
 }
 
-export type SessionReminderCard = { id: string; expires_at: string; kind: 'session' };
 type SessionAppointment = { date: string; time: string; time_zone: string };
 type SessionReminderSettings = { enabled: boolean; lead_hours: 1 | 24 | 48; appointment: SessionAppointment | null };
 
@@ -506,11 +505,7 @@ export async function listReminders(signal?: AbortSignal) {
         actions.push({ kind: reminder.kind, card: reminder.card });
       }
     }
-    const candidate = payload.session;
-    const session: SessionReminderCard | undefined = isRecord(candidate) && candidate.kind === 'session' &&
-      typeof candidate.id === 'string' && typeof candidate.expires_at === 'string'
-      ? { kind: 'session', id: candidate.id, expires_at: candidate.expires_at } : undefined;
-    return { feed: { enabled: payload.check_ins_available, reminders: mood }, actions, session };
+    return { feed: { enabled: payload.check_ins_available, reminders: mood }, actions, session: readSessionReminder(payload.session) };
   } catch (error) {
     if (!(error instanceof ActionsApiError) || error.status !== 404) throw error;
     return { feed: await listMoodReminders(signal), actions: [], session: undefined };
@@ -594,11 +589,17 @@ export async function saveRecurringReminder(actionId: string, rule: RecurringRem
 }
 
 export async function getPushDevice(id: string, signal?: AbortSignal) {
-  const value = await requestJson(`/reminders/push/devices/${encodeURIComponent(id)}`, { signal });
-  if (!isRecord(value) || typeof value.available !== 'boolean' || typeof value.registered !== 'boolean') {
-    throw new ActionsApiError('Could not load iPhone push settings.');
-  }
-  return { available: value.available, registered: value.registered };
+  const device = readPushDevice(await requestJson(`/reminders/push/devices/${encodeURIComponent(id)}`, { signal }));
+  if (!device) throw new ActionsApiError('Could not load iPhone push settings.');
+  return device;
+}
+
+export async function setPushDetails(id: string, enabled: boolean) {
+  const device = readPushDevice(await requestJson(`/reminders/push/devices/${encodeURIComponent(id)}/details`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+  }));
+  if (!device) throw new ActionsApiError('Could not save iPhone push settings.');
+  return device;
 }
 
 export async function registerPushDevice(id: string, token: string, renewOnly = false) {

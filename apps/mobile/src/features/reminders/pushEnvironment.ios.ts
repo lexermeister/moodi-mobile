@@ -27,12 +27,16 @@ export async function loadNativePush() {
   if (pushAvailableInBuild()) return import('./pushNative.ios');
 }
 
+export async function sendTestReminder() {
+  return await (await loadNativePush())?.sendTestReminder() ?? false;
+}
+
 export function watchPushReminder(open: (id: string) => void) {
   if (!pushAvailableInBuild()) return () => {};
   let active = true;
   let unsubscribe: (() => void) | undefined;
   void loadNativePush().then(push => {
     if (active) unsubscribe = push?.subscribeToPushReminder(open);
-  }).catch(() => { /* Keep in-app reminders available on older development builds. */ });
+  }).catch(() => { /* Older development builds may not include notifications. */ });
   return () => { active = false; unsubscribe?.(); };
 }

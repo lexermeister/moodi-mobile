@@ -50,12 +50,24 @@ function reminderId(data: Record<string, unknown> | undefined) {
 }
 
 Notifications.setNotificationHandler({
-  async handleNotification(notification) {
-    // In the foreground Moodi already presents a contextual reminder card.
-    const show = !reminderId(notification.request.content.data) || AppState.currentState !== 'active';
-    return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: false, shouldSetBadge: false };
+  async handleNotification() {
+    // iPhone has no in-app reminder card, so notifications also appear while Moodi is open.
+    return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
   },
 });
+
+/** Shows what a reminder looks like on this iPhone. Resolves to false when notifications are not allowed. */
+export async function sendTestReminder() {
+  if (!notificationsAllowed(await getPushPermissions())) return false;
+  const details = await getPushDevice(installation()).then(device => device.details, () => false);
+  await Notifications.scheduleNotificationAsync({
+    content: details
+      ? { title: 'Time for your check-in', body: 'Take a moment to reflect on how your day has been.' }
+      : { title: 'Moodi', body: 'You have a reminder in Moodi.' },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 2 },
+  });
+  return true;
+}
 
 export function subscribeToPushReminder(open: (id: string) => void) {
   if (!supportsPushWorkspace()) return () => {};
@@ -87,7 +99,7 @@ export function subscribeToPushReminder(open: (id: string) => void) {
       } else {
         await enablePush(id, permission, true);
       }
-    } catch { /* Leave in-app reminders available if registration cannot be refreshed. */ }
+    } catch { /* The next time Moodi opens it tries to refresh the registration again. */ }
     finally { refreshing = false; }
   }
 

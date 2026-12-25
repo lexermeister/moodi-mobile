@@ -115,17 +115,28 @@ Browser smoke checks:
 5. Review insights and actions; verify discard/delete dialogs require confirmation.
 6. Repeat on Safari and Chrome, including microphone denial and mobile-width layouts.
 
-### In-app reminders
+### Reminders
 
-On the web and in the iOS or Android app, open **Me** and tap **Test reminder**.
+On the web and in the Android app, open **Me** and tap **Test reminder**.
 The banner appears after two seconds. If there is a ready contextual reminder,
 **Open check-in** opens its prepared entry. If no reminder is ready, it opens
 today’s eligible Record mood check-in and prepares its context as needed.
 If no check-in is due, it takes you to Today.
 
+On iPhone the notification is the reminder and there is no in-app banner. **Test reminder** sends a
+sample notification after two seconds. Reminders appear only after the person turns on **iPhone push
+notifications** in Settings. Guest workspaces cannot receive them.
+They say only “You have a reminder in Moodi.” unless the person turns on **Show reminder details**.
+
 Enable `MOOD_REMINDERS_ENABLED=true` on the backend to receive scheduled contextual
 reminders. The app refreshes ready reminders when foregrounded and every 15 seconds
 while open. Dismissing the banner keeps the check-in available on Today.
+
+Action and session reminders show what the reminder is for, then one line about why it
+matters. The backend writes that line from the approved plan when
+`CONTEXTUAL_REMINDERS_ENABLED=true`. Otherwise it sends neutral wording. The web and Android show
+both in the banner. On iPhone they are the title and text of the notification, which can be read on
+a locked screen if the person allows previews there.
 
 ### Standalone reminder walkthrough
 
