@@ -2,33 +2,46 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Compone
 import { Animated, BackHandler, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { theme } from '@/ui/theme';
+import { Button } from '@/ui/components';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { ActivityActionFlow } from '../actions/ActivityActionFlow';
+import { GuidedActionLoading } from '../actions/GuidedActionUI';
 import { MoodEntryWizard } from '../actions/MoodEntryWizard';
+import { PendingCheckIns, usePendingCheckIns } from '../actions/PendingCheckIns';
 import { PracticeActionFlow } from '../actions/PracticeActionFlow';
 import { TodoCheckIn } from '../actions/TodoCheckIn';
 import { formatDuration, recordingHandoffState } from '../journey/sessionPresentation';
+import { isSessionStarting } from '../journey/upcomingSessionDateTime';
+import { useUpcomingSessionSchedule } from '../journey/useUpcomingSessionSchedule';
 import { RecordingConsentPrompt } from '../recordings/RecordingConsentPrompt';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { recordingRecovery } from '../recordings/recordingRecovery';
 import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
+import { offersCheckIns } from './launcherChoice';
 import { useMoodiPanel } from './MoodiPanel';
 import { RecordingHandoff } from './RecordingHandoff';
 import { RecordingWaveform } from './RecordingWaveform';
 import type { MoodiDockMotion } from './useMoodiDockMotion';
 
 export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
-  const { practiceSession, setPracticeStep, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityReminderDay, setActivityStep,
+  const { practiceSession, setPracticeStep, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt,
+    recordingRequested, setRecordingRequested, checkInUntouched, entryVersion, moodSession, activityActionId, activityReminderDay, setActivityStep,
     todoAction, clearPanelFlow, todoSaved, moodOpening, moodOpenError } = useMoodiPanel();
   const library = useSharedRecordingLibrary();
   const { finishedRecordingId, recordingSaveFailed } = library;
+  const [refreshes, setRefreshes] = useState(0);
+  const pending = usePendingCheckIns(entryVersion + refreshes);
+  const nextSession = useUpcomingSessionSchedule();
   const { dock, insets, present, progress } = motion;
   const [laneWidth, setLaneWidth] = useState<number>(theme.control.launcher);
   const [newRecordingForId, setNewRecordingForId] = useState<string | null>(null);
   // Defer teardown until the reverse motion ends. A save can also resolve while minimized.
   useEffect(() => {
-    if (!present && (finishing || todoAction)) clearPanelFlow();
-  }, [clearPanelFlow, finishing, present, todoAction]);
+    if (!present && (finishing || todoAction || checkInUntouched || moodOpenError)) clearPanelFlow();
+  }, [checkInUntouched, clearPanelFlow, finishing, moodOpenError, present, todoAction]);
+  useEffect(() => {
+    if (!present) setRecordingRequested(false);
+  }, [present, setRecordingRequested]);
   if (!present && newRecordingForId !== null) setNewRecordingForId(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [waveformProgress] = useState(() => new Animated.Value(0));
@@ -38,7 +51,20 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   const showHandoff = library.isStopping || (!active && Boolean(finishedRecording) && newRecordingForId !== finishedRecordingId);
   const canStartAnother = showHandoff && !active && finishedRecording && recordingRecovery(finishedRecording)?.action !== 'record' &&
     !(finishedRecording.demoCase && recordingHandoffState(finishedRecording) === 'processing');
-  const startAnother = () => setNewRecordingForId(finishedRecordingId);
+  const startAnother = () => { setRecordingRequested(true); setNewRecordingForId(finishedRecordingId); };
+  const checkInOpen = Boolean(practiceSession || moodSession || activityActionId || todoAction || moodOpening);
+  const showCheckIns = !recordingRequested && !checkInOpen && !active && !showHandoff && (pending.loading || pending.count > 0);
+  function openMoodi() {
+    if (active) { openRecordingPrompt(); return; }
+    setRecordingRequested(!offersCheckIns({
+      waiting: pending.count, loading: pending.loading,
+      sessionStarting: isSessionStarting(nextSession.schedule ?? null, new Date()),
+    }));
+    // Whatever changed since the last look is ready for the next one.
+    setRefreshes(value => value + 1);
+    nextSession.retry();
+    setOpen(true);
+  }
   const recordingStatus = library.isStopping ? 'Saving your recording…'
     : library.isTransitioning ? (library.isPaused ? 'Resuming recording…' : 'Pausing recording…')
       : library.isPaused ? 'Recording paused' : 'Recording in progress';
@@ -66,6 +92,10 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
     trigger.current = null;
     if (previous?.isConnected) previous.focus({ preventScroll: true });
   }, [present]);
+  useEffect(() => {
+    // A chosen row leaves with the list. Keep keyboard focus on the sheet instead of dropping it to the page.
+    if (Platform.OS === 'web' && open && document.activeElement === document.body) launcher.current?.focus();
+  }, [checkInOpen, open, showCheckIns]);
   const closePanel = useCallback(() => {
     Keyboard.dismiss();
     setOpen(false);
@@ -123,7 +153,7 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
         </View> : todoAction ? <View style={[styles.panel, styles.todoPanel]}>
           <TodoCheckIn key={todoAction.id} action={todoAction} onSaved={todoSaved} />
         </View> : present ? <View style={styles.panel}>
-            <ScrollView style={styles.scroller} contentContainerStyle={styles.panelContent} keyboardShouldPersistTaps="handled">
+            <ScrollView key={showCheckIns ? 'check-ins' : 'recording'} style={styles.scroller} contentContainerStyle={styles.panelContent} keyboardShouldPersistTaps="handled">
               {moodOpening ? <Text accessibilityLiveRegion="polite" style={styles.copy}>Opening your check-in…</Text> : null}
               {moodOpenError ? <Text accessibilityRole="alert" style={styles.copy}>{moodOpenError}</Text> : null}
               {recordingSaveFailed ? errorMessage : null}
@@ -133,12 +163,20 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
                   <RecordingWaveform progress={waveformProgress} animating={library.isRecording && !motion.reduceMotion} />
                   <Text accessibilityLabel={`Recorded duration ${recordedDuration}`} style={styles.timer}>{recordedDuration}</Text>
                 </View>
-              </> : !moodOpening ? <RecordingConsentPrompt /> : null}
+              </> : showCheckIns ? <>
+                <Text accessibilityRole="header" style={styles.question}>What would you like to do?</Text>
+                {pending.loading ? <GuidedActionLoading label="Loading your check-ins" /> :
+                  <View style={styles.checkIns}><PendingCheckIns agent pending={pending} /></View>}
+              </> : !moodOpening ? <RecordingConsentPrompt
+                onDismiss={pending.count ? () => setRecordingRequested(false) : undefined} /> : null}
               {canStartAnother ? <Pressable accessibilityRole="button" onPress={startAnother} style={styles.newRecording}>
                 <Text style={styles.link}>{finishedRecording.demoCase ? 'New session' : 'New recording'}</Text>
               </Pressable> : null}
               {!recordingSaveFailed ? errorMessage : null}
             </ScrollView>
+            {showCheckIns ? <View style={styles.checkInFooter}>
+              <Button agent secondary label="Record a session" onPress={() => setRecordingRequested(true)} />
+            </View> : null}
             {showRecordingControls ? <View style={styles.recordingFooter}>
               <Pressable accessibilityRole="button" accessibilityLabel={library.isPaused ? 'Resume recording' : 'Pause recording'}
                 disabled={library.isBusy} onPress={() => void (library.isPaused ? library.resumeRecording() : library.pauseRecording())}
@@ -154,7 +192,7 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
       </Animated.View>
       <Animated.View style={[styles.launcher, { backgroundColor, transform: [{ translateX }] }]}>
         <Pressable ref={launcher} accessibilityRole="button" accessibilityLabel={launcherLabel}
-          aria-expanded={open} disabled={finishing} onPress={open ? closePanel : active ? openRecordingPrompt : () => setOpen(true)}
+          aria-expanded={open} disabled={finishing} onPress={open ? closePanel : openMoodi}
           style={styles.launcherButton}>
           <MoodiWave color={motion.darkWave || showRecordingControls ? theme.colors.panelInk : theme.colors.panelAccent} />
           {library.isRecording ? <View style={styles.recordingIndicator} /> : null}
@@ -185,6 +223,9 @@ const styles = StyleSheet.create({
   link: { ...theme.type.label, color: theme.colors.panelAccent },
   newRecording: { minHeight: theme.control.target, justifyContent: 'center', alignItems: 'center' },
   panelContent: { gap: theme.spacing.compact, paddingBottom: theme.spacing.small },
+  question: { ...theme.type.detail, color: theme.colors.panelText },
+  checkIns: { gap: theme.spacing.small },
+  checkInFooter: { paddingTop: theme.spacing.small, paddingBottom: theme.spacing.small },
   recordingStatus: { ...theme.type.detail, color: theme.colors.panelText },
   copy: { ...theme.type.secondary, color: theme.colors.panelMuted },
   callCard: { backgroundColor: '#332E40', borderWidth: 1, borderColor: '#4A4259', borderRadius: 16,

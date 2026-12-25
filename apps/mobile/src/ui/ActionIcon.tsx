@@ -12,12 +12,14 @@ const symbols = {
 
 export type ActionKind = keyof typeof symbols | 'mood';
 
-/** The one icon for each kind of action. `round` sits on the Journey rail. */
-export function ActionIcon({ kind, round = false }: { kind: ActionKind; round?: boolean }) {
+/** The one icon for each kind of action. `round` sits on the Journey rail, `agent` on a dark sheet. */
+export function ActionIcon({ kind, round = false, agent = false }: { kind: ActionKind; round?: boolean; agent?: boolean }) {
   const symbol = kind === 'mood' ? null : symbols[kind];
-  return <View aria-hidden style={[styles.icon, round && styles.round, { backgroundColor: symbol?.background ?? colors.selected }]}>
-    {symbol ? <SymbolView name={symbol.name} size={round ? 18 : 22} tintColor={symbol.color} /> :
-      <MoodiWave color={colors.accent} width={round ? 18 : 21} />}
+  const color = agent ? colors.panelAccent : symbol?.color ?? colors.accent;
+  const backgroundColor = agent ? colors.panelSelected : symbol?.background ?? colors.selected;
+  return <View aria-hidden style={[styles.icon, round && styles.round, { backgroundColor }]}>
+    {symbol ? <SymbolView name={symbol.name} size={round ? 18 : 22} tintColor={color} /> :
+      <MoodiWave color={color} width={round ? 18 : 21} />}
   </View>;
 }
 

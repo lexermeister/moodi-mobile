@@ -36,9 +36,10 @@ type Props = {
   actions: TodoAction[];
   onOpen: (action: TodoAction) => void;
   embedded?: boolean;
+  agent?: boolean;
 };
 
-export function TodoActionsSections({ actions, onOpen, embedded = false }: Props) {
+export function TodoActionsSections({ actions, onOpen, embedded = false, agent = false }: Props) {
   const day = useLocalDay();
   const groups: Record<ReturnType<typeof todoStatus>, TodoAction[]> = { open: [], overdue: [], completed: [] };
   for (const action of actions) groups[todoStatus(action, day)].push(action);
@@ -50,14 +51,14 @@ export function TodoActionsSections({ actions, onOpen, embedded = false }: Props
   ];
 
   function renderRow(action: TodoAction) {
-    return <TodoRow key={action.id} kind="todo" title={todoTitle(action.title, action.settings.exact_task)}
+    return <TodoRow key={action.id} agent={agent} kind="todo" title={todoTitle(action.title, action.settings.exact_task)}
       subtitle={action.completed_at ? 'Completed' : todoScheduleLabel(action)} onPress={() => onOpen(action)} />;
   }
 
   return <>
     {sections.filter(({ items }) => items.length > 0).map(({ title, items }) =>
       <View key={title ?? 'open'} style={styles.section}>
-        {title ? <Text accessibilityRole="header" style={typography.heading}>{title}</Text> : null}
+        {title ? <Text accessibilityRole="header" style={[typography.heading, agent && styles.agentHeading]}>{title}</Text> : null}
         {items.map(renderRow)}
       </View>,
     )}
@@ -66,4 +67,5 @@ export function TodoActionsSections({ actions, onOpen, embedded = false }: Props
 
 const styles = StyleSheet.create({
   section: { gap: theme.spacing.small },
+  agentHeading: { color: theme.colors.panelText },
 });

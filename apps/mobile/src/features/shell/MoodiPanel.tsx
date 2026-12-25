@@ -20,6 +20,11 @@ type PanelState = {
   open: boolean;
   setOpen: (value: boolean) => void;
   openRecordingPrompt: () => void;
+  /** Recording was asked for, so the sheet shows its consent step instead of the waiting check-ins. */
+  recordingRequested: boolean;
+  setRecordingRequested: (value: boolean) => void;
+  /** A check-in was opened and nothing was entered or left to save. */
+  checkInUntouched: boolean;
   moodSession: MoodSession | null;
   activityActionId: string | null;
   activityReminderDay: ScheduledReminderDay | undefined;
@@ -42,20 +47,28 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   const [practiceStep, setPracticeStep] = useState<PracticeFlowStep>('agreement');
   const [open, setOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  const [recordingRequested, setRecordingRequested] = useState(false);
   const [moodSession, setMoodSession] = useState<MoodSession | null>(null);
   const [activityActionId, setActivityActionId] = useState<string | null>(null);
   const [activityReminderDay, setActivityReminderDay] = useState<ScheduledReminderDay>();
-  const [activityStep, setActivityStep] = useState<ActivityFlowStep>('agreement');
+  const [activityStep, showActivityStep] = useState<ActivityFlowStep>('agreement');
   const [todoAction, setTodoAction] = useState<TodoAction | null>(null);
   const [entryVersion, setEntryVersion] = useState(0);
   const moodRequest = useRef(0);
   const [moodOpening, setMoodOpening] = useState(false);
   const [moodOpenError, setMoodOpenError] = useState<string | null>(null);
+  const setActivityStep = useCallback((step: ActivityFlowStep) => {
+    showActivityStep(step);
+    if (step === 'saved') setEntryVersion(value => value + 1);
+  }, []);
+  const unfinished = Boolean(moodSession || (activityActionId && activityStep !== 'agreement' && activityStep !== 'saved') ||
+    (practiceSession && practiceStep !== 'agreement'));
+  // A reminder's check-in keeps the day it was sent for, so it stays open too.
+  const checkInUntouched = !unfinished && Boolean((activityActionId && !activityReminderDay) ||
+    (practiceSession && !practiceSession.reminderDay));
   // Minimizing keeps the current form mounted. Reopen it in place, and ask before
   // replacing a work-in-progress form with a different task.
   const switchTask = useCallback(<T,>(start: () => T | Promise<T>): Promise<T | undefined> => {
-    const unfinished = moodSession || (activityActionId && activityStep !== 'agreement' && activityStep !== 'saved') ||
-      (practiceSession && practiceStep !== 'agreement');
     if (!unfinished) return Promise.resolve(start());
     return new Promise<T | undefined>((resolve, reject) => {
       Alert.alert('Switch check-ins?', 'Unsaved changes in your open check-in will be lost. Switch anyway?', [
@@ -63,7 +76,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
         { text: 'Switch', style: 'destructive', onPress: () => { void Promise.resolve().then(start).then(resolve, reject); } },
       ]);
     });
-  }, [activityActionId, activityStep, moodSession, practiceSession, practiceStep]);
+  }, [unfinished]);
   const openMoodCheckIn = async (session: MoodSession) => {
     if (moodSession?.action.id === session.action.id && (!session.reminder ||
       moodSession.draft?.id === session.reminder.entry_id)) { setOpen(true); return true; }
@@ -122,10 +135,11 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     setEntryVersion(value => value + 1);
   };
   const openRecordingPrompt = useCallback(() => switchTask(() => {
-    clearPanelFlow(); setOpen(true);
+    clearPanelFlow(); setRecordingRequested(true); setOpen(true);
   }), [clearPanelFlow, switchTask]);
   const resetPanel = () => { clearPanelFlow(); setOpen(false); setEntryVersion(value => value + 1); };
-  return <PanelContext.Provider value={{ practiceSession, practiceStep, setPracticeStep, openPracticeCheckIn, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityReminderDay, activityStep, setActivityStep, openMoodCheckIn,
+  return <PanelContext.Provider value={{ practiceSession, practiceStep, setPracticeStep, openPracticeCheckIn, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt,
+    recordingRequested, setRecordingRequested, checkInUntouched, moodSession, activityActionId, activityReminderDay, activityStep, setActivityStep, openMoodCheckIn,
     openActivityCheckIn, todoAction, openTodoAction, clearPanelFlow, todoSaved,
     resetPanel, entryVersion, moodOpening, moodOpenError }}>{children}</PanelContext.Provider>;
 }

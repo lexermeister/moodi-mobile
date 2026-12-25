@@ -1,6 +1,5 @@
-import { ActivityIndicator, Text } from 'react-native';
-import { Button, Card, typography } from '@/ui/components';
 import { TodoRow } from '@/ui/TodoRow';
+import { ActionLoadState } from './ActionLoadState';
 import { listActivityActions, listActivityAttempts } from './actionsApi';
 import { activityTitle, agreedRhythm } from './actionPresentation';
 import type { ActivityAction, ActivityAttempt } from './activityTypes';
@@ -28,7 +27,7 @@ export function useTodayActivityActions(refreshKey: number) {
   return useFocusedActionData(loadActions, refreshKey);
 }
 
-export function TodayActivityActions({ result }: { result: ReturnType<typeof useTodayActivityActions> }) {
+export function TodayActivityActions({ result, agent }: { result: ReturnType<typeof useTodayActivityActions>; agent?: boolean }) {
   const { openActivityCheckIn } = useMoodiPanel();
   const { data: items = [], loading, error, retry } = result;
   const message = error instanceof Error ? error.message : error ? 'Could not load your activities.' : null;
@@ -38,10 +37,9 @@ export function TodayActivityActions({ result }: { result: ReturnType<typeof use
   }
 
   return <>
-    {loading ? <ActivityIndicator accessibilityLabel="Loading activity actions" /> : null}
-    {message ? <Card><Text accessibilityRole="alert" style={typography.error}>{message}</Text>
-      <Button label="Retry activities" secondary onPress={retry} /></Card> : null}
-    {items.map(({ action, latest }) => <TodoRow key={action.id} kind="activity"
+    <ActionLoadState agent={agent} loading={loading} loadingLabel="Loading activity actions" message={message}
+      retryLabel="Retry activities" onRetry={retry} />
+    {items.map(({ action, latest }) => <TodoRow key={action.id} agent={agent} kind="activity"
       title={activityTitle(action.settings)} subtitle={subtitle(action, latest)}
       onPress={() => open(action)} />)}
   </>;
