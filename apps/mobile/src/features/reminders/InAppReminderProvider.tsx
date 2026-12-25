@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type PropsWithChildren } from 'react';
 import { usePathname, useRouter } from 'expo-router';
+import { Alert } from 'react-native';
 import { ActionsApiError, listReminders, openRecurringReminder, openSessionReminder, openTodoReminder } from '../actions/actionsApi';
 import { getActionResetVersion, subscribeToActionReset } from '../actions/actionReadCache';
 import { todoTitle } from '../actions/todoTypes';
@@ -10,7 +11,7 @@ import { useMoodiPanel } from '../shell/MoodiPanel';
 import { loadReminderCheckIn } from './loadReminderCheckIn';
 import { currentReminders, dismissalLifetime, nextReminder, type Dismissals, type ReminderFeed } from './inAppReminderDomain';
 
-import { watchPushReminder } from './pushEnvironment';
+import { sendTestReminder, watchPushReminder } from './pushEnvironment';
 import type { ActionReminder, SessionReminderCard } from './reminderTypes';
 import { loadReminderDismissals, reminderKey, saveReminderDismissal, subscribeToReminderDismissals, watchReminderForeground } from './reminderEnvironment';
 
@@ -228,7 +229,7 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
     } catch (cause) {
       if (pushId) {
         if (!(cause instanceof ActionsApiError) || cause.status !== 410) {
-          setError('Could not open the reminder. Please try again.');
+          Alert.alert('Could not open the reminder', 'You can still find it in Moodi.');
         }
       } else if ((targetSession || targetAction) && cause instanceof ActionsApiError && cause.status === 410) {
         dismiss();
@@ -245,6 +246,15 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
 
   function test() {
     if (timer.current) return;
+    if (sendTestReminder) {
+      setTestingReset(reset);
+      void sendTestReminder().catch(() => false).then(sent => {
+        setTestingReset(undefined);
+        if (!sent) Alert.alert('Notifications are off',
+          'Turn on iPhone push notifications in Settings. They are not available in a guest workspace.');
+      });
+      return;
+    }
     setTestingReset(reset);
     setError(null);
     timer.current = setTimeout(() => {

@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { theme } from '@/ui/theme';
-import { spokenReminder } from './inAppReminderDomain';
 import { useInAppReminders } from './InAppReminderProvider';
 
 function ReminderCard({ text, context, title, openLabel, top }: { text: string; context?: string; title: string; openLabel: string; top?: number }) {
@@ -22,10 +21,6 @@ function ReminderCard({ text, context, title, openLabel, top }: { text: string; 
     }).catch(() => { if (active) arrival.setValue(1); });
     return () => { active = false; animation.stop(); };
   }, [arrival]);
-
-  useEffect(() => {
-    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(spokenReminder(title, text, context));
-  }, [context, text, title]);
 
   return <Animated.View style={[styles.banner, top === undefined && styles.inline, { top, opacity: arrival,
     transform: [{ translateY: arrival.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }] }]}>
