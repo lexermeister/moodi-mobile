@@ -22,6 +22,9 @@ function Step({ row }: { row: Row }) {
         <span className={row.decision === 'Replan' ? 'agent-turn' : undefined}>{row.decision}</span>
         <strong>{row.state === 'abandoned' ? <s>{row.title}</s> : row.title}</strong>
       </div>}
+      {row.reason && <div className="agent-event">
+        <span>Why</span><span>{row.reason}</span>
+      </div>}
       {row.tool && <div className="agent-event">
         <span>Execute</span>
         <code>{row.tool}(){row.duration != null && <small> · {row.duration} ms</small>}</code>

@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { ActivityIndicator, Text } from 'react-native';
 import { Button, Card, typography } from '@/ui/components';
 import { TodoRow } from '@/ui/TodoRow';
@@ -6,6 +7,7 @@ import { practiceTitle } from './practiceFlowDomain';
 import type { PracticeAction, PracticeAttempt } from './practiceTypes';
 import { useMoodiPanel } from '../shell/MoodiPanel';
 import { useFocusedActionData } from './useFocusedActionData';
+import { visibleActivityRows } from './todayActivityRows';
 
 function subtitle(action: PracticeAction, latest?: PracticeAttempt): string {
   if (latest?.status === 'draft') return 'Resume practice';
@@ -15,14 +17,16 @@ function subtitle(action: PracticeAction, latest?: PracticeAttempt): string {
 async function loadActions() {
   const actions = await listPracticeActions();
   return Promise.all(actions.filter(action => action.state === 'active').map(async action => {
-    const attempts: PracticeAttempt[] = await listPracticeAttempts(action.id, { reuseRecent: true }).catch(() => []);
-    return { action, latest: attempts.find(item => item.status === 'draft') ??
-      attempts.find(item => item.status === 'confirmed') };
+    const attempts = await listPracticeAttempts(action.id, { reuseRecent: true });
+    return { action, attempts };
   }));
 }
 
-export function useTodayPracticeActions(refreshKey: number) {
-  return useFocusedActionData(loadActions, refreshKey);
+export function useTodayPracticeActions(refreshKey: number, day: string) {
+  const result = useFocusedActionData(loadActions, refreshKey);
+  const rows = result.data;
+  const data = useMemo(() => rows && visibleActivityRows(rows, day), [rows, day]);
+  return { ...result, data };
 }
 
 export function TodayPracticeActions({ result }: { result: ReturnType<typeof useTodayPracticeActions> }) {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { moodiFetch } from '../demo/workspaceSession';
+import { isWaveSending } from './inspectSession.web';
 import { readSnapshot, type Snapshot } from './timeline';
 
 const runs = '/api/demo/agent/runs';
@@ -52,7 +53,7 @@ export function useAgentRun(target: string) {
           if (target.includes('?brief_id=')) {
             finished = true;
             setView({ snapshot: null, error: 'Brief already saved' });
-          } else if (++emptyReads >= 8) {
+          } else if (!isWaveSending(target) && ++emptyReads >= 8) {
             finished = true;
             setView({ snapshot: null, error: 'No active run' });
           }
@@ -63,7 +64,7 @@ export function useAgentRun(target: string) {
         if (update !== snapshot || retries) setView({ snapshot: update });
         snapshot = update;
         retries = 0;
-        finished = ['completed', 'stopped'].includes(update.status);
+        finished = ['completed', 'stopped'].includes(update.status) && !isWaveSending(target);
       } catch {
         if (disposed) return;
         retries++;
@@ -76,7 +77,7 @@ export function useAgentRun(target: string) {
           wake();
         } else if (!disposed && !finished && !document.hidden && desktop.matches) {
           timer = setTimeout(poll, retries ? Math.min(1000 * 2 ** retries, 12000)
-            : snapshot?.status === 'waiting_for_user' ? 3000 : 500);
+            : snapshot?.status === 'waiting_for_user' && !isWaveSending(target) ? 3000 : 500);
         }
       }
     }

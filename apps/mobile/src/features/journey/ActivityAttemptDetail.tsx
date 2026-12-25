@@ -13,6 +13,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 export function ActivityAttemptDetail({ attempt, occurredAt, onClose }: {
   attempt: ActivityAttempt; occurredAt: string; onClose: () => void;
 }) {
+  const howItWent = attempt.how_it_went_summary?.trim() || attempt.how_it_went?.trim();
   return <EntrySheet title="Activity check-in" doneLabel="Done viewing activity check-in" onClose={onClose}>
     <Text style={typography.secondary}>{new Date(occurredAt).toLocaleString(undefined,
       { dateStyle: 'medium', timeStyle: 'short' })}</Text>
@@ -20,7 +21,7 @@ export function ActivityAttemptDetail({ attempt, occurredAt, onClose }: {
     <DetailRow label="Outcome" value={attempt.outcome ? outcomeLabels[attempt.outcome] : 'Not reported'} />
     {attempt.planned_minutes !== null ? <DetailRow label="Planned time" value={`${attempt.planned_minutes} min`} /> : null}
     {attempt.actual_minutes !== null ? <DetailRow label="Time spent" value={`${attempt.actual_minutes} min`} /> : null}
-    {attempt.how_it_went?.trim() ? <DetailRow label="How it went" value={attempt.how_it_went.trim()} /> : null}
+    {howItWent ? <DetailRow label="How it went" value={howItWent} /> : null}
     {attempt.feelings_after?.trim() ? <DetailRow label="Felt afterward" value={attempt.feelings_after.trim()} /> : null}
   </EntrySheet>;
 }

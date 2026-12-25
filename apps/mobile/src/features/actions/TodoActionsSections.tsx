@@ -1,36 +1,10 @@
-import { useEffect, useState } from 'react';
-import { AppState, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { typography } from '@/ui/components';
 import { TodoRow } from '@/ui/TodoRow';
 import { theme } from '@/ui/theme';
-import { calendarDateValue } from '../journey/upcomingSessionDateTime';
+import { useLocalDay } from './useLocalDay';
 import { todoScheduleLabel, todoStatus } from './todoDates';
 import { todoTitle, type TodoAction } from './todoTypes';
-
-function useLocalDay() {
-  const [day, setDay] = useState(() => calendarDateValue(new Date()));
-  useEffect(() => {
-    let midnight: ReturnType<typeof setTimeout>;
-
-    function updateDay() {
-      clearTimeout(midnight);
-      const now = new Date();
-      setDay(calendarDateValue(now));
-      const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      midnight = setTimeout(updateDay, nextDay.getTime() - now.getTime());
-    }
-
-    updateDay();
-    const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') updateDay();
-    });
-    return () => {
-      clearTimeout(midnight);
-      subscription.remove();
-    };
-  }, []);
-  return day;
-}
 
 type Props = {
   actions: TodoAction[];

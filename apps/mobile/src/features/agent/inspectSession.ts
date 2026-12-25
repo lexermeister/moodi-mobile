@@ -11,4 +11,6 @@ export function useCheckInTrace(actionId: string, entryId: string) {}
 
 export function useBriefTrace(recordingId: string | null, generating: boolean, briefId?: string) {}
 
-export function publishWaveTrace(runId: string) {}
+export function publishWaveTrace(runId: string, running: boolean) {}
+
+export function clearWaveTrace(runId: string) {}

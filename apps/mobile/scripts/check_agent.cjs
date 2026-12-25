@@ -17,7 +17,13 @@ async function check(browser, scenario = 'ordinary') {
   try {
     await page.goto(origin + '/moodi');
     await inspector.waitFor();
-    await page.getByText('Start with Moodi', { exact: true }).click();
+    if (scenario === 'wave') {
+      await button('Ask Moodi').click();
+      await page.getByPlaceholder('Tell me what you’ve been up to').waitFor();
+      await button(/Use a sample transcript/).waitFor();
+    } else {
+      await page.getByText('Start with Moodi', { exact: true }).click();
+    }
     await button(/Use a sample transcript/).click();
     await button(/Daily mood check-in/).click();
     await button('Review summary draft').click();
@@ -65,11 +71,37 @@ async function check(browser, scenario = 'ordinary') {
         await send('I finished it');
         await page.getByText('Which action did you finish?', { exact: true }).waitFor();
         await inspector.getByText('Waiting for clarification', { exact: true }).waitFor();
-        await send('Log my mood as four');
-        await page.getByText('Logged today’s mood.', { exact: true }).waitFor();
-        await inspector.getByText('Replan', { exact: true }).waitFor();
+        await send('I felt relieved today');
+        await page.getByText(/Would you like to record that as a mood check-in/).waitFor();
+        await send('Yes please');
+        await page.getByText(/how would you rate your mood from 0/).waitFor();
+        await send('Four out of ten');
+        await page.getByText(/Anything about your day you’d like to add/).waitFor();
+        await send('Skip');
+        await page.getByText(/Logged today’s mood.*anything else/s).waitFor();
+        await inspector.getByText('Replan', { exact: true }).first().waitFor();
+        await inspector.getByText(/save_wave_mood\(\)/).waitFor();
         await inspector.getByText(/log_wave_mood\(\)/).waitFor();
+        await inspector.getByText(/resolve_wave_match\(\)/).waitFor();
+        await inspector.getByText('Only one action matched.', { exact: true }).waitFor();
         await inspector.getByText('Verify', { exact: true }).waitFor();
+        await send('What did I rate it?');
+        await page.getByText('You rated it four.', { exact: true }).waitFor();
+        await inspector.getByText(/log_wave_mood\(\)/).waitFor();
+        await inspector.getByText('Waiting for clarification', { exact: true }).first().waitFor();
+        await send('I called my sister');
+        await page.getByText(/Is that in your plan/).waitFor();
+        await inspector.getByText('No matching action', { exact: true }).waitFor();
+        await send('I just wanted to tell you');
+        await page.getByText('Thanks for telling me.', { exact: true }).waitFor();
+        for (let index = 1; index <= 26; index++) {
+          await send(`History check ${index}`);
+          await page.getByText(`Saw history check ${index}.`, { exact: true }).waitFor();
+        }
+        assert.equal(await page.getByText('History check 1', { exact: true }).count(), 0);
+        assert.equal(await page.getByText('History check 2', { exact: true }).count(), 1);
+        assert.equal(await page.getByText('History check 26', { exact: true }).count(), 1);
+        await inspector.getByText(/log_wave_mood\(\)/).waitFor();
         await button('Minimize Moodi').click();
         await button('Ask Moodi').click();
         await send('Prepare my next session');
@@ -81,7 +113,7 @@ async function check(browser, scenario = 'ordinary') {
         await button('Edit summary').waitFor();
         await inspector.getByText('Brief ready', { exact: true }).waitFor();
         assert.deepEqual(errors, []);
-        console.log('PASS Wave clarification, direct mood save and automatic next-session prep');
+        console.log('PASS Wave mood consent, whole-day rating, save and automatic next-session prep');
         return;
       }
       await page.getByText('Record mood', {exact: true}).first().click();

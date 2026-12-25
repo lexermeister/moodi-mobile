@@ -67,6 +67,7 @@ export type ActivityAttemptData = {
 };
 
 export type ActivityAttempt = ActivityAttemptData & {
+  how_it_went_summary?: string | null;
   id: string;
   action_id: string;
   action_revision: number;
@@ -106,7 +107,8 @@ export function isActivityAttempt(value: unknown): value is ActivityAttempt {
     (value.planned_minutes === null || typeof value.planned_minutes === 'number') &&
     (value.actual_minutes === null || typeof value.actual_minutes === 'number') &&
     (value.outcome === null || ['completed', 'partly_completed', 'skipped', 'stopped_early'].includes(value.outcome as string)) &&
-    optionalText(value.how_it_went) && optionalText(value.feelings_after);
+    optionalText(value.how_it_went) && optionalText(value.feelings_after) &&
+    (value.how_it_went_summary === undefined || optionalText(value.how_it_went_summary));
 }
 
 export function isActivityCandidate(value: unknown): value is ActivityCandidate {

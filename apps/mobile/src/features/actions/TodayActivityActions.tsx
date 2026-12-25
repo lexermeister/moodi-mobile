@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { ActivityIndicator, Text } from 'react-native';
 import { Button, Card, typography } from '@/ui/components';
 import { TodoRow } from '@/ui/TodoRow';
@@ -6,6 +7,7 @@ import { outcomeLabels } from './activityFlowDomain';
 import type { ActivityAction, ActivityAttempt } from './activityTypes';
 import { useMoodiPanel } from '../shell/MoodiPanel';
 import { useFocusedActionData } from './useFocusedActionData';
+import { visibleActivityRows } from './todayActivityRows';
 
 function subtitle(action: ActivityAction, latest?: ActivityAttempt): string {
   if (latest?.status === 'draft') return `Resume activity · ${latest.selection.label}`;
@@ -19,23 +21,25 @@ function subtitle(action: ActivityAction, latest?: ActivityAttempt): string {
 async function loadActions() {
   const actions = await listActivityActions();
   return Promise.all(actions.filter(action => action.state === 'active').map(async action => {
-    const attempts: ActivityAttempt[] = await listActivityAttempts(action.id, { reuseRecent: true }).catch(() => []);
-    return { action, latest: attempts.find(item => item.status === 'draft') ??
-      attempts.find(item => item.status === 'confirmed') };
+    const attempts = await listActivityAttempts(action.id, { reuseRecent: true });
+    return { action, attempts };
   }));
 }
 
-export function useTodayActivityActions(refreshKey: number) {
-  return useFocusedActionData(loadActions, refreshKey);
+export function useTodayActivityActions(refreshKey: number, day: string) {
+  const result = useFocusedActionData(loadActions, refreshKey);
+  const rows = result.data;
+  const data = useMemo(() => rows && visibleActivityRows(rows, day), [rows, day]);
+  return { ...result, data };
 }
 
 export function TodayActivityActions({ result }: { result: ReturnType<typeof useTodayActivityActions> }) {
-  const { openActivityCheckIn } = useMoodiPanel();
+  const { openActivityConversation } = useMoodiPanel();
   const { data: items = [], loading, error, retry } = result;
   const message = error instanceof Error ? error.message : error ? 'Could not load your activities.' : null;
 
   function open(action: ActivityAction) {
-    openActivityCheckIn(action.id);
+    openActivityConversation(action.id);
   }
 
   return <>

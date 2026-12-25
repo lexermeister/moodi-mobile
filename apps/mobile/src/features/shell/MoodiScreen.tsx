@@ -14,6 +14,7 @@ import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvide
 import { TodoRow } from '@/ui/TodoRow';
 import { listActions } from '../actions/actionsApi';
 import { useFocusedActionData } from '../actions/useFocusedActionData';
+import { useLocalDay } from '../actions/useLocalDay';
 import { TodoActionsSections } from '../actions/TodoActionsSections';
 import { pendingTodos } from '../actions/todoDates';
 import { isTodoAction } from '../actions/todoTypes';
@@ -23,8 +24,9 @@ export function MoodiScreen() {
   const library = useSharedRecordingLibrary();
   const actions = useFocusedActionData(listActions, entryVersion);
   const mood = useTodayMoodActions(entryVersion);
-  const activities = useTodayActivityActions(entryVersion);
-  const practices = useTodayPracticeActions(entryVersion);
+  const day = useLocalDay();
+  const activities = useTodayActivityActions(entryVersion, day);
+  const practices = useTodayPracticeActions(entryVersion, day);
   const todos = pendingTodos(actions.data?.filter(isTodoAction) ?? []);
   const recordingActive = library.hasActiveSession;
   const recording = recordingActive ? undefined : sortedSessions(library.recordings)[0];

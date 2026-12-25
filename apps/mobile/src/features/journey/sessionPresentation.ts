@@ -25,10 +25,10 @@ export function journalPreview(item: JourneyActionEntry, title: string): string 
       break;
     }
     case 'practice':
-      text = distinct(item.attempt.notes);
+      text = distinct(item.attempt.notes_summary) || distinct(item.attempt.notes);
       break;
     case 'activity':
-      text = distinct(item.attempt.how_it_went) || distinct(item.attempt.feelings_after);
+      text = distinct(item.attempt.how_it_went_summary) || distinct(item.attempt.how_it_went) || distinct(item.attempt.feelings_after);
       break;
     case 'todo':
       // Without an explicit title the row already uses the task description.

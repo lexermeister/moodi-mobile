@@ -22,6 +22,7 @@ export type PracticeAttemptData = {
   timer_used: boolean; timer_pause_count: number; current_step: PracticeStep;
 };
 export type PracticeAttempt = PracticeAttemptData & {
+  notes_summary?: string | null;
   id: string; action_id: string; action_revision: number; revision: number;
   created_at: string; updated_at: string;
   history: (PracticeAttemptData & { revision: number; saved_at: string })[];
@@ -54,6 +55,7 @@ export function isPracticeAttempt(v: unknown): v is PracticeAttempt {
     (v.outcome === null || ['completed', 'partly_completed', 'skipped', 'stopped_early'].includes(v.outcome as string)) &&
     (v.status !== 'confirmed' || v.outcome !== null) && minutes(v.actual_minutes) &&
     rating(v.tension_before) && rating(v.tension_after) && optionalText(v.notes) &&
+    (v.notes_summary === undefined || optionalText(v.notes_summary)) &&
     typeof v.before_rating_retrospective === 'boolean' && typeof v.timer_elapsed_seconds === 'number' &&
     typeof v.timer_used === 'boolean' && typeof v.timer_pause_count === 'number' &&
     ['choice', 'timer', 'outcome', 'tension', 'notes', 'review'].includes(v.current_step as string) &&

@@ -64,9 +64,29 @@ export function useInspectorSource(recording: RecordingMetadata | undefined, rev
 
 export { agentInspectorEnabled as showAgentSample };
 
-export function publishWaveTrace(runId: string) {
+let pendingWave = '';
+
+export function isWaveSending(target: string) {
+  return pendingWave === target;
+}
+
+export function publishWaveTrace(runId: string, running: boolean) {
   if (!agentInspectorEnabled()) return;
-  activeGoal = 'wave/' + runId;
+  const target = 'wave/' + runId;
+  if (running) {
+    activeGoal = target;
+    pendingWave = target;
+  } else if (pendingWave === target) {
+    pendingWave = '';
+  }
   notify();
   window.dispatchEvent(new Event('moodi:agent-update'));
+}
+
+export function clearWaveTrace(runId: string) {
+  const target = 'wave/' + runId;
+  if (pendingWave === target) pendingWave = '';
+  if (activeGoal !== target) return;
+  activeGoal = '';
+  notify();
 }
