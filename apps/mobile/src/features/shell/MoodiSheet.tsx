@@ -26,7 +26,7 @@ import type { MoodiDockMotion } from './useMoodiDockMotion';
 export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   const { practiceSession, setPracticeStep, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt,
     recordingRequested, setRecordingRequested, checkInUntouched, entryVersion, moodSession, activityActionId, activityReminderDay, setActivityStep,
-    todoAction, clearPanelFlow, todoSaved, moodOpening, moodOpenError } = useMoodiPanel();
+    todoAction, todoOccurrenceDate, clearPanelFlow, todoSaved, moodOpening, moodOpenError } = useMoodiPanel();
   const library = useSharedRecordingLibrary();
   const { finishedRecordingId, recordingSaveFailed } = library;
   const [refreshes, setRefreshes] = useState(0);
@@ -151,7 +151,7 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
           <ActivityActionFlow key={`${activityActionId}:${activityReminderDay?.local_date ?? "new"}`} actionId={activityActionId} reminderDay={activityReminderDay}
             onClose={finishCheckIn} onStepChange={setActivityStep} />
         </View> : todoAction ? <View style={[styles.panel, styles.todoPanel]}>
-          <TodoCheckIn key={todoAction.id} action={todoAction} onSaved={todoSaved} />
+          <TodoCheckIn key={todoAction.id + (todoOccurrenceDate ?? "")} action={todoAction} occurrenceDate={todoOccurrenceDate} onSaved={todoSaved} />
         </View> : present ? <View style={styles.panel}>
             <ScrollView key={showCheckIns ? 'check-ins' : 'recording'} style={styles.scroller} contentContainerStyle={styles.panelContent} keyboardShouldPersistTaps="handled">
               {moodOpening ? <Text accessibilityLiveRegion="polite" style={styles.copy}>Opening your check-in…</Text> : null}

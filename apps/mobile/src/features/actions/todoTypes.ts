@@ -1,3 +1,5 @@
+import type { TodoReminderRule } from '../reminders/reminderTypes';
+import type { ActionSchedule } from './actionSchedule';
 import { isCalendarDate } from '../journey/upcomingSessionDateTime.ts';
 
 type TodoEvidence = {
@@ -21,7 +23,11 @@ export type TodoActionSettings = {
   title?: string;
 };
 
+export type TodoOccurrenceCompletion = { local_date: string; completed_at: string };
+
 export type TodoAction = TodoEvidence & {
+  schedule?: ActionSchedule;
+  reminder?: TodoReminderRule;
   id: string;
   state: 'active';
   recording_id: string;
@@ -31,6 +37,7 @@ export type TodoAction = TodoEvidence & {
   settings: TodoActionSettings;
   created_at: string;
   completed_at: string | null;
+  occurrence_completions?: TodoOccurrenceCompletion[];
   revision: number;
 };
 
@@ -71,6 +78,9 @@ export function isTodoAction(value: unknown): value is TodoAction {
     typeof value.recording_id === 'string' && typeof value.candidate_id === 'string' &&
     typeof value.transcript_version === 'string' && isNullableText(value.agreed_timing) &&
     typeof value.created_at === 'string' && isNullableText(value.completed_at) &&
+    (value.occurrence_completions === undefined || (Array.isArray(value.occurrence_completions) &&
+      value.occurrence_completions.every(entry => isObject(entry) && isCalendarDate(entry.local_date) &&
+        typeof entry.completed_at === 'string' && Number.isFinite(Date.parse(entry.completed_at))))) &&
     typeof value.revision === 'number' && isObject(value.settings) &&
     typeof value.settings.exact_task === 'string' &&
     (value.settings.due_date === null || isCalendarDate(value.settings.due_date));

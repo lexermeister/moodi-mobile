@@ -8,7 +8,7 @@ export type JourneyActionEntry =
   | { kind: 'mood'; id: string; occurredAt: string; entry: RatingEntry }
   | { kind: 'practice'; id: string; occurredAt: string; attempt: PracticeAttempt }
   | { kind: 'activity'; id: string; occurredAt: string; attempt: ActivityAttempt }
-  | { kind: 'todo'; id: string; occurredAt: string; action: TodoAction };
+  | { kind: 'todo'; id: string; occurredAt: string; action: TodoAction; occurrenceDate?: string };
 
 export function hasRecordedThought(item: JourneyActionEntry) {
   return item.kind === 'mood' && Boolean(item.entry.values.session_note?.trim());
@@ -46,8 +46,16 @@ export function completedActionTimeline(sessions: RecordingMetadata[], moodEntri
   const practices: JourneyActionEntry[] = practiceAttempts
     .filter(attempt => attempt.status === 'confirmed' && attempt.outcome !== null)
     .map(attempt => ({ kind: 'practice', id: `practice:${attempt.id}`, occurredAt: activityAttemptTime(attempt), attempt }));
-  const completedTodos: JourneyActionEntry[] = todos.flatMap(action => action.completed_at
-    ? [{ kind: 'todo', id: `todo:${action.id}`, occurredAt: action.completed_at, action }] : []);
+  const completedTodos: JourneyActionEntry[] = todos.flatMap(action => {
+    const entries: JourneyActionEntry[] = (action.occurrence_completions ?? []).map(entry => ({
+      kind: 'todo', id: `todo:${action.id}:${entry.local_date}`, occurredAt: entry.completed_at,
+      action, occurrenceDate: entry.local_date,
+    }));
+    if (action.completed_at && !action.occurrence_completions?.some(entry => entry.completed_at === action.completed_at)) {
+      entries.push({ kind: 'todo', id: `todo:${action.id}`, occurredAt: action.completed_at, action });
+    }
+    return entries;
+  });
   const confirmed = [...mood, ...activities, ...practices, ...completedTodos].sort((left, right) =>
     Date.parse(right.occurredAt) - Date.parse(left.occurredAt) || right.id.localeCompare(left.id));
   for (const entry of confirmed) {

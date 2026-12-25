@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { activityDetails, activityTitle, agreedRhythm, practiceDetails, taskLines } from '../src/features/actions/actionPresentation.ts';
+import { activityDetails, activityTitle, agreedRhythm, agreedScheduleDetails, practiceDetails, taskLines } from '../src/features/actions/actionPresentation.ts';
 import { practiceEntryTitle } from '../src/features/actions/practiceFlowDomain.ts';
 
 const source = path => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
@@ -73,4 +73,12 @@ test('the review card and the check-in share the same task layout', () => {
   for (const file of ['TodoSetupCard.tsx', 'TodoCheckIn.tsx']) {
     assert.match(source(`features/actions/${file}`), /<AgreedTask\b[^>]*task=\{description\}/);
   }
+});
+
+test('unmapped therapeutic timing remains visible without duplicating exact schedule details', () => {
+  const schedule = { date: '2027-01-06', time: '08:30', repeat: null };
+  assert.deepEqual(agreedScheduleDetails({ exact_task: 'Practice breathing', timing: 'Before opening the inbox', frequency: 'Next three work mornings' }, schedule),
+    [['Agreed frequency', 'Next three work mornings'], ['Agreed timing', 'Before opening the inbox']]);
+  assert.deepEqual(agreedScheduleDetails({ exact_task: 'Practice breathing', timing: '8:30am', frequency: 'once' }, schedule), []);
+  assert.deepEqual(agreedScheduleDetails({ exact_task: 'Practice breathing before opening the inbox', timing: 'Before opening the inbox' }, schedule), []);
 });

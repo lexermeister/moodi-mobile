@@ -69,5 +69,8 @@ test('session and reminder controls use the shared light and compact field style
   assert.match(source('features/journey/SessionDateTimeFields.web.tsx'), /webFieldControl/);
   assert.match(source('features/actions/MoodTimeField.tsx'), /fieldStyles\.control/);
   assert.match(source('features/actions/MoodTimeField.web.tsx'), /webFieldControl/);
-  assert.match(source('features/reminders/TodoReminderFields.tsx'), /<FieldRow label="Timezone"/);
+  const schedule = source('features/actions/ActionScheduleCard.tsx');
+  assert.match(schedule, /<SessionDateTimeFields\b/);
+  assert.match(schedule, /<MoodTimeField\b/);
+  assert.match(schedule, /fieldStyles\.control/);
 });

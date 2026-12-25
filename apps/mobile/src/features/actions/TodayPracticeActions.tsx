@@ -2,6 +2,8 @@ import { TodoRow } from '@/ui/TodoRow';
 import { ActionLoadState } from './ActionLoadState';
 import { listPracticeActions, listPracticeAttempts } from './actionsApi';
 import { agreedRhythm } from './actionPresentation';
+import { scheduleSummary } from './actionSchedule';
+import { dayInZone } from './moodSchedule';
 import { isAttemptPending } from './pendingAttempts';
 import { practiceTitle } from './practiceFlowDomain';
 import type { PracticeAction, PracticeAttempt } from './practiceTypes';
@@ -11,14 +13,16 @@ import { useFocusedActionData } from './useFocusedActionData';
 function subtitle(action: PracticeAction, latest?: PracticeAttempt): string {
   if (latest?.status === 'draft') return 'Resume practice';
   const { duration_minutes: minutes } = action.settings;
-  return [minutes === null ? null : `${minutes} min`, agreedRhythm(action.settings)].filter(Boolean).join(' · ') || 'Log your practice';
+  const schedule = action.schedule;
+  const rhythm = schedule ? schedule.date && scheduleSummary({ ...schedule, alert: 'off' }) : agreedRhythm(action.settings);
+  return [minutes === null ? null : `${minutes} min`, rhythm].filter(Boolean).join(' · ') || 'Log your practice';
 }
 
 async function loadActions() {
   const actions = await listPracticeActions();
   const rows = await Promise.all(actions.filter(action => action.state === 'active').map(async action => {
     const attempts: PracticeAttempt[] = await listPracticeAttempts(action.id, { reuseRecent: true }).catch(() => []);
-    return { action, pending: isAttemptPending(action.settings, attempts), latest: attempts.find(item => item.status === 'draft') };
+    return { action, pending: isAttemptPending(action.settings, attempts, undefined, action.schedule), latest: attempts.find(item => item.status === 'draft') };
   }));
   return rows.filter(row => row.pending);
 }
@@ -33,7 +37,9 @@ export function TodayPracticeActions({ result, agent }: { result: ReturnType<typ
   const message = error instanceof Error ? error.message : error ? 'Could not load your practices.' : null;
 
   function open(action: PracticeAction) {
-    openPracticeCheckIn(action.id);
+    const zone = action.schedule?.time_zone;
+    const day = zone ? { local_date: dayInZone(new Date(), zone).key, time_zone: zone } : undefined;
+    openPracticeCheckIn(action.id, undefined, day);
   }
 
   return <>

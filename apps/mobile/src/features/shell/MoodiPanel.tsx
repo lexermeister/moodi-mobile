@@ -35,7 +35,8 @@ type PanelState = {
   moodOpenError: string | null;
   openActivityCheckIn: (actionId: string, reminderDay?: ScheduledReminderDay) => void;
   todoAction: TodoAction | null;
-  openTodoAction: (action: TodoAction) => void;
+  todoOccurrenceDate: string | null;
+  openTodoAction: (action: TodoAction, occurrenceDate?: string | null) => void;
   clearPanelFlow: () => void;
   todoSaved: (action: TodoAction) => void;
   resetPanel: () => void;
@@ -53,6 +54,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   const [activityReminderDay, setActivityReminderDay] = useState<ScheduledReminderDay>();
   const [activityStep, showActivityStep] = useState<ActivityFlowStep>('agreement');
   const [todoAction, setTodoAction] = useState<TodoAction | null>(null);
+  const [todoOccurrenceDate, setTodoOccurrenceDate] = useState<string | null>(null);
   const [entryVersion, setEntryVersion] = useState(0);
   const moodRequest = useRef(0);
   const [moodOpening, setMoodOpening] = useState(false);
@@ -126,9 +128,10 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     setActivityActionId(null);
     setActivityReminderDay(undefined);
     setTodoAction(null);
+    setTodoOccurrenceDate(null);
   }, []);
-  const openTodoAction = (action: TodoAction) => switchTask(() => {
-    clearPanelFlow(); setTodoAction(action); setOpen(true);
+  const openTodoAction = (action: TodoAction, occurrenceDate?: string | null) => switchTask(() => {
+    clearPanelFlow(); setTodoAction(action); setTodoOccurrenceDate(occurrenceDate ?? null); setOpen(true);
   });
   const todoSaved = (action: TodoAction) => {
     setTodoAction(current => current?.id === action.id ? action : current);
@@ -140,7 +143,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   const resetPanel = () => { clearPanelFlow(); setOpen(false); setEntryVersion(value => value + 1); };
   return <PanelContext.Provider value={{ practiceSession, practiceStep, setPracticeStep, openPracticeCheckIn, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt,
     recordingRequested, setRecordingRequested, checkInUntouched, moodSession, activityActionId, activityReminderDay, activityStep, setActivityStep, openMoodCheckIn,
-    openActivityCheckIn, todoAction, openTodoAction, clearPanelFlow, todoSaved,
+    openActivityCheckIn, todoAction, todoOccurrenceDate, openTodoAction, clearPanelFlow, todoSaved,
     resetPanel, entryVersion, moodOpening, moodOpenError }}>{children}</PanelContext.Provider>;
 }
 export function useMoodiPanel() {

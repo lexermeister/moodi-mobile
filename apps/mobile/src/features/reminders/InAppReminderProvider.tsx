@@ -196,7 +196,7 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
         const todo = await openTodoReminder(targetAction.card);
         if (!isCurrent()) return;
         if (pushId) router.navigate('/moodi');
-        panel.openTodoAction(todo);
+        panel.openTodoAction(todo, targetAction.card.local_date);
         void dismissOpened(targetAction.card.id);
         return;
       }

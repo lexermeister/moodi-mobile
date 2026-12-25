@@ -1,3 +1,4 @@
+import type { ActionSchedule } from './actionSchedule';
 import { MAX_REFLECTION_QUESTIONS, isMoodReflection, isMoodReflectionAnswer, type MoodReflection, type MoodReflectionAnswer } from './moodReflectionDomain.ts';
 import { isMoodPreparation, type MoodPreparation } from './moodPreparationDomain.ts';
 
@@ -76,6 +77,7 @@ export type RecordRatingActionSettings = {
 };
 
 export type RatingAction = {
+  schedule?: ActionSchedule;
   id: string;
   type: 'record_mood';
   state: 'active' | 'paused' | 'superseded';
