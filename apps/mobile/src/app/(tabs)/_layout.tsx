@@ -4,7 +4,8 @@ import { useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Platform, StyleSheet, View } from 'react-native';
 import { DockClearance } from '@/ui/components';
 import { useMoodiDockMotion } from '@/features/shell/useMoodiDockMotion';
-import { MoodiPanel, useMoodiPanel } from '@/features/shell/MoodiPanel';
+import { useMoodiPanel } from '@/features/shell/MoodiPanel';
+import { MoodiSheet } from '@/features/shell/MoodiSheet';
 import { MoodiHeader } from '@/features/shell/MoodiHeader';
 import { InAppReminderProvider } from '@/features/reminders/InAppReminderProvider';
 import { InAppReminderBanner } from '@/features/reminders/InAppReminderBanner';
@@ -45,7 +46,7 @@ export default function TabLayout() {
       </DockClearance.Provider>
       {pathname !== '/me' && headerHeight !== undefined ? <InAppReminderBanner top={headerHeight + theme.spacing.small} /> : null}
     </View>
-    <MoodiPanel motion={motion} />
+    <MoodiSheet motion={motion} />
   </View></InAppReminderProvider>;
 }
 const styles = StyleSheet.create({

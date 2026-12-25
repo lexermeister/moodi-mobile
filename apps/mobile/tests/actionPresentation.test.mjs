@@ -43,7 +43,7 @@ test('Home is not caught up while the latest session is unfinished', () => {
 });
 
 test('the agent’s sheets are sized by their content and can always shrink to the space above the keyboard', () => {
-  const panel = source('features/shell/MoodiPanel.tsx');
+  const panel = source('features/shell/MoodiSheet.tsx');
   assert.match(panel, /guidedPanel: \{ flexShrink: 1, minHeight: 0,/);
   assert.doesNotMatch(panel, /DialogHeights|height: \d{3}/);
   assert.match(source('features/actions/GuidedActionUI.tsx'), /sheet: \{ flexShrink: 1, minHeight: 0 \}/);
