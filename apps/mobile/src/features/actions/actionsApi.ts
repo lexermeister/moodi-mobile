@@ -130,14 +130,15 @@ export async function getTodoCandidateResolution(recordingId: string, candidateI
   throw new ActionsApiError('The Moodi backend returned an invalid To-do review.');
 }
 
-export async function reviewTodoCandidate({ recordingId, candidateId, draftId, sourceVersion, settings }: {
+export async function reviewTodoCandidate({ recordingId, candidateId, draftId, sourceVersion, settings, reminder }: {
   recordingId: string; candidateId: string; draftId: string; sourceVersion: string;
   settings: TodoActionSettings | null;
+  reminder?: TodoReminderRule;
 }) {
   const payload = await requestJson(`${todoCandidatePath(recordingId, candidateId)}/review`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ draft_id: draftId, source_version: sourceVersion,
-      disposition: settings ? 'activate' : 'reject', settings }),
+      disposition: settings ? 'activate' : 'reject', settings, reminder }),
   });
   const result = payload as { disposition?: unknown; action?: unknown } | null;
   if (result?.disposition === 'activated' && isTodoAction(result.action)) return result.action;
@@ -203,13 +204,14 @@ export async function saveActivityAttempt(actionId: string, attemptId: string,
 }
 
 export async function reviewActivityCandidate({ recordingId, candidateId, draftId, sourceVersion,
-  disposition, settings }: { recordingId: string; candidateId: string; draftId: string;
+  disposition, settings, reminder }: { recordingId: string; candidateId: string; draftId: string;
   sourceVersion: string; disposition: 'activate' | 'reject'; settings: ActivitySettings | null;
+  reminder?: RecurringReminderRule;
 }): Promise<{ disposition: 'activated' | 'rejected'; action: ActivityAction | null }> {
   const payload = await requestJson(
     `/recordings/${encodeURIComponent(recordingId)}/action-candidates/${encodeURIComponent(candidateId)}/review`,
     { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ draft_id: draftId, source_version: sourceVersion, disposition, settings }) },
+      body: JSON.stringify({ draft_id: draftId, source_version: sourceVersion, disposition, settings, reminder }) },
   );
   if (!payload || typeof payload !== 'object') throw new ActionsApiError('Invalid activity review.');
   const review = payload as { disposition?: unknown; action?: unknown };
@@ -775,13 +777,14 @@ export async function exportRatingEntries(actionId: string, entryIds: string[]):
 }
 
 export async function reviewPracticeCandidate({ recordingId, candidateId, draftId, sourceVersion,
-  disposition, settings }: { recordingId: string; candidateId: string; draftId: string;
+  disposition, settings, reminder }: { recordingId: string; candidateId: string; draftId: string;
   sourceVersion: string; disposition: 'activate' | 'reject'; settings: PracticeSettings | null;
+  reminder?: RecurringReminderRule;
 }): Promise<{ disposition: 'activated' | 'rejected'; action: PracticeAction | null }> {
   const payload = await requestJson(
     `/recordings/${encodeURIComponent(recordingId)}/action-candidates/${encodeURIComponent(candidateId)}/review`,
     { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ draft_id: draftId, source_version: sourceVersion, disposition, settings }) },
+      body: JSON.stringify({ draft_id: draftId, source_version: sourceVersion, disposition, settings, reminder }) },
   );
   if (!payload || typeof payload !== 'object') throw new ActionsApiError('Invalid practice review.');
   const review = payload as { disposition?: unknown; action?: unknown };

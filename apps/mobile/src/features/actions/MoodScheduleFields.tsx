@@ -6,8 +6,10 @@ import { WEEKDAYS, type MoodSchedule } from './moodSetup';
 const frequencies = [{ value: 'daily', label: 'Daily' }, { value: 'weekdays', label: 'Weekdays' },
   { value: 'weekly', label: 'Weekly' }] as const;
 
-export function MoodScheduleFields({ schedule, onChange, disabled, dark, deviceZone, timeLabel = "Check-in time", editableZone }: {
+export function MoodScheduleFields({ schedule, onChange, disabled, dark, deviceZone, timeLabel = 'Check-in time',
+  frequencyLabel = 'Frequency', editableZone }: {
   schedule: MoodSchedule; onChange: (schedule: MoodSchedule) => void; disabled?: boolean; dark?: boolean; deviceZone: string; timeLabel?: string; editableZone?: boolean;
+  frequencyLabel?: string;
 }) {
   const text = { color: dark ? theme.colors.panelText : theme.colors.ink };
   const selected = (active: boolean) => [styles.choice, {
@@ -16,7 +18,7 @@ export function MoodScheduleFields({ schedule, onChange, disabled, dark, deviceZ
   }];
   const choiceText = (active: boolean) => [styles.label, active ? { color: theme.colors.ink } : text];
   return <View style={styles.fields}>
-    <Text style={[styles.label, text]}>Frequency</Text>
+    <Text style={[styles.label, text]}>{frequencyLabel}</Text>
     <View style={styles.choices}>{frequencies.map(({ value, label }) => <Pressable key={value}
       accessibilityRole="button" accessibilityState={{ selected: schedule.cadence === value, disabled }} disabled={disabled}
       onPress={() => onChange({ ...schedule, cadence: value, weeklyWeekday: value === 'weekly' ? schedule.weeklyWeekday : null })}

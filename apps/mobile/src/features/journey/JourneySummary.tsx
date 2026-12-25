@@ -417,10 +417,10 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
             const detail = [candidate.type === 'todo' ? null : candidate.frequency, candidate.timing,
               candidate.type === 'practise_relaxation_breathing' && candidate.duration_minutes != null ? `${candidate.duration_minutes} min` : null]
               .filter(Boolean).join(' · ') || (candidate.type === 'record_mood' ? measurementLabels(candidate.what_to_record ?? ['mood']) : '');
-            const canEditTodoDate = candidate.type === 'todo' && state === 'active';
+            const canEditTask = candidate.type !== 'record_mood' && state === 'active';
             const label = state === 'not_added' ? 'Skipped' : state === 'linked_existing' ? 'Already in Actions' :
               state === 'already_active' ? 'Already active · Review ›' :
-              canEditTodoDate ? 'Added · Edit date' : resolved ? 'Added' : 'Review ›';
+              canEditTask ? 'Added · Edit' : resolved ? 'Added' : 'Review ›';
             const row = <View style={[styles.row, styles.actionRow, index > 0 && styles.divider]}>
               {candidate.type === 'practise_relaxation_breathing' ? <PracticeIcon /> :
                 <View style={styles.icon}>{candidate.type === 'record_mood' ? <MoodiWave color={theme.colors.accent} width={20} /> :
@@ -433,7 +433,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
               </View>
               {actionsReady ? <Text style={styles.actionStatus}>{label}</Text> : null}
             </View>;
-            return !actionsReady || (resolved && !canEditTodoDate) ? <View key={candidate.id}>{row}</View> :
+            return !actionsReady || (resolved && !canEditTask) ? <View key={candidate.id}>{row}</View> :
               <Pressable key={candidate.id} accessibilityRole="button" accessibilityLabel={
                 state === 'already_active' ? `Review ${title}, already active` : `Review ${title}`}
                 onPress={() => setSelectedId(candidate.id)}>{row}</Pressable>;

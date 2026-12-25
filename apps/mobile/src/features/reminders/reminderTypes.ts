@@ -44,6 +44,7 @@ export type RecurringReminderRule = Omit<TodoReminderRule, 'date'> & {
 };
 export type RecurringReminderSettings = {
   available: boolean;
+  confirmed?: boolean;
   category_enabled: boolean;
   revision: number;
   reminder: RecurringReminderRule | null;
@@ -53,6 +54,7 @@ export function isRecurringReminderSettings(value: unknown): value is RecurringR
   if (!isRecord(value)) return false;
   const { reminder } = value;
   return typeof value.available === 'boolean' && typeof value.category_enabled === 'boolean' &&
+    (value.confirmed === undefined || typeof value.confirmed === 'boolean') &&
     typeof value.revision === 'number' && (reminder === null ||
     (isRecord(reminder) && typeof reminder.time === 'string' && typeof reminder.time_zone === 'string' &&
       ['daily', 'weekdays', 'weekly'].includes(String(reminder.cadence)) &&
