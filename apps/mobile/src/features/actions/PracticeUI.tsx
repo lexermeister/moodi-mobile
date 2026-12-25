@@ -42,6 +42,8 @@ export const practiceStyles = StyleSheet.create({
   title: guidedStyles.title,
   body: guidedStyles.body,
   card: guidedStyles.card,
+  highlight: { gap: theme.spacing.compact, paddingBottom: theme.spacing.small },
+  highlightText: { ...theme.type.section, fontWeight: '500', color: theme.colors.panelText },
   overview: { gap: theme.spacing.compact },
   overviewHeader: { gap: 8 },
   overviewDate: { color: theme.colors.panelText, fontSize: 16, lineHeight: 23, fontWeight: '600' },
