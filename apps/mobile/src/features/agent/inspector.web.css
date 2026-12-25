@@ -1,0 +1,66 @@
+.moodi-inspector { display: none; }
+@media (min-width: 1024px) {
+  .moodi-browser-canvas:has(> .moodi-inspector) {
+    gap: 24px;
+    justify-content: center;
+  }
+  .moodi-browser-canvas:has(> .moodi-inspector) > .moodi-phone-stage { margin: auto 0; }
+  .moodi-inspector {
+    display: flex;
+    box-sizing: border-box;
+    flex: 0 1 420px;
+    flex-direction: column;
+    min-width: 360px;
+    height: calc(min(700px, max(610px, 100dvh - 170px)) + 52px);
+    margin: auto 0;
+    padding: 26px 24px 12px;
+    border: 1px solid #e9e6ef;
+    border-radius: 30px;
+    background: #fff;
+    color: #24222b;
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  .moodi-inspector header, .moodi-inspector summary, .moodi-inspector .agent-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .moodi-inspector header { justify-content: space-between; align-items: center; flex-wrap: wrap; }
+  .moodi-inspector h2 { font-size: 21px; margin: 0; letter-spacing: -.5px; }
+  .moodi-inspector header span {
+    font-size: 13px; line-height: 20px; font-weight: 600; color: #6045b7;
+    background: #f4f0fc; border-radius: 20px; padding: 4px 12px;
+  }
+  .moodi-inspector .agent-empty { margin: auto; color: #666171; text-align: center; }
+  .moodi-inspector .agent-goal { color: #666171; margin: 6px 0 20px; }
+  .moodi-inspector ol { overflow-y: auto; overscroll-behavior: contain; list-style: none; margin: 0; padding: 4px; }
+  .moodi-inspector li { position: relative; padding: 0 0 24px; }
+  .moodi-inspector li:not(:last-child)::after {
+    content: ''; position: absolute; left: 14px; top: 32px; bottom: 2px; width: 2px; background: #e9e6ef;
+  }
+  .moodi-inspector summary { list-style: none; min-height: 44px; cursor: pointer; }
+  .moodi-inspector summary::-webkit-details-marker { display: none; }
+  .moodi-inspector summary::after { content: '›'; color: #666171; margin-left: auto; font-size: 20px; }
+  .moodi-inspector details[open] summary::after { transform: rotate(90deg); }
+  .moodi-inspector code { display: block; color: #6045b7; margin: 6px 0 0 44px; font-size: 13px; overflow-wrap: anywhere; }
+  .moodi-inspector strong { font-weight: 600; }
+  .moodi-inspector .agent-result { display: block; font-size: 14px; color: #666171; }
+  .moodi-inspector .agent-turn { color: #6045b7; font-weight: bold; }
+  .moodi-inspector s { color: #666171; font-weight: 500; }
+  .moodi-inspector .agent-mark {
+    display: grid; place-items: center; flex: 0 0 30px; height: 30px; font-weight: bold;
+    border-radius: 50%; background: #e5f4ed; color: #23613a;
+  }
+  .moodi-inspector [data-state="waiting"] .agent-mark { background: #fff2cf; color: #885009; }
+  .moodi-inspector [data-state="abandoned"] .agent-mark { background: #f2f1f4; color: #666171; }
+  .moodi-inspector [data-state="failed"] .agent-mark { background: #fff3f5; color: #a33747; }
+  .moodi-inspector [data-state="running"] .agent-mark { background: #f4f0fc; }
+  .moodi-inspector [data-state="running"] .agent-mark::before {
+    content: ''; width: 13px; height: 13px; border-radius: 50%;
+    border: 2px solid #6045b7; border-right-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .moodi-inspector [data-state="running"] .agent-mark::before { animation: moodi-spin 900ms linear infinite; }
+}
+@keyframes moodi-spin { to { transform: rotate(360deg); } }
