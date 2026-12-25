@@ -27,12 +27,13 @@ import { shareSummaryPdf } from '../recordings/shareSummaryPdf';
 import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
 import { SessionInsightsEditor } from '../recordings/SessionInsightsEditor';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
-import { TherapistSharePanel, therapistShareStyles } from './TherapistSharePanel';
+import { TherapistSharePanel } from './TherapistSharePanel';
+import { SessionStatusBadge } from './SessionStatusBadge';
+import { matchesReviewedSnapshot, sessionStage } from './sessionStage';
 import { useTherapistReview } from './useTherapistReview';
 import { SummaryPoints } from './SummaryPoints';
 import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
-import { formatDuration, hasSessionTranscript, isProcessing, sessionDate, sessionProcessingMessage,
-  sessionStatus, therapistReviewLabel } from './sessionPresentation';
+import { formatDuration, hasSessionTranscript, isProcessing, sessionDate, sessionProcessingMessage } from './sessionPresentation';
 import { actionReviewComplete, activityCandidates, isActionResolved, reviewableActionCandidates, summaryReviewRequest } from './sessionReviewDomain';
 
 type Candidate = ReturnType<typeof reviewableActionCandidates>[number];
@@ -53,7 +54,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
   onRecordAgain: () => void;
   initialTranscriptOpen: boolean;
   initialActivityCandidateId?: string;
-  recordingDetails: ReactNode;
+  recordingDetails: (reviewOptions: ReactNode) => ReactNode;
   transcript: ReactNode;
 }) {
   const library = useSharedRecordingLibrary();
@@ -90,6 +91,8 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<'retry' | 'missing_recording' | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [confirmingEmpty, setConfirmingEmpty] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [reviewRefresh, setReviewRefresh] = useState(0);
   const [confirmationError, setConfirmationError] = useState(false);
@@ -115,19 +118,16 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
   const actionsReady = Boolean(recordingId && draftId && loaded && !loadError);
   const missingServerRecording = loadError === 'missing_recording';
   const showActions = !processing && !failed && candidates.length > 0;
-  const shareRecordingId = recording.demoCase && workspacesEnabled() && !isPrivateSession() &&
+  const shareRecordingId = Platform.OS === 'web' && recording.demoCase && workspacesEnabled() && !isPrivateSession() &&
     summaryAvailable && !processing && !failed && !limited ? recordingId : undefined;
   const therapist = useTherapistReview(shareRecordingId,
     [draftId, revision, summaryReviewed, confirmed, reviewRefresh].join(':'));
-  const canShare = Boolean(!summaryConflict && summaryReviewed && (confirmed || !candidates.length) &&
-    therapist.review?.version && therapist.review.draft_id === draftId &&
-    therapist.review.summary_revision === revision && !summaryBusy);
-  const shareReady = canShare && !therapist.checking;
-  const therapistLabel = shareReady ? therapistReviewLabel(recording, therapist.review) : undefined;
-  const stage = therapistLabel ?? (summaryReviewed && summaryAvailable && !processing && !failed
-    ? confirmed || shareReady ? 'Actions ready' :
-      actionsReady && showActions && pending.length ? 'Actions pending' : 'Summary reviewed'
-    : sessionStatus(recording));
+  const therapistReview = summaryConflict ? undefined : therapist.review;
+  const matchingReview = matchesReviewedSnapshot(recording, therapistReview);
+  const decisionSaved = therapistReview?.status === 'approved' || therapistReview?.status === 'rejected';
+  const canShare = Boolean(matchingReview && !decisionSaved && (confirmed || !candidates.length));
+  const stage = sessionStage(recording, { review: therapistReview,
+    needsReview: confirmed || !candidates.length ? false : actionsReady ? true : undefined });
   const shouldConfirm = Boolean(showActions && actionsReady &&
     !pending.length && !confirmed && !confirmationError &&
     (!needsMoodSuggestion || completedSummaryRefresh === summaryRefresh));
@@ -337,18 +337,44 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
     key: section.key, heading: section.heading, bullets: section.bullets.map(item => item.text),
   })) ?? [];
   const visibleSections = sections.filter(section => section.bullets.length);
-  const footer = processing || failed || !insights || limited ? undefined :
-    missingServerRecording ? <Button label="Done" onPress={onClose} /> :
-    summaryReviewed && (!candidates.length || confirmed) ? <Button label="Done" onPress={onClose} /> : undefined;
+  const canFinish = !processing && !failed && insights && !limited &&
+    (missingServerRecording || (summaryReviewed && (!candidates.length || confirmed)));
+  const shareLabel = therapistReview?.status === 'pending' ? 'Review link' : 'Share with therapist';
+  const footer = canFinish ? <View style={styles.footerActions}>
+    {canShare ? <View style={styles.shareAction}>
+      <Button secondary label={shareLabel} disabled={therapist.checking || summaryBusy}
+        onPress={() => setShareOpen(true)} />
+    </View> : null}
+    <View style={[styles.doneAction, !canShare && styles.shareAction]}>
+      <Button label="Done" onPress={onClose} />
+    </View>
+  </View> : undefined;
+  const reviewOptions = decisionSaved && matchingReview && therapistReview?.link_active
+    ? <Button variant="tertiary" label="Manage review link" onPress={() => setShareOpen(true)} /> : null;
 
-  return <SessionReviewLayout footer={footer} scrollRef={scroll} navigation={<>
+  async function confirmEmptyPlan() {
+    if (!shareRecordingId || !draftId || !sourceVersion || confirmingEmpty) return;
+    setConfirmingEmpty(true);
+    setConfirmationError(false);
+    try {
+      await confirmActionReviews(shareRecordingId, draftId, sourceVersion, { confirmEmpty: true });
+      therapist.refresh();
+    } catch {
+      setConfirmationError(true);
+    } finally {
+      setConfirmingEmpty(false);
+    }
+  }
+
+  return <>
+    <SessionReviewLayout footer={footer} scrollRef={scroll} navigation={<>
     {navigation}
     {hasSessionTranscript(recording) ? <Button variant="tertiary" label="View transcript" onPress={() => setTranscriptOpen(true)} /> : null}
   </>}>
     <View style={styles.header}>
       <View style={styles.headerRow}>
-        <Text accessibilityRole="header" style={[styles.title, styles.copy]}>Session review</Text>
-        <Text aria-live="polite" style={styles.stage}>{stage}</Text>
+        <Text accessibilityRole="header" style={styles.title}>Session review</Text>
+        <SessionStatusBadge stage={stage} announce />
       </View>
       <Text style={typography.secondary}>{date}</Text>
       {!recording.demoCase ? <Text style={styles.meta}>{time} · {formatDuration(recording.durationMs)}</Text> : null}
@@ -463,36 +489,42 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
         </> : null}
       </View> : null}
 
-      {shareRecordingId && therapist.review ? <TherapistSharePanel recordingId={shareRecordingId}
-        review={therapist.review} canShare={canShare} checking={therapist.checking}
-        refresh={therapist.refresh} update={therapist.update}
-        confirmEmpty={summaryReviewed && !candidates.length && draftId && sourceVersion
-          ? () => confirmActionReviews(shareRecordingId, draftId, sourceVersion, { confirmEmpty: true })
-          : undefined} /> : null}
-      {shareRecordingId && therapist.error ? <View role="region" aria-label="Therapist sharing" style={therapistShareStyles.panel}>
+      {therapistReview?.blocker === 'private_text' ? <Text style={typography.secondary}>
+        Only the fictional sample wording can be shared.
+      </Text> : matchingReview && therapistReview?.status === 'rejected' ? <Text style={typography.secondary}>
+        Update the summary or plan before sharing again.
+      </Text> : null}
+      {therapistReview?.blocker === 'actions' && summaryReviewed && !candidates.length ? <>
+        {confirmationError ? <Text accessibilityRole="alert" style={typography.error}>Couldn’t confirm the action plan.</Text> : null}
+        <Button secondary label="Confirm no actions" disabled={confirmingEmpty || therapist.checking}
+          onPress={() => void confirmEmptyPlan()} />
+      </> : null}
+      {shareRecordingId && therapist.error ? <View style={styles.divider}>
         <Text accessibilityRole="alert" style={typography.error}>{therapist.error}</Text>
-        <View style={therapistShareStyles.controls}>
-          <Button variant="tertiary" label="Refresh review status" disabled={therapist.checking}
-            onPress={therapist.refresh} />
-        </View>
+        <Button variant="tertiary" label="Refresh review status" disabled={therapist.checking} onPress={therapist.refresh} />
       </View> : null}
 
       {insights.result.review_flags.some(flag => flag.code === 'missing_action_detail' &&
         flag.detail.startsWith('An activity action was omitted')) ?
         <Text style={typography.body}>An activity couldn’t be verified. Check the transcript if you expected it here.</Text> : null}
     </> : null}
-    {recordingDetails}
-  </SessionReviewLayout>;
+    {recordingDetails(reviewOptions)}
+    </SessionReviewLayout>
+    {shareRecordingId ? <TherapistSharePanel key={`${shareRecordingId}:${draftId}:${revision}`}
+      open={shareOpen} recordingId={shareRecordingId} stage={stage} review={matchingReview ? therapistReview : undefined}
+      canShare={canShare} checking={therapist.checking || summaryBusy} refresh={therapist.refresh}
+      update={therapist.update} onClose={() => setShareOpen(false)} /> : null}
+  </>;
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   hidden: { display: 'none' },
   header: { gap: theme.spacing.tiny },
-  headerRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: theme.spacing.small },
-  stage: { ...theme.type.caption, fontWeight: '600', color: theme.colors.accent, backgroundColor: theme.colors.soft,
-    maxWidth: '48%', paddingHorizontal: theme.spacing.small, paddingVertical: theme.spacing.tiny,
-    borderRadius: theme.radius.small, overflow: 'hidden' },
+  headerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small },
+  footerActions: { flexDirection: 'row', alignItems: 'stretch', gap: theme.spacing.small },
+  shareAction: { flex: 1, justifyContent: 'center' },
+  doneAction: { minWidth: 76, justifyContent: 'center' },
   title: typography.detail,
   meta: typography.caption,
   label: typography.card,

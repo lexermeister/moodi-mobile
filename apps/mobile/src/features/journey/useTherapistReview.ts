@@ -9,21 +9,29 @@ export function useTherapistReview(recordingId: string | undefined, sessionVersi
   const [result, setResult] = useState<Result>();
   const [checking, setChecking] = useState(false);
   const refreshFocused = useRef<(() => void) | null>(null);
+  const focusedKey = useRef<string | null>(null);
   const inFlight = useRef<AbortController | null>(null);
+  const currentReview = useRef<TherapistReview | null>(null);
 
   useFocusEffect(useCallback(() => {
-    if (!key || !recordingId) return;
-    const web = typeof window !== 'undefined' && typeof document !== 'undefined';
-    function refresh() {
-      if (!recordingId || (web && document.visibilityState === 'hidden')) return;
+    if (!key || !recordingId || typeof document === 'undefined') return;
+    let lastChecked = 0;
+
+    function refresh(background = false) {
+      if (!recordingId || document.visibilityState === 'hidden' || (background && inFlight.current)) return;
       inFlight.current?.abort();
       const controller = new AbortController();
       inFlight.current = controller;
-      setChecking(true);
+      lastChecked = Date.now();
+      if (!background) setChecking(true);
       void getTherapistReview(recordingId, controller.signal).then(review => {
-        if (!controller.signal.aborted) setResult({ key, review });
+        if (controller.signal.aborted) return;
+        currentReview.current = review;
+        setResult({ key, review });
       }).catch(() => {
-        if (!controller.signal.aborted) setResult({ key, error: 'Couldn’t check the fictional review.' });
+        if (controller.signal.aborted) return;
+        currentReview.current = null;
+        setResult({ key, error: 'Couldn’t check the fictional review.' });
       }).finally(() => {
         if (!controller.signal.aborted) {
           inFlight.current = null;
@@ -31,31 +39,40 @@ export function useTherapistReview(recordingId: string | undefined, sessionVersi
         }
       });
     }
-    refreshFocused.current = refresh;
-    refresh();
-    if (web) {
-      window.addEventListener('focus', refresh);
-      document.addEventListener('visibilitychange', refresh);
-    }
+
+    // Sharing is available in the web demo. Poll more often while a decision is pending.
+    function onReturn() { refresh(); }
+    focusedKey.current = key;
+    refreshFocused.current = onReturn;
+    onReturn();
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    const poll = window.setInterval(() => {
+      const delay = currentReview.current?.status === 'pending' ? 4_000 : 20_000;
+      if (Date.now() - lastChecked >= delay) refresh(true);
+    }, 1_000);
     return () => {
+      focusedKey.current = null;
       refreshFocused.current = null;
       inFlight.current?.abort();
       inFlight.current = null;
-      if (web) {
-        window.removeEventListener('focus', refresh);
-        document.removeEventListener('visibilitychange', refresh);
-      }
+      currentReview.current = null;
+      window.clearInterval(poll);
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
     };
   }, [key, recordingId]));
 
   return {
     review: key && result?.key === key ? result.review : undefined,
     error: key && result?.key === key ? result.error : undefined,
-    checking: Boolean(key) && checking,
+    checking: Boolean(key) && (checking || result?.key !== key),
     refresh: () => refreshFocused.current?.(),
     update: (review: TherapistReview) => {
+      if (focusedKey.current !== key) return;
       inFlight.current?.abort();
       inFlight.current = null;
+      currentReview.current = review;
       setChecking(false);
       setResult({ key, review });
     },

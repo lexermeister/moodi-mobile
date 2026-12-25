@@ -4,8 +4,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, typography } from './components';
 import { theme } from './theme';
 
-export function EntrySheet({ title, doneLabel, onClose, action, children }: PropsWithChildren<{
-  title: string; doneLabel: string; onClose: () => void; action?: ReactNode;
+export function EntrySheet({ title, doneLabel, closeLabel = 'Done', onClose, action, children }: PropsWithChildren<{
+  title: string; doneLabel: string; closeLabel?: string; onClose: () => void; action?: ReactNode;
 }>) {
   return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
     <SafeAreaView style={styles.overlay}>
@@ -15,7 +15,7 @@ export function EntrySheet({ title, doneLabel, onClose, action, children }: Prop
           {children}
           {action}
         </ScrollView>
-        <Button label="Done" accessibilityLabel={doneLabel} onPress={onClose} />
+        <Button label={closeLabel} secondary={closeLabel !== 'Done'} accessibilityLabel={doneLabel} onPress={onClose} />
       </View>
     </SafeAreaView>
   </Modal>;

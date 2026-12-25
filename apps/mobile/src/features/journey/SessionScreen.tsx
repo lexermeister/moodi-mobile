@@ -1,5 +1,5 @@
 import { isPrivateSession } from '../demo/workspaceSession';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -66,7 +66,7 @@ export function SessionScreen() {
         }}
         initialTranscriptOpen={view === 'transcript'}
         initialActivityCandidateId={activityCandidateId}
-        recordingDetails={<RecordingDetails recording={recording} />}
+        recordingDetails={reviewOptions => <RecordingDetails recording={recording} reviewOptions={reviewOptions} />}
         transcript={<Transcript recording={recording} />}
       /> : <SessionReviewLayout navigation={navigation}>
         <Text accessibilityRole="header" style={typography.title}>Session unavailable</Text>
@@ -74,7 +74,7 @@ export function SessionScreen() {
   </SafeAreaView>;
 }
 
-function RecordingDetails({ recording }: { recording: RecordingMetadata }) {
+function RecordingDetails({ recording, reviewOptions }: { recording: RecordingMetadata; reviewOptions: ReactNode }) {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const library = useSharedRecordingLibrary();
   const busy = library.hasActiveSession || library.isBusy;
@@ -104,6 +104,7 @@ function RecordingDetails({ recording }: { recording: RecordingMetadata }) {
       <Text style={styles.optionsText}>{recording.demoCase ? 'Session options' : 'Recording options'}</Text>
     </Pressable>
     {optionsOpen ? <View style={styles.recording}>
+      {reviewOptions}
       {showRefresh ? <Button secondary label="Refresh insights" disabled={busy} onPress={() => library.generateInsights(recording)} /> : null}
       {canPlay ? <Button secondary label="Export recording" disabled={busy || isProcessing(recording)} onPress={() => void library.shareRecording(recording)} /> : null}
       <Button variant="destructive" label={isPrivateSession() ? 'Remove from history' : recording.demoCase ? 'Delete demo session' : 'Delete recording'} disabled={busy || isProcessing(recording)}
