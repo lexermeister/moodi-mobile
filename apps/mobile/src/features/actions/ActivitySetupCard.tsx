@@ -5,6 +5,8 @@ import { initialRecurringReminder, validRecurringReminder } from '../reminders/a
 import { RecurringReminderEditor } from '../reminders/RecurringReminderEditor';
 import { ActionReminderRow, ActionReviewReminder } from './ActionReviewReminder';
 import { getActivityCandidateResolution, reviewActivityCandidate } from './actionsApi';
+import { activityDetails, activityTitle } from './actionPresentation';
+import { AgreedDetails } from './AgreedDetails';
 import type { ActivityAction, ActivityCandidate, ActivitySettings } from './activityTypes';
 
 export type ActivityReviewState = 'loading' | 'needs_setup' | 'active' | 'not_added' | 'error';
@@ -13,7 +15,6 @@ type Props = { candidate: ActivityCandidate; recordingId?: string; draftId?: str
   layout?: ActionSetupLayout;
   onResolved?: () => void; onViewSource?: () => void };
 
-const activityTitle = 'Do an enjoyable activity';
 const agreementText = 'You agreed to make time for one thing you enjoy or find meaningful. You can decide what it is when you’re ready.';
 
 export function ActivitySetupCard({ candidate, recordingId, draftId, sourceVersion,
@@ -69,17 +70,15 @@ export function ActivitySetupCard({ candidate, recordingId, draftId, sourceVersi
     return layout ? layout(indicator) : indicator;
   }
   const content = <View style={styles.card}>
-    <Text accessibilityRole="header" style={[styles.title, layout && light.title]}>{activityTitle}</Text>
+    <Text accessibilityRole="header" style={[styles.title, layout && light.title]}>{activityTitle(candidate)}</Text>
     {!layout ? <Text style={styles.body}>Does this match what you agreed to?</Text> : null}
     <View style={[styles.agreement, layout && light.card]}>
       <Text style={[styles.badge, layout && light.link]}>{status === 'active' ? 'Active' : status === 'not_added' ? 'Not added' : 'Agreed in session'}</Text>
       <Text style={[styles.agreementText, layout && light.text]}>{layout ? candidate.exact_task : agreementText}</Text>
-      {layout && candidate.frequency ? <Text style={light.muted}>Frequency · {candidate.frequency}</Text> : null}
-      {layout && candidate.timing ? <Text style={light.muted}>When · {candidate.timing}</Text> : null}
-      {layout && candidate.reference_period ? <Text style={light.muted}>Period · {candidate.reference_period}</Text> : null}
+      {layout ? <AgreedDetails details={activityDetails(candidate)} /> : null}
       {onViewSource ? <Pressable accessibilityRole="button" onPress={onViewSource} style={light.sourceButton}>
-        <Text style={[styles.source, layout && light.link]}>View transcript{layout ? '' : ' · ' + candidate.source_ids.join(', ')}</Text>
-      </Pressable> : <Text style={[styles.source, layout && light.link]}>From transcript {candidate.source_ids.join(', ')}</Text>}
+        <Text style={[styles.source, layout && light.link]}>View transcript</Text>
+      </Pressable> : <Text style={[styles.body, layout && light.muted]}>“{candidate.source_excerpt}”</Text>}
     </View>
     {status === 'needs_setup' ? <ActionReviewReminder kind="recurring" rule={reminder} disabled={busy}
       onChange={value => { setReminder(value); setError(null); }} /> : null}

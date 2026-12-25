@@ -2,6 +2,8 @@ import type { PropsWithChildren } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { fieldStyles } from '@/ui/fields';
 import { theme } from '@/ui/theme';
+import type { AgreedDetail } from './actionPresentation';
+import { AgreedDetails } from './AgreedDetails';
 
 type NavigationAction = { label: string; accessibilityLabel?: string; onPress: () => void; disabled?: boolean };
 
@@ -35,6 +37,21 @@ export function GuidedActionProgress({ step, total }: { step: number; total: num
   </View>;
 }
 
+/** What was agreed, and the words it came from. Internal transcript ids stay out of the patient's view. */
+export function GuidedAgreement({ task, details, excerpt, children }: PropsWithChildren<{
+  task: string; details: readonly AgreedDetail[]; excerpt: string;
+}>) {
+  return <View style={guidedStyles.card}>
+    <Text style={guidedStyles.task}>{task}</Text>
+    <AgreedDetails dark details={details} />
+    <View style={guidedStyles.excerpt}>
+      <Text style={guidedStyles.caption}>From your session</Text>
+      <Text style={guidedStyles.secondary}>“{excerpt}”</Text>
+    </View>
+    {children}
+  </View>;
+}
+
 export function GuidedActionLoading({ label }: { label: string }) {
   return <View style={guidedStyles.loading}>
     <ActivityIndicator accessibilityLabel={label} color={theme.colors.panelAccent} />
@@ -42,6 +59,9 @@ export function GuidedActionLoading({ label }: { label: string }) {
 }
 
 export const guidedStyles = StyleSheet.create({
+  // The sheet fits its step and scrolls only when the step is taller than the screen.
+  sheet: { flexShrink: 1, minHeight: 0 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   navigation: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small,
     paddingHorizontal: theme.spacing.medium, paddingTop: theme.spacing.tiny },
   navigationControl: { minHeight: theme.control.target, minWidth: theme.control.target, justifyContent: 'center',
@@ -56,6 +76,8 @@ export const guidedStyles = StyleSheet.create({
   secondary: { ...theme.type.secondary, color: theme.colors.panelMuted },
   caption: { ...theme.type.caption, color: theme.colors.panelMuted },
   error: { ...theme.type.secondary, color: theme.colors.panelError },
+  task: { ...theme.type.body, color: theme.colors.panelText, fontWeight: '600' },
+  excerpt: { gap: theme.spacing.tiny },
   input: { ...fieldStyles.control, ...fieldStyles.dark },
   choice: { minHeight: theme.control.target, justifyContent: 'center', borderWidth: 1,
     borderColor: theme.colors.panelLine, borderRadius: theme.radius.button,

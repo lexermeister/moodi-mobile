@@ -3,6 +3,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, Page, typography } from '@/ui/components';
+import { ActionIcon } from '@/ui/ActionIcon';
 import { theme } from '@/ui/theme';
 import { getReminderPreferences, listActionReminderTargets, listRatingActions, setReminderPreference } from '../actions/actionsApi';
 import { MoodScheduleScreen } from '../actions/MoodScheduleScreen';
@@ -10,6 +11,7 @@ import { isMoodActionEditable } from '../actions/moodSchedule';
 import { formatActionCadence } from '../actions/scheduleFormatting';
 import { todoTitle } from '../actions/todoTypes';
 import { useFocusedActionData } from '../actions/useFocusedActionData';
+import { activityTitle } from '../actions/actionPresentation';
 import { practiceTitle } from '../actions/practiceFlowDomain';
 import { IosPushSettings } from './IosPushSettings';
 import { RecurringReminderEditor } from './RecurringReminderEditor';
@@ -19,18 +21,18 @@ import { TodoReminderEditor } from './TodoReminderEditor';
 import type { ReminderCategory, ReminderPreferences } from './reminderTypes';
 
 const icons = {
-  mood: { ios: 'waveform.path', android: 'show_chart', web: 'show_chart' },
   sessions: { ios: 'calendar', android: 'calendar_today', web: 'calendar_today' },
   actions: { ios: 'bell', android: 'notifications_none', web: 'notifications_none' },
 } as const;
 const preferenceLabels: Record<ReminderCategory, string> = { sessions: 'Sessions', check_ins: 'Check-ins', actions: 'Actions' };
 
-function SettingsIcon({ name }: { name: keyof typeof icons }) {
+function SettingsIcon({ name }: { name: keyof typeof icons | 'mood' }) {
+  if (name === 'mood') return <ActionIcon kind="mood" />;
   return <View aria-hidden style={styles.icon}><SymbolView name={icons[name]} size={18} tintColor={theme.colors.accent} /></View>;
 }
 
 function ScheduleRow({ title, summary, label = title, icon, expanded, onToggle, children, preload = false }: {
-  title: string; summary?: string; label?: string; icon?: keyof typeof icons;
+  title: string; summary?: string; label?: string; icon?: keyof typeof icons | 'mood';
   expanded: boolean; onToggle: () => void;
   children: (setSummary: (value: string) => void, visible: boolean) => ReactNode;
   preload?: boolean;
@@ -173,7 +175,7 @@ export function ReminderSettingsScreen() {
         actions.data?.length ? actions.data.map(action => {
           const title = action.type === 'todo' ? todoTitle(action.title, action.settings.exact_task) :
             action.type === 'practise_relaxation_breathing' ? practiceTitle(action.settings) :
-              action.settings.agreed_activity || 'Do an enjoyable or meaningful activity';
+              activityTitle(action.settings);
           return <View key={action.id} style={styles.divider}>
             <ScheduleRow preload title={title} label={`Reminder for ${title}`} expanded={expanded === action.id}
               onToggle={() => toggle(action.id)}>
@@ -190,21 +192,21 @@ export function ReminderSettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  group: { borderRadius: theme.radius.card, borderWidth: 1, borderColor: theme.colors.line,
+  // Clip expanded rows to the card so their background never covers its rounded border.
+  group: { borderRadius: theme.radius.card, borderWidth: 1, borderColor: theme.colors.line, overflow: 'hidden',
     backgroundColor: theme.colors.surface },
   groupHeading: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact,
     paddingHorizontal: theme.spacing.compact, paddingVertical: theme.spacing.small, minHeight: 60 },
   schedule: { minHeight: theme.control.target, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact,
-    paddingHorizontal: theme.spacing.compact, paddingVertical: theme.spacing.compact, borderRadius: theme.radius.small },
+    paddingHorizontal: theme.spacing.compact, paddingVertical: theme.spacing.compact },
   expanded: { backgroundColor: theme.colors.background },
   pressed: { backgroundColor: theme.colors.soft },
   divider: { borderTopWidth: 1, borderTopColor: theme.colors.line },
   copy: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
-  icon: { width: 34, height: 34, borderRadius: theme.radius.small, backgroundColor: theme.colors.soft,
+  icon: { width: 36, height: 36, borderRadius: theme.radius.small, backgroundColor: theme.colors.soft,
     alignItems: 'center', justifyContent: 'center' },
   label: { ...theme.type.label, color: theme.colors.ink },
-  editor: { backgroundColor: theme.colors.background, padding: theme.spacing.compact,
-    borderBottomLeftRadius: theme.radius.card, borderBottomRightRadius: theme.radius.card, gap: theme.spacing.small },
+  editor: { backgroundColor: theme.colors.background, padding: theme.spacing.compact, gap: theme.spacing.small },
   scheduleChoice: { minHeight: theme.control.target, paddingHorizontal: theme.spacing.compact,
     borderRadius: theme.radius.small, justifyContent: 'center' },
   selected: { backgroundColor: theme.colors.selected },

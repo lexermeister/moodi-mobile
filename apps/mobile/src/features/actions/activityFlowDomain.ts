@@ -2,9 +2,8 @@ import type { ActivityAction, ActivityOutcome, ActivitySelection, ActivitySugges
 
 export function activityAgreementText(agreement: Pick<ActivityAction['settings'],
   'assignment_kind' | 'agreed_activity' | 'frequency' | 'reference_period' | 'exact_task'>): string {
-  if (agreement.assignment_kind === 'specific') {
-    return `You agreed to ${agreement.agreed_activity}${agreement.frequency ? ` · ${agreement.frequency}` : ''}.`;
-  }
+  // The agreed wording already reads as a sentence. Its frequency and timing have their own rows.
+  if (agreement.assignment_kind === 'specific') return agreement.exact_task;
   if (agreement.reference_period?.toLowerCase().includes('this week') ||
     agreement.frequency?.toLowerCase().includes('this week')) {
     return 'You agreed to make time for one thing you enjoy or find meaningful this week. You can decide what it is when you’re ready.';

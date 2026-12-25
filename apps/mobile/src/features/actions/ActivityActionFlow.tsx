@@ -1,6 +1,8 @@
 import { theme } from '@/ui/theme';
 import { Button } from '@/ui/components';
-import { GuidedActionFooter, GuidedActionLoading, GuidedActionNavigation, guidedStyles } from './GuidedActionUI';
+import { activityDetails, activityTitle, type AgreedDetail } from './actionPresentation';
+import { AgreedDetails } from './AgreedDetails';
+import { GuidedActionFooter, GuidedActionLoading, GuidedActionNavigation, GuidedAgreement, guidedStyles } from './GuidedActionUI';
 import { useEffect, useMemo, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SessionDateTimeFields } from '../journey/SessionDateTimeFields';
@@ -189,35 +191,35 @@ export function ActivityActionFlow({ actionId, reminderDay, onClose, onStepChang
 
   const title = step === 'choose' ? 'What would you like to do?'
     : step === 'time' ? 'How much time would you like to make for it?'
-    : step === 'ready' ? 'Ready when you are'
+    : step === 'ready' ? timerStartedAt === null ? 'Ready when you are' : 'Take your time'
     : step === 'outcome' ? 'How did it go?'
     : step === 'feelings' ? 'How did you feel afterward?'
     : step === 'review' ? 'Did I get that right?'
-    : step === 'saved' ? 'Outcome saved' : 'Do an enjoyable or meaningful activity';
+    : step === 'saved' ? 'Outcome saved' : action ? activityTitle(action.settings) : '';
 
   const footer = !action || loading || step === 'choose' ? null :
     step === 'agreement' ?
-      <Button agent label={attempt?.status === 'draft' ? 'Resume activity →'
-        : action.settings.assignment_kind === 'specific' ? 'Continue with this activity →' : 'Choose an activity →'} onPress={start} /> :
+      <Button agent label={attempt?.status === 'draft' ? 'Resume activity'
+        : action.settings.assignment_kind === 'specific' ? 'Continue with this activity' : 'Choose an activity'} onPress={start} /> :
     step === 'time' ? <>
-      <Button agent label={busy ? 'Saving…' : 'Continue →'} accessibilityLabel="Continue with planned time"
+      <Button agent label={busy ? 'Saving…' : 'Continue'} accessibilityLabel="Continue with planned time"
         disabled={busy || !selection || plannedMinutes === undefined}
         onPress={() => { Keyboard.dismiss(); void saveDraft(); }} />
       <Button agent variant="tertiary" label="No set time" disabled={busy}
         onPress={() => { Keyboard.dismiss(); setPlannedInput(''); void saveDraft(null); }} />
     </> : step === 'ready' ? <>
-      {timerStartedAt === null ? <Button agent label={elapsedSeconds ? 'Restart timer →' : 'Start timer →'}
+      {timerStartedAt === null ? <Button agent label={elapsedSeconds ? 'Restart timer' : 'Start timer'}
         onPress={() => { setElapsedSeconds(0); setTimerStartedAt(Date.now()); }} />
         : <Button agent label="Stop timer" onPress={stopTimer} />}
-      <Button agent label="Tell you how it went" secondary onPress={report} />
+      <Button agent label="Log how it went" secondary onPress={report} />
     </> : step === 'outcome' ?
-      <Button agent label="Continue →" disabled={!outcome || !canSaveDate || actualMinutes === undefined}
+      <Button agent label="Continue" disabled={!outcome || !canSaveDate || actualMinutes === undefined}
         onPress={() => { Keyboard.dismiss(); setStep('feelings'); }} /> :
     step === 'feelings' ?
-      <Button agent label={feelingsAfter.trim() ? 'Continue →' : 'Skip this question →'}
+      <Button agent label={feelingsAfter.trim() ? 'Continue' : 'Skip this question'}
         onPress={() => { Keyboard.dismiss(); setStep('review'); }} /> :
     step === 'review' ? <>
-      <Button agent label={busy ? 'Saving…' : 'Save outcome ✓'} disabled={busy || !outcome || !canSaveDate || actualMinutes === undefined}
+      <Button agent label={busy ? 'Saving…' : 'Save outcome'} disabled={busy || !outcome || !canSaveDate || actualMinutes === undefined}
         onPress={() => void saveOutcome()} />
       <Button agent label="Change outcome" secondary onPress={() => setStep('outcome')} />
     </> : <>
@@ -225,20 +227,24 @@ export function ActivityActionFlow({ actionId, reminderDay, onClose, onStepChang
       <Button agent label="Try another activity" secondary onPress={another} />
     </>;
 
-  return <View style={styles.root}>
+  const summary: AgreedDetail[] = ([
+    ['Activity', selection?.label], ['Outcome', outcome && outcomeLabels[outcome]],
+    ['Activity date', validDate && localCalendarDate(activityDate).toLocaleDateString(undefined, { dateStyle: 'medium' })],
+    ['Planned time', plannedMinutes && `${plannedMinutes} min`], ['Actual time', actualMinutes && `${actualMinutes} min`],
+    ['What happened', howItWent.trim()], ['Afterward', feelingsAfter.trim()],
+  ] as const).flatMap(([label, value]) => value ? [[label, value] as const] : []);
+
+  return <View style={guidedStyles.sheet}>
     <GuidedActionNavigation back={step !== 'agreement' && step !== 'saved' ? {
       label: '‹ Back', accessibilityLabel: 'Back', disabled: busy, onPress: goBack,
     } : undefined} />
-    <ScrollView key={step} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+    <ScrollView key={step} style={guidedStyles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       {loading ? <GuidedActionLoading label="Loading activity" /> : action ? <>
         <Text accessibilityRole="header" style={styles.title}>{title}</Text>
 
         {step === 'agreement' ? <>
-          <Text style={styles.body}>Does this match what you agreed to?</Text>
-          <View style={styles.card}><Text style={styles.active}>Active</Text>
-            <Text style={styles.answer}>{activityAgreementText(action.settings)}</Text>
-            <Text style={styles.hint}>From your session · {action.source_ids.join(', ')}</Text>
-            <Text style={styles.hint}>“{action.source_excerpt}”</Text></View>
+          <GuidedAgreement task={activityAgreementText(action.settings)} excerpt={action.source_excerpt}
+            details={action.settings.assignment_kind === 'specific' ? activityDetails(action.settings) : []} />
 
           {history.some(item => item.status === 'confirmed') ? <View style={styles.card}>
             <Text style={styles.sectionTitle}>Past check-ins</Text>
@@ -275,8 +281,8 @@ export function ActivityActionFlow({ actionId, reminderDay, onClose, onStepChang
 
         {step === 'time' ? <>
           <Text style={styles.body}>{selection?.label}</Text>
-          <Field label="Planned time in minutes" value={plannedInput} onChangeText={setPlannedInput}
-            placeholder="e.g. About 15 minutes" numeric maxLength={4} />
+          <Field label="Planned time in minutes" showLabel value={plannedInput} onChangeText={setPlannedInput}
+            placeholder="e.g. 15" numeric maxLength={4} />
           {plannedMinutes === undefined ? <Text accessibilityRole="alert" style={styles.error}>Enter 1 to 1440 minutes, or leave it blank.</Text> : null}
         </> : null}
 
@@ -287,15 +293,15 @@ export function ActivityActionFlow({ actionId, reminderDay, onClose, onStepChang
         </> : null}
 
         {step === 'outcome' ? <>
-          <Text style={styles.body}>You can tell me what happened and roughly how long it lasted.</Text>
-          <SessionDateTimeFields dark dateOnly dateLabel="Activity date" maximumDate={localCalendarDate(today)} disabled={busy}
-            schedule={{ date: activityDate, time: null }} onChange={({ date }) => setActivityDate(date)} />
-          <Field label="What happened?" showLabel value={howItWent} onChangeText={setHowItWent}
-            placeholder="e.g. I stopped after 5 minutes" multiline maxLength={2000} />
+          <Text style={styles.body}>Choose what fits best. The rest is optional.</Text>
           <View style={styles.choices}>{outcomeOrder.map(value => <Pressable key={value} accessibilityRole="button"
             accessibilityState={{ selected: outcome === value }} onPress={() => setOutcome(value)}
             style={[styles.choice, outcome === value && styles.chosen]}>
             <Text style={styles.choiceText}>{outcomeLabels[value]}</Text></Pressable>)}</View>
+          <SessionDateTimeFields dark dateOnly dateLabel="Activity date" maximumDate={localCalendarDate(today)} disabled={busy}
+            schedule={{ date: activityDate, time: null }} onChange={({ date }) => setActivityDate(date)} />
+          <Field label="What happened?" showLabel value={howItWent} onChangeText={setHowItWent}
+            placeholder="e.g. I stopped after 5 minutes" multiline maxLength={2000} />
           <Field label="About how many minutes?" showLabel value={actualInput} onChangeText={setActualInput}
             placeholder="Optional" numeric maxLength={4} />
           {actualInput.trim() && actualMinutes === undefined ? <Text accessibilityRole="alert" style={styles.error}>Enter 1 to 1440 minutes, or leave it blank.</Text> : null}
@@ -309,19 +315,10 @@ export function ActivityActionFlow({ actionId, reminderDay, onClose, onStepChang
 
         {step === 'review' ? <>
           <Text style={styles.body}>Here’s what I’ll save.</Text>
-          <View style={styles.card}>
-            <View style={styles.summaryRow}><Text style={styles.hint}>Activity</Text><Text style={styles.summaryAnswer}>{selection?.label}</Text></View>
-            <View style={styles.summaryRow}><Text style={styles.hint}>Outcome</Text><Text style={styles.summaryAnswer}>{outcome ? outcomeLabels[outcome] : ''}</Text></View>
-            {validDate ? <View style={styles.summaryRow}><Text style={styles.hint}>Activity date</Text>
-              <Text style={styles.summaryAnswer}>{localCalendarDate(activityDate).toLocaleDateString(undefined, { dateStyle: 'medium' })}</Text></View> : null}
-            {plannedMinutes ? <View style={styles.summaryRow}><Text style={styles.hint}>Planned time</Text><Text style={styles.summaryAnswer}>{plannedMinutes} min</Text></View> : null}
-            {actualMinutes ? <View style={styles.summaryRow}><Text style={styles.hint}>Actual time</Text><Text style={styles.summaryAnswer}>{actualMinutes} min</Text></View> : null}
-            {howItWent.trim() ? <View style={styles.summaryRow}><Text style={styles.hint}>What happened</Text><Text style={styles.summaryAnswer}>{howItWent.trim()}</Text></View> : null}
-            {feelingsAfter.trim() ? <View style={styles.summaryRow}><Text style={styles.hint}>Afterward</Text><Text style={styles.summaryAnswer}>{feelingsAfter.trim()}</Text></View> : null}
-          </View>
+          <AgreedDetails dark details={summary} />
         </> : null}
 
-        {step === 'saved' ? <Text style={styles.answer}>{selection?.label} · {outcome ? outcomeLabels[outcome] : ''}</Text> : null}
+        {step === 'saved' ? <Text style={styles.body}>{selection?.label} · {outcome ? outcomeLabels[outcome] : ''}. You’ll find it in Journey.</Text> : null}
       </> : <Text accessibilityRole="alert" style={styles.error}>{error ?? 'This activity is unavailable.'}</Text>}
       {error && action ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     </ScrollView>
@@ -330,7 +327,6 @@ export function ActivityActionFlow({ actionId, reminderDay, onClose, onStepChang
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
   content: guidedStyles.content,
   link: { color: theme.colors.panelAccent, ...theme.type.secondary, fontWeight: '600' },
   title: guidedStyles.title,
@@ -338,10 +334,7 @@ const styles = StyleSheet.create({
   hint: guidedStyles.caption,
   sectionTitle: { color: theme.colors.panelMuted, ...theme.type.caption, fontWeight: '800' },
   card: guidedStyles.card,
-  active: { alignSelf: 'flex-start', color: '#ACE3C8', backgroundColor: '#2D473D', overflow: 'hidden',
-    borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5, ...theme.type.caption, fontWeight: '800' },
   answer: { color: theme.colors.panelText, ...theme.type.body, fontWeight: '700' },
-  summaryAnswer: { color: theme.colors.panelText, ...theme.type.body, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
   field: { flexShrink: 1, flexGrow: 1, minWidth: 0, gap: theme.spacing.tiny },
   fieldLabel: { ...theme.type.label, color: theme.colors.panelText },
   input: guidedStyles.input,
@@ -356,8 +349,6 @@ const styles = StyleSheet.create({
   choice: guidedStyles.choice,
   chosen: guidedStyles.chosen,
   choiceText: guidedStyles.choiceText,
-  summaryRow: { borderTopWidth: 1, borderTopColor: theme.colors.panelLine, paddingTop: 10,
-    flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   historyRow: { borderTopWidth: 1, borderTopColor: theme.colors.panelLine, paddingTop: 10, gap: 3 },
   error: guidedStyles.error,
 });

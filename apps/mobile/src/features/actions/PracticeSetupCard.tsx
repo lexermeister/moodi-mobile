@@ -1,4 +1,6 @@
 import { ActionReviewButtons, agreementStyles as styles, actionSetupLight as light, type ActionSetupLayout } from './ActionSetupLayout';
+import { practiceDetails } from './actionPresentation';
+import { AgreedDetails } from './AgreedDetails';
 import { practiceSettings, practiceTitle } from './practiceFlowDomain';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
@@ -68,15 +70,10 @@ export function PracticeSetupCard({ candidate, recordingId, draftId, sourceVersi
     <View style={[styles.agreement, layout && light.card]}>
       <Text style={[styles.badge, layout && light.link]}>{status === 'active' ? 'Active' : status === 'not_added' ? 'Not added' : 'Agreed in session'}</Text>
       <Text style={[styles.agreementText, layout && light.text]}>{candidate.exact_task}</Text>
-      {candidate.technique ? <Text style={[styles.body, layout && light.muted]}>{candidate.technique}</Text> : null}
-      {candidate.duration_minutes !== null ? <Text style={[styles.body, layout && light.muted]}>Agreed duration · {candidate.duration_minutes} min</Text> : null}
-      {candidate.repetitions ? <Text style={[styles.body, layout && light.muted]}>{candidate.repetitions}</Text> : null}
-      {candidate.limits ? <Text style={[styles.body, layout && light.muted]}>{candidate.limits}</Text> : null}
-      {layout && candidate.frequency ? <Text style={light.muted}>Frequency · {candidate.frequency}</Text> : null}
-      {layout && candidate.timing ? <Text style={light.muted}>When · {candidate.timing}</Text> : null}
+      <AgreedDetails dark={!layout} details={practiceDetails(candidate)} />
       {onViewSource ? <Pressable accessibilityRole="button" onPress={onViewSource} style={light.sourceButton}>
-        <Text style={[styles.source, layout && light.link]}>View transcript{layout ? '' : ' · ' + candidate.source_ids.join(', ')}</Text>
-      </Pressable> : <Text style={[styles.source, layout && light.link]}>From transcript {candidate.source_ids.join(', ')}</Text>}
+        <Text style={[styles.source, layout && light.link]}>View transcript</Text>
+      </Pressable> : <Text style={[styles.body, layout && light.muted]}>“{candidate.source_excerpt}”</Text>}
     </View>
     {status === 'needs_setup' ? <ActionReviewReminder kind="recurring" rule={reminder} disabled={busy}
       onChange={value => { setReminder(value); setError(null); }} /> : null}

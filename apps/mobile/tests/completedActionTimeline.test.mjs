@@ -85,3 +85,15 @@ test('timeline thoughts show only marked notes from confirmed check-ins, newest 
     ['after'], ['later-thought', 'earlier-thought'], ['before'],
   ]);
 });
+
+test('a session imported later keeps what followed its own day above it', () => {
+  // Held on the 23rd, imported on the 25th. The check-in on the 24th came after the session.
+  const imported = { ...session('imported', '2026-12-25T12:00:00'), sessionDate: '2026-12-23' };
+  const rows = [mood('same-day', '2026-12-23T21:00:00'), mood('day-after', '2026-12-24T21:00:00')];
+  assert.deepEqual(completedActionTimeline([imported], rows, []).map(group => group.map(row => row.id)),
+    [['mood:day-after'], ['mood:same-day']]);
+  // Recorded and saved the same day: the moment it was saved still decides.
+  const recorded = { ...session('recorded', '2026-12-23T15:00:00'), sessionDate: '2026-12-23' };
+  assert.deepEqual(completedActionTimeline([recorded], rows, []).map(group => group.map(row => row.id)),
+    [['mood:day-after', 'mood:same-day'], []]);
+});

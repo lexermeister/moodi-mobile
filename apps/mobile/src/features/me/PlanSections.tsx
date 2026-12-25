@@ -21,7 +21,7 @@ function Tools() {
   const hasCheckIn = Boolean(panel.moodSession || panel.activityActionId || panel.practiceSession || panel.moodOpening);
   return <View style={styles.tools}>
     <TodoRow kind={hasCheckIn ? 'mood' : 'recording'} title={hasCheckIn ? 'Resume check-in' : 'Session recorder'}
-      subtitle={hasCheckIn ? 'Return to your open check-in' : 'Open recording controls'} onPress={() => panel.setOpen(true)} />
+      subtitle={hasCheckIn ? 'Return to your open check-in' : 'Open recording controls'} onPress={() => hasCheckIn ? panel.setOpen(true) : panel.openRecordingPrompt()} />
     <TodoRow kind="session" title="Prepare for your next session"
       subtitle={hasSchedule ? 'Open pre-session insights' : 'Set your session date in Journey'}
       onPress={() => router.navigate(hasSchedule ? '/journey/pre-session-insights' : '/journey')} />

@@ -39,6 +39,12 @@ test('general agreement copy matches the review and check-in dialog', () => {
   'You agreed to make time for one thing you enjoy or find meaningful this week. You can decide what it is when you’re ready.');
 });
 
+test('a specific agreement keeps the session’s own wording', () => {
+  assert.equal(activityAgreementText({ assignment_kind: 'specific', agreed_activity: 'Take a five-minute walk',
+    exact_task: 'Take one five-minute walk after work.', frequency: 'Once', reference_period: null }),
+  'Take one five-minute walk after work.');
+});
+
 test('duration and timer helpers keep optional time distinct from completion', () => {
   assert.equal(parseOptionalMinutes(''), null);
   assert.equal(parseOptionalMinutes('15'), 15);

@@ -1,7 +1,8 @@
 import type { ScheduledReminderDay } from '../reminders/reminderTypes';
 import { Button } from '@/ui/components';
 import { PracticeSummary, practiceStyles } from './PracticeUI';
-import { GuidedActionFooter, GuidedActionLoading, GuidedActionNavigation } from './GuidedActionUI';
+import { practiceDetails } from './actionPresentation';
+import { GuidedActionFooter, GuidedActionLoading, GuidedActionNavigation, GuidedAgreement, guidedStyles } from './GuidedActionUI';
 import { useEffect, useRef, useState } from 'react';
 import { SymbolView } from 'expo-symbols';
 import { AppState, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
@@ -9,7 +10,7 @@ import { getPracticeAction, listPracticeAttempts, savePracticeAttempt } from './
 import { formatElapsed, newActivityAttemptId, outcomeLabels } from './activityFlowDomain';
 import type { ActivityOutcome } from './activityTypes';
 import { MoodScale } from './MoodScale';
-import { newPracticeData, PracticeAttemptWriter, parsePracticeMinutes, practiceTitle, timerSeconds, practiceLogTime } from './practiceFlowDomain';
+import { newPracticeData, PracticeAttemptWriter, parsePracticeMinutes, practiceEntryTitle, practiceTitle, timerSeconds, practiceLogTime } from './practiceFlowDomain';
 import type { PracticeAction, PracticeAttempt, PracticeAttemptData, PracticeStep } from './practiceTypes';
 import { PracticeAttemptDetail } from '../journey/PracticeAttemptDetail';
 
@@ -148,51 +149,45 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
     : step === 'notes' ? 'Anything you noticed?' : 'Did I get that right?';
   const footer = !action ? null :
     step === 'agreement' ?
-      <Button agent label={attempt?.status === 'draft' ? 'Resume practice →'
-        : practiceTitle(action.settings) === 'Practice breathing' ? 'Log breathing practice →' : 'Log relaxation practice →'}
+      <Button agent label={attempt?.status === 'draft' ? 'Resume practice'
+        : practiceTitle(action.settings) === 'Practice breathing' ? 'Log breathing practice' : 'Log relaxation practice'}
         disabled={busy || action.state !== 'active'}
         onPress={() => void go(attempt?.status === 'draft' ? data.current_step : 'choice')} /> :
     step === 'choice' ? <>
-      <Button agent label="Start timer →" disabled={busy} onPress={() => void startTimer()} />
-      <Button agent label="Tell you how it went" secondary disabled={busy} onPress={() => void go('outcome')} />
+      <Button agent label="Start timer" disabled={busy} onPress={() => void startTimer()} />
+      <Button agent label="Log how it went" secondary disabled={busy} onPress={() => void go('outcome')} />
     </> : step === 'timer' ? <>
       <Button agent label={startedAt === null ? 'Resume timer' : 'Pause timer'} disabled={busy}
         onPress={() => startedAt === null ? (setNow(Date.now()), setStartedAt(Date.now())) : void pauseTimer()} />
-      <Button agent label="Stop and tell you how it went →" secondary disabled={busy} onPress={() => void go('outcome', stopped())} />
+      <Button agent label="Stop and log how it went" secondary disabled={busy} onPress={() => void go('outcome', stopped())} />
     </> : step === 'outcome' ?
-      <Button agent label="Continue →" disabled={busy || !data.outcome || parsePracticeMinutes(minutesInput) === undefined}
+      <Button agent label="Continue" disabled={busy || !data.outcome || parsePracticeMinutes(minutesInput) === undefined}
         onPress={() => void go('tension')} /> :
-    step === 'tension' ? <Button agent label="Continue →" disabled={busy} onPress={() => void go('notes')} /> :
-    step === 'notes' ? <Button agent label="Review outcome →" disabled={busy} onPress={() => void go('review')} /> :
+    step === 'tension' ? <Button agent label="Continue" disabled={busy} onPress={() => void go('notes')} /> :
+    step === 'notes' ? <Button agent label="Review outcome" disabled={busy} onPress={() => void go('review')} /> :
       <Button agent label={busy ? 'Saving…' : 'Save outcome'} disabled={busy} onPress={() => {
         void persist({ ...data, current_step: 'review' }, true).then(saved => { if (saved) onClose(); });
       }} />;
-  return <View style={{ flex: 1 }}>
+  return <View style={guidedStyles.sheet}>
     <GuidedActionNavigation
       back={step !== 'agreement' ? { label: '‹ Back', accessibilityLabel: 'Back', disabled: busy,
         onPress: () => void back() } : undefined}
       save={step !== 'agreement' && attempt?.status !== 'confirmed' ? {
         label: 'Save draft', disabled: busy, onPress: () => void close(),
       } : undefined} />
-    <ScrollView key={step} keyboardShouldPersistTaps="handled" contentContainerStyle={practiceStyles.content}>
+    <ScrollView key={step} style={guidedStyles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={practiceStyles.content}>
       {loading ? <GuidedActionLoading label="Loading practice" /> : action ? <>
         <Text accessibilityRole="header" style={practiceStyles.title}>{title}</Text>
         {step === 'agreement' ? <>
-          <Text style={practiceStyles.body}>Does this match what you agreed to?</Text>
-          <View style={practiceStyles.card}><Text style={practiceStyles.badge}>{action.state === 'active' ? 'Active' : 'Paused'}</Text>
-            <Text style={practiceStyles.answer}>{action.settings.exact_task}</Text>
-            {action.settings.technique ? <Text style={practiceStyles.body}>{action.settings.technique}</Text> : null}
-            {action.settings.duration_minutes !== null ? <Text style={practiceStyles.hint}>Agreed duration · {action.settings.duration_minutes} min</Text> : null}
-            {action.settings.repetitions ? <Text style={practiceStyles.hint}>{action.settings.repetitions}</Text> : null}
-            {action.settings.limits ? <Text style={practiceStyles.body}>{action.settings.limits}</Text> : null}
-            <Text style={practiceStyles.link}>From your session · {action.source_ids.join(', ')}</Text>
-            <Text style={practiceStyles.hint}>“{action.source_excerpt}”</Text>
+          {action.state !== 'active' ? <Text style={practiceStyles.body}>This action is paused.</Text> : null}
+          {/* How to do it. When it was agreed for is on the row that opened this. */}
+          <GuidedAgreement task={action.settings.exact_task} details={practiceDetails({ ...action.settings, frequency: null, timing: null })} excerpt={action.source_excerpt}>
             {action.settings.resource_url ? <Pressable accessibilityRole="link" onPress={() => {
               const url = action.settings.resource_url!;
               if (/^https?:\/\//i.test(url)) void Linking.openURL(url).catch(() => setError('Could not open the original resource.'));
             }}><Text style={practiceStyles.link}>Original resource ↗</Text></Pressable> :
               <Text style={practiceStyles.hint}>Your therapist’s recording is not attached. You can log a practice you did on your own.</Text>}
-          </View>
+          </GuidedAgreement>
           {history.some(item => item.status === 'confirmed') ? <View style={practiceStyles.historySection}>
             <Text accessibilityRole="header" style={practiceStyles.historyTitle}>Past entries</Text>
             <View style={practiceStyles.history}>
@@ -220,10 +215,7 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
           {action.settings.duration_minutes !== null ? <Text style={practiceStyles.hint}>Agreed duration · {action.settings.duration_minutes} min{elapsed >= action.settings.duration_minutes * 60 ? ' · Time elapsed' : ''}</Text> : null}
         </> : null}
         {step === 'outcome' ? <>
-          <Text style={practiceStyles.body}>You can tell me what happened and roughly how long it lasted.</Text>
-          <TextInput accessibilityLabel="What happened?" editable={!busy} multiline value={data.notes ?? ''} maxLength={2000}
-            onChangeText={notes => setData({ ...data, notes: notes || null })} placeholder="e.g. I stopped after 5 minutes"
-            placeholderTextColor="#AAA5B5" style={[practiceStyles.input, practiceStyles.multiline]} />
+          <Text style={practiceStyles.body}>Choose what fits best. The rest is optional.</Text>
           <View style={practiceStyles.choices}>
             {(['completed', 'partly_completed', 'skipped', 'stopped_early'] as ActivityOutcome[]).map(outcome => <Pressable key={outcome}
               accessibilityRole="button" disabled={busy} accessibilityState={{ selected: data.outcome === outcome, disabled: busy }}
@@ -231,7 +223,11 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
               style={[practiceStyles.choice, data.outcome === outcome && practiceStyles.chosen, busy && { opacity: 0.5 }]}>
               <Text style={practiceStyles.choiceText}>{outcomeLabels[outcome]}</Text></Pressable>)}
           </View>
-          <Text style={practiceStyles.hint}>How many minutes did you practice? (optional)</Text>
+          <Text style={practiceStyles.label}>What happened?</Text>
+          <TextInput accessibilityLabel="What happened?" editable={!busy} multiline value={data.notes ?? ''} maxLength={2000}
+            onChangeText={notes => setData({ ...data, notes: notes || null })} placeholder="e.g. I stopped after 5 minutes"
+            placeholderTextColor="#AAA5B5" style={[practiceStyles.input, practiceStyles.multiline]} />
+          <Text style={practiceStyles.label}>About how many minutes?</Text>
           <TextInput accessibilityLabel="Actual practice minutes" keyboardType="decimal-pad" editable={!busy} value={minutesInput}
             onChangeText={text => { setMinutesInput(text); const value = parsePracticeMinutes(text); if (value !== undefined) setData({ ...data, actual_minutes: value }); }}
             placeholder="Leave blank if you’re not sure" placeholderTextColor="#AAA5B5" style={practiceStyles.input} />
@@ -256,7 +252,7 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
       {error ? <Text accessibilityRole="alert" style={practiceStyles.error}>{error}</Text> : null}
     </ScrollView>
     {!loading && action ? <GuidedActionFooter>{footer}</GuidedActionFooter> : null}
-    {selectedHistory ? <PracticeAttemptDetail attempt={selectedHistory} onClose={() => setSelectedHistory(null)}
+    {selectedHistory ? <PracticeAttemptDetail attempt={selectedHistory} title={practiceEntryTitle(action?.settings)} onClose={() => setSelectedHistory(null)}
       onEdit={() => { setSelectedHistory(null); edit(selectedHistory); }} /> : null}
   </View>;
 }

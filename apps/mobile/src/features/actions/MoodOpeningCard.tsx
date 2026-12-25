@@ -68,7 +68,8 @@ export function MoodPreparationWait({ preparation, onRetry, onContinueWithoutAI,
 }
 
 const styles = StyleSheet.create({
-  wait: { flex: 1, justifyContent: 'center', padding: theme.spacing.medium, gap: theme.spacing.compact },
+  // Also used inside a content-sized sheet, where a flexible height would collapse.
+  wait: { flexGrow: 1, minHeight: 240, justifyContent: 'center', padding: theme.spacing.medium, gap: theme.spacing.compact },
   preparingWait: { justifyContent: 'flex-start', paddingTop: 32 },
   compactCard: { paddingVertical: theme.spacing.tiny },
   card: { flexShrink: 0, paddingVertical: theme.spacing.small },

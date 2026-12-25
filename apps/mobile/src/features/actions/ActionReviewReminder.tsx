@@ -1,3 +1,4 @@
+import { SymbolView } from 'expo-symbols';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { typography } from '@/ui/components';
@@ -18,7 +19,10 @@ export function ActionReminderRow({ summary, disabled, children }: {
       disabled={disabled} onPress={() => setExpanded(value => !value)} style={styles.row}>
       <Text style={styles.label}>Reminder</Text>
       {summary ? <Text style={typography.caption}>{summary}</Text> : null}
-      <Text aria-hidden style={typography.caption}>{expanded ? '⌃' : '⌄'}</Text>
+      <View aria-hidden>
+        <SymbolView name={expanded ? { ios: 'chevron.up', android: 'expand_less', web: 'expand_less' }
+          : { ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }} size={20} tintColor={theme.colors.muted} />
+      </View>
     </Pressable>
     {expanded ? <View style={styles.content}>{children}</View> : null}
   </View>;
