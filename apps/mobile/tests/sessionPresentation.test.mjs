@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { actionTimeLabel, activeSessionActionCounts, hasSessionTranscript, isProcessing, journalPreview, recordingHandoffState, sessionDate, sessionProcessingMessage, sortedSessions } from '../src/features/journey/sessionPresentation.ts';
+import { actionTimeLabel, activeSessionActionCounts, hasSessionTranscript, isProcessing, journalPreview, recordingHandoffState, sessionDate, sessionProcessingMessage, sortedSessions, summaryFolds } from '../src/features/journey/sessionPresentation.ts';
 import { sessionStage } from '../src/features/journey/sessionStage.ts';
 const recording = (id, overrides = {}) => ({ id, createdAt: '2026-11-13T15:00:00Z', durationMs: 60000, sizeBytes: 100, fileName: `${id}.m4a`, ...overrides });
 test('sorts by session calendar day, breaks ties by capture time, and preserves the library order', () => {
@@ -137,4 +137,15 @@ test('uses actual reflections and distinct task descriptions, avoiding duplicate
   assert.equal(journalPreview({ kind: 'todo', action }, 'Read'), null);
   action.settings.exact_task = 'One chapter on the train.';
   assert.equal(journalPreview({ kind: 'todo', action }, 'Read'), 'One chapter on the train.');
+});
+test('opens every section of a short summary and folds only a long one', () => {
+  const summary = (sections, bullets, length) =>
+    Array.from({ length: sections }, () => ({ bullets: Array.from({ length: bullets }, () => 'x'.repeat(length)) }));
+  // A new summary: five sections of short bullets.
+  assert.equal(summaryFolds(summary(5, 3, 75)), false);
+  // A summary saved before the short layout: six sections and about 385 words.
+  assert.equal(summaryFolds(summary(6, 2, 190)), true);
+  // Two sections were always shown in full, however long.
+  assert.equal(summaryFolds(summary(2, 6, 300)), false);
+  assert.equal(summaryFolds([]), false);
 });
