@@ -5,13 +5,13 @@ import { agreedRhythm } from './actionPresentation';
 import { scheduleSummary } from './actionSchedule';
 import { dayInZone } from './moodSchedule';
 import { isAttemptPending } from './pendingAttempts';
-import { practiceTitle } from './practiceFlowDomain';
+import { practiceDraftLabel, practiceTitle } from './practiceFlowDomain';
 import type { PracticeAction, PracticeAttempt } from './practiceTypes';
 import { useMoodiPanel } from '../shell/MoodiPanel';
 import { useFocusedActionData } from './useFocusedActionData';
 
 function subtitle(action: PracticeAction, latest?: PracticeAttempt): string {
-  if (latest?.status === 'draft') return 'Resume practice';
+  if (latest?.status === 'draft') return practiceDraftLabel(action.settings);
   const { duration_minutes: minutes } = action.settings;
   const schedule = action.schedule;
   const rhythm = schedule ? schedule.date && scheduleSummary({ ...schedule, alert: 'off' }) : agreedRhythm(action.settings);

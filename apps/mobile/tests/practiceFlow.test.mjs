@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { practiceSettings, practiceTitle, parsePracticeMinutes, timerSeconds, practiceSummary, practiceDateLabel, practiceTimeLabel, practiceLogTime } from '../src/features/actions/practiceFlowDomain.ts';
+import { isBreathing, practiceDraftLabel, practiceSettings, practiceTitle, parsePracticeMinutes, timerSeconds, practiceSummary, practiceDateLabel, practiceTimeLabel, practiceLogTime } from '../src/features/actions/practiceFlowDomain.ts';
 import { reviewableActionCandidates } from '../src/features/journey/sessionReviewDomain.ts';
 import { completedActionTimeline } from '../src/features/journey/completedActionTimeline.ts';
 
@@ -120,4 +120,13 @@ test('practice retries never overwrite a conflicting saved outcome', async () =>
     load: async () => ({ ...values, notes: 'Changed elsewhere', revision: 2 }) });
   await assert.rejects(writer.write(values), /Conflict/);
   await assert.rejects(writer.write({ ...values, notes: 'My correction' }), /changed/);
+});
+
+test('an open breathing draft asks for the check-in, and relaxation still resumes', () => {
+  const breathing = { exact_task: 'Two minutes of comfortable breathing', technique: null };
+  const relaxation = { exact_task: 'Repeat muscle relaxation', technique: null };
+  assert.equal(isBreathing(breathing), true);
+  assert.equal(isBreathing(relaxation), false);
+  assert.equal(practiceDraftLabel(breathing), 'Finish check-in');
+  assert.equal(practiceDraftLabel(relaxation), 'Resume practice');
 });
