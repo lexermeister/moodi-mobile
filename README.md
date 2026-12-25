@@ -130,7 +130,8 @@ while open. Dismissing the banner keeps the check-in available on Today.
 Action and session reminders show what the reminder is for, then one line about why it
 matters. The backend writes that line from the approved plan when
 `CONTEXTUAL_REMINDERS_ENABLED=true`. Otherwise it sends neutral wording. Reasons appear only
-inside Moodi. iPhone notifications always say “You have a reminder in Moodi.”
+inside Moodi. iPhone notifications say “You have a reminder in Moodi.” To-do notifications also
+show the name of the To-do.
 
 ### Standalone reminder walkthrough
 
