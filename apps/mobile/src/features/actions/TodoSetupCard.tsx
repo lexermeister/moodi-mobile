@@ -6,6 +6,7 @@ import { ActionScheduleCard } from './ActionScheduleCard';
 import { SavedActionSchedule } from './SavedActionSchedule';
 import { initialSchedule, schedulePayload, scheduleProblem } from './actionSchedule';
 import { ActionReviewButtons, actionSetupLight as light, type ActionSetupLayout } from './ActionSetupLayout';
+import { AgreedTask } from './AgreedTask';
 import { getTodoCandidateResolution, reviewTodoCandidate } from './actionsApi';
 import { todoTitle, type TodoAction, type TodoCandidate } from './todoTypes';
 
@@ -124,7 +125,7 @@ export function TodoSetupCard({ candidate, recordingId, draftId, sourceVersion, 
       </View>
     </> : <>
       <Text style={light.link}>{status === 'active' ? 'Added' : status === 'not_added' ? 'Skipped' : 'Agreed in session'}</Text>
-      {!sameDescription ? <Text style={typography.body}>{description}</Text> :
+      {!sameDescription ? <AgreedTask task={description} /> :
         onViewSource ? <Text style={typography.body}>“{candidate.source_excerpt}”</Text> : null}
     </>}
     {onViewSource ? null : <Text style={typography.body}>“{candidate.source_excerpt}”</Text>}
@@ -158,5 +159,5 @@ const styles = StyleSheet.create({
   label: { color: theme.colors.ink, fontSize: 14, fontWeight: '600' },
   input: { minHeight: 44, padding: 10, color: theme.colors.ink, fontSize: 16,
     borderColor: theme.colors.line, borderWidth: 1, borderRadius: theme.radius.button },
-  description: { minHeight: 88, textAlignVertical: 'top' },
+  description: { minHeight: 200, textAlignVertical: 'top' },
 });

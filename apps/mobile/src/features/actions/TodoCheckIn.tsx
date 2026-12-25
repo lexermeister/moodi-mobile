@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/ui/components';
 import { theme } from '@/ui/theme';
+import { AgreedTask } from './AgreedTask';
 import { GuidedActionFooter, guidedStyles } from './GuidedActionUI';
 import { completeTodo } from './actionsApi';
 import { todoScheduleLabel } from './todoDates';
@@ -38,7 +39,7 @@ export function TodoCheckIn({ action, onSaved }: {
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       {description.toLowerCase().replace(/[.!?]$/, '') !== title.toLowerCase() ?
-        <Text style={styles.body}>{description}</Text> : null}
+        <AgreedTask dark task={description} /> : null}
       {completed ? <Text accessibilityLiveRegion="polite" style={styles.completed}>Completed</Text> :
         schedule ? <Text style={styles.body}>{schedule}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}

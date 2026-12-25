@@ -13,6 +13,18 @@ function details(rows: [string, string | null][]): AgreedDetail[] {
   return rows.flatMap(([label, value]) => value ? [[label, value] as const] : []);
 }
 
+export type TaskLine = { bullet: boolean; label: string | null; text: string };
+
+/** Splits saved task text into lines. "• Before: Note it" becomes a bullet with "Before" as its label. */
+export function taskLines(task: string): TaskLine[] {
+  return task.split(/\r?\n/).flatMap(line => {
+    const [, marker, text] = /^\s*([•-](?=\s|$))?\s*(.*?)\s*$/.exec(line) ?? [];
+    if (!text) return [];
+    const labelled = marker ? /^([^:]{1,30}):\s+(.+)$/.exec(text) : null;
+    return [{ bullet: Boolean(marker), label: labelled?.[1] ?? null, text: labelled?.[2] ?? text }];
+  });
+}
+
 export function activityTitle({ agreed_activity }: Pick<ActivitySettings, 'agreed_activity'>) {
   return present(agreed_activity) ?? 'Do an enjoyable or meaningful activity';
 }
