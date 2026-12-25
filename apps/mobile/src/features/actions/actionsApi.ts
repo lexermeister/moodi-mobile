@@ -1,3 +1,4 @@
+import type { ActionSchedule, ActionScheduleSettings } from './actionSchedule';
 import {
   isRecord, isRecurringReminderCard, isRecurringReminderSettings, isReminderPreferences, isTodoReminderCard, isTodoReminderSettings,
   type ActionReminder, type RecurringReminderRule, type ReminderCategory, type ReminderPreferences, type TodoReminderCard, type TodoReminderRule,
@@ -130,15 +131,16 @@ export async function getTodoCandidateResolution(recordingId: string, candidateI
   throw new ActionsApiError('The Moodi backend returned an invalid To-do review.');
 }
 
-export async function reviewTodoCandidate({ recordingId, candidateId, draftId, sourceVersion, settings, reminder }: {
+export async function reviewTodoCandidate({ recordingId, candidateId, draftId, sourceVersion, settings, reminder, schedule }: {
   recordingId: string; candidateId: string; draftId: string; sourceVersion: string;
   settings: TodoActionSettings | null;
   reminder?: TodoReminderRule;
+  schedule?: ActionSchedule;
 }) {
   const payload = await requestJson(`${todoCandidatePath(recordingId, candidateId)}/review`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ draft_id: draftId, source_version: sourceVersion,
-      disposition: settings ? 'activate' : 'reject', settings, reminder }),
+      disposition: settings ? 'activate' : 'reject', settings, reminder, schedule }),
   });
   const result = payload as { disposition?: unknown; action?: unknown } | null;
   if (result?.disposition === 'activated' && isTodoAction(result.action)) return result.action;
@@ -204,14 +206,15 @@ export async function saveActivityAttempt(actionId: string, attemptId: string,
 }
 
 export async function reviewActivityCandidate({ recordingId, candidateId, draftId, sourceVersion,
-  disposition, settings, reminder }: { recordingId: string; candidateId: string; draftId: string;
+  disposition, settings, reminder, schedule }: { recordingId: string; candidateId: string; draftId: string;
   sourceVersion: string; disposition: 'activate' | 'reject'; settings: ActivitySettings | null;
   reminder?: RecurringReminderRule;
+  schedule?: ActionSchedule;
 }): Promise<{ disposition: 'activated' | 'rejected'; action: ActivityAction | null }> {
   const payload = await requestJson(
     `/recordings/${encodeURIComponent(recordingId)}/action-candidates/${encodeURIComponent(candidateId)}/review`,
     { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ draft_id: draftId, source_version: sourceVersion, disposition, settings, reminder }) },
+      body: JSON.stringify({ draft_id: draftId, source_version: sourceVersion, disposition, settings, reminder, schedule }) },
   );
   if (!payload || typeof payload !== 'object') throw new ActionsApiError('Invalid activity review.');
   const review = payload as { disposition?: unknown; action?: unknown };
@@ -263,6 +266,7 @@ export async function reviewRatingCandidate({
   sourceVersion,
   disposition,
   settings,
+  schedule,
 }: {
   recordingId: string;
   candidateId: string;
@@ -270,6 +274,7 @@ export async function reviewRatingCandidate({
   sourceVersion: string;
   disposition: 'activate' | 'reject';
   settings: RecordRatingActionSettings | null;
+  schedule?: ActionSchedule;
 }): Promise<RatingCandidateReviewResult> {
   const payload = await requestJson(
     `/recordings/${recordingId}/action-candidates/${candidateId}/review`,
@@ -281,6 +286,7 @@ export async function reviewRatingCandidate({
         source_version: sourceVersion,
         disposition,
         settings,
+        schedule,
       }),
     },
   );
@@ -538,6 +544,27 @@ export async function listActionReminderTargets(): Promise<ActionReminderTarget[
   }
 }
 
+function requireActionSchedule(value: unknown): ActionScheduleSettings {
+  if (!isRecord(value) || !(isTodoAction(value.action) || isActivityAction(value.action) ||
+    isPracticeAction(value.action) || isRatingAction(value.action)) ||
+    typeof value.confirmed !== 'boolean' || typeof value.available !== 'boolean' ||
+    typeof value.editable !== 'boolean' || typeof value.category_enabled !== 'boolean' ||
+    typeof value.revision !== 'number') throw new ActionsApiError('Could not read the schedule.');
+  return value as ActionScheduleSettings;
+}
+
+export async function getActionSchedule(actionId: string, signal?: AbortSignal) {
+  return requireActionSchedule(await requestJson(`/actions/${encodeURIComponent(actionId)}/action-schedule`, { signal }));
+}
+
+export async function saveActionSchedule(actionId: string, schedule: ActionSchedule, revision: number) {
+  const result = requireActionSchedule(await requestJson(`/actions/${encodeURIComponent(actionId)}/action-schedule`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ schedule, expected_revision: revision }),
+  }));
+  return result;
+}
+
 export async function getRecurringReminder(actionId: string, signal?: AbortSignal) {
   const value = await requestJson(`/actions/${encodeURIComponent(actionId)}/recurring-reminder`, { signal });
   if (!isRecurringReminderSettings(value)) throw new ActionsApiError('Could not load the reminder.');
@@ -777,14 +804,15 @@ export async function exportRatingEntries(actionId: string, entryIds: string[]):
 }
 
 export async function reviewPracticeCandidate({ recordingId, candidateId, draftId, sourceVersion,
-  disposition, settings, reminder }: { recordingId: string; candidateId: string; draftId: string;
+  disposition, settings, reminder, schedule }: { recordingId: string; candidateId: string; draftId: string;
   sourceVersion: string; disposition: 'activate' | 'reject'; settings: PracticeSettings | null;
   reminder?: RecurringReminderRule;
+  schedule?: ActionSchedule;
 }): Promise<{ disposition: 'activated' | 'rejected'; action: PracticeAction | null }> {
   const payload = await requestJson(
     `/recordings/${encodeURIComponent(recordingId)}/action-candidates/${encodeURIComponent(candidateId)}/review`,
     { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ draft_id: draftId, source_version: sourceVersion, disposition, settings, reminder }) },
+      body: JSON.stringify({ draft_id: draftId, source_version: sourceVersion, disposition, settings, reminder, schedule }) },
   );
   if (!payload || typeof payload !== 'object') throw new ActionsApiError('Invalid practice review.');
   const review = payload as { disposition?: unknown; action?: unknown };

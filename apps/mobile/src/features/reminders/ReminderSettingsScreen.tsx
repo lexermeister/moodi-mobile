@@ -14,10 +14,9 @@ import { useFocusedActionData } from '../actions/useFocusedActionData';
 import { activityTitle } from '../actions/actionPresentation';
 import { practiceTitle } from '../actions/practiceFlowDomain';
 import { IosPushSettings } from './IosPushSettings';
-import { RecurringReminderEditor } from './RecurringReminderEditor';
 import { ReminderToggle } from './ReminderControls';
 import { SessionReminderEditor } from './SessionReminderEditor';
-import { TodoReminderEditor } from './TodoReminderEditor';
+import { SavedActionSchedule } from '../actions/SavedActionSchedule';
 import type { ReminderCategory, ReminderPreferences } from './reminderTypes';
 
 const icons = {
@@ -64,7 +63,7 @@ function ScheduleRow({ title, summary, label = title, icon, expanded, onToggle, 
 }
 
 async function loadCheckInActions() {
-  return (await listRatingActions()).filter(action => isMoodActionEditable(action));
+  return (await listRatingActions()).filter(action => action.schedule ? action.state === 'active' : isMoodActionEditable(action));
 }
 
 export function ReminderSettingsScreen() {
@@ -131,10 +130,7 @@ export function ReminderSettingsScreen() {
     <View style={styles.group}>
       <ScheduleRow key={`mood:${activeMood?.id}:${preferences?.check_ins}`} title="Record mood" icon="mood" summary={moodSummary}
         expanded={expanded === 'mood'} onToggle={() => toggle('mood')}>
-        {setSummary => preferences?.check_ins === false ?
-          <Button label="Resume check-in reminders" secondary disabled={pending !== undefined}
-            onPress={() => void update('check_ins', true)} /> :
-          checkIns.error ? <Button label="Retry check-in schedules" variant="tertiary" onPress={checkIns.retry} /> :
+        {setSummary => checkIns.error ? <Button label="Retry check-in schedules" variant="tertiary" onPress={checkIns.retry} /> :
           checkIns.loading ? <ActivityIndicator accessibilityLabel="Loading check-in schedules" color={theme.colors.accent} /> :
           activeMood ? <>
             {checkIns.data && checkIns.data.length > 1 ? checkIns.data.map(action => {
@@ -145,7 +141,9 @@ export function ReminderSettingsScreen() {
                 <Text style={styles.label}>Record mood · {label}</Text>
               </Pressable>;
             }) : null}
-            <MoodScheduleScreen actionId={activeMood.id} embedded onSummaryChange={setSummary} />
+            {preferences?.check_ins === false ? <Button label="Resume check-in reminders" secondary
+              disabled={pending !== undefined} onPress={() => void update('check_ins', true)} /> : null}
+            <MoodScheduleScreen key={activeMood.id} actionId={activeMood.id} embedded onSummaryChange={setSummary} />
           </> : <Text style={typography.secondary}>Confirm a Record mood action to set a schedule.</Text>}
       </ScheduleRow>
       <View style={styles.divider}>
@@ -179,11 +177,8 @@ export function ReminderSettingsScreen() {
           return <View key={action.id} style={styles.divider}>
             <ScheduleRow preload title={title} label={`Reminder for ${title}`} expanded={expanded === action.id}
               onToggle={() => toggle(action.id)}>
-              {(setSummary, visible) => action.type === 'todo' ?
-                <TodoReminderEditor id={action.id} dueDate={action.settings.due_date} onSummaryChange={setSummary}
-                  categoryEnabled={preferences?.actions} visible={visible} /> :
-                <RecurringReminderEditor action={action} onSummaryChange={setSummary}
-                  categoryEnabled={preferences?.actions} visible={visible} />}
+              {(setSummary, visible) => <SavedActionSchedule id={action.id} onSummaryChange={setSummary}
+                categoryEnabled={preferences?.actions} visible={visible} />}
             </ScheduleRow>
           </View>;
         }) : <Text style={styles.empty}>Confirmed, active actions will appear here.</Text>}

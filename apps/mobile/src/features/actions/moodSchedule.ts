@@ -1,3 +1,4 @@
+import type { ActionSchedule } from './actionSchedule';
 import type { RatingAction, RatingEntry } from './actionTypes';
 
 const weekdayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -21,7 +22,21 @@ export function dayInZone(instant: Date, timeZone: string) {
   return { key: `${value('year')}-${value('month')}-${value('day')}`, weekday: weekdayNames.indexOf(value('weekday')) };
 }
 
+export function occursOn(schedule: ActionSchedule, day: ReturnType<typeof dayInZone>) {
+  const { date, repeat, end_date: end } = schedule;
+  if (!date) return true;
+  if (!repeat) return day.key === date;
+  if (day.key < date || (end && day.key > end)) return false;
+  if (repeat === 'weekdays') return day.weekday < 5;
+  if (repeat === 'weekly') {
+    const first = new Date(`${date}T00:00:00Z`);
+    return (first.getUTCDay() + 6) % 7 === day.weekday;
+  }
+  return true;
+}
+
 export function isMoodActionDue(action: RatingAction, now = new Date()) {
+  if (action.schedule) return action.state === 'active' && occursOn(action.schedule, dayInZone(now, action.schedule.time_zone));
   const zone = action.settings.preferred_time_zone;
   const day = zone ? dayInZone(now, zone) : { key: localDayKey(now), weekday: (now.getDay() + 6) % 7 };
   const end = actionEndDate(action);
@@ -33,12 +48,14 @@ export function isMoodActionDue(action: RatingAction, now = new Date()) {
 }
 
 export function isMoodActionEditable(action: RatingAction, now = new Date()) {
+  if (action.schedule) return action.state === 'active';
   const end = actionEndDate(action);
   return action.state === 'active' && (end === null || moodDayKey(action, now) <= end);
 }
 
 export function moodDayKey(action: RatingAction, now = new Date()) {
-  return action.settings.preferred_time_zone ? dayInZone(now, action.settings.preferred_time_zone).key : localDayKey(now);
+  const zone = action.schedule?.time_zone ?? action.settings.preferred_time_zone;
+  return zone ? dayInZone(now, zone).key : localDayKey(now);
 }
 
 export function hasConfirmedMoodForToday(action: RatingAction, entries: RatingEntry[], now = new Date()) {

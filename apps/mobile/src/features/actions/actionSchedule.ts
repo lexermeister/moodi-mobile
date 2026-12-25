@@ -1,0 +1,166 @@
+import type { MoodCadence, RatingAction, RecordRatingCandidate } from './actionTypes';
+import type { ActivityAction } from './activityTypes';
+import type { PracticeAction } from './practiceTypes';
+import type { TodoAction } from './todoTypes';
+import { EXACT_TIME, suggestedExactTime } from './moodSetup';
+import { suggestedTodoDueDate } from './todoDates';
+import { calendarDateValue, isCalendarDate, localCalendarDate } from '../journey/upcomingSessionDateTime';
+import { reminderDeviceZone, validReminderZone } from '../reminders/actionReminderRules';
+import type { RecurringReminderRule } from '../reminders/reminderTypes';
+import { formatClockTime } from './scheduleFormatting';
+
+type Action = TodoAction | RatingAction | ActivityAction | PracticeAction;
+
+export type ScheduleKind = Action['type'];
+export type AlertChoice = 'off' | 'at' | 'before_15' | 'before_60' | 'before_day' | 'custom' | 'legacy';
+type CustomAlert = { date: string; time: string; time_zone: string };
+export type ActionSchedule = {
+  date: string | null;
+  time: string | null;
+  time_zone: string;
+  repeat: MoodCadence | null;
+  end_date: string | null;
+  alert: AlertChoice;
+  date_only_time: string | null;
+  custom: CustomAlert | null;
+};
+
+export type ActionScheduleSettings = {
+  action: Action;
+  confirmed: boolean;
+  editable: boolean;
+  available: boolean;
+  category_enabled: boolean;
+  revision: number;
+  legacy_alert: RecurringReminderRule | null;
+};
+
+export const frequencyLabels: Record<MoodCadence, string> = { daily: 'Daily', weekdays: 'Weekdays', weekly: 'Weekly' };
+
+export const alertLabels: Record<AlertChoice, string> = {
+  off: 'Off', at: 'At scheduled time', before_15: '15 min before', before_60: '1 hour before',
+  before_day: '1 day before', custom: 'Custom', legacy: 'Existing reminder',
+};
+
+export function alertLabel(choice: AlertChoice, schedule: ActionSchedule) {
+  return choice === 'at' && !schedule.time ? 'On scheduled date' : alertLabels[choice];
+}
+
+export function alertOptions(kind: ScheduleKind, schedule: ActionSchedule, legacy: boolean): AlertChoice[] {
+  const options: AlertChoice[] = ['off', 'at'];
+  if (kind !== 'record_mood') {
+    if (schedule.time) options.push('before_15', 'before_60');
+    options.push('before_day');
+    if (!schedule.repeat) options.push('custom');
+  }
+  if (legacy) options.push('legacy');
+  return options;
+}
+
+export function newSchedule(): ActionSchedule {
+  return { date: null, time: null, time_zone: reminderDeviceZone(), repeat: null,
+    end_date: null, alert: 'off', date_only_time: '09:00', custom: null };
+}
+
+function agreedFrequency(value?: string | null): MoodCadence | null {
+  const rhythm = value?.trim() ?? '';
+  if (/^(?:weekdays|every weekday|on weekdays|monday (?:to|through) friday)[.!]?$/i.test(rhythm)) return 'weekdays';
+  if (/^(?:daily|(?:once )?(?:each|every) day|once a day)[.!]?$/i.test(rhythm)) return 'daily';
+  if (/^(?:weekly|(?:once )?(?:each|every) week|once a week)[.!]?$/i.test(rhythm)) return 'weekly';
+  return null;
+}
+
+export function initialSchedule(kind: ScheduleKind, candidate: { timing: string | null; frequency?: string | null },
+  dates?: { sessionDate?: string | null; fictional?: boolean }) {
+  const timing = candidate.timing;
+  const time = suggestedExactTime(timing);
+  const datePhrase = timing?.replace(/(?:,?\s+at\s+|\s+)(?:(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(?:am|pm)|(?:[01]\d|2[0-3]):[0-5]\d)(?:\s+[A-Za-z]+\/[A-Za-z_]+)?[.!]?$/i, '');
+  const date = suggestedTodoDueDate(datePhrase ?? null, dates);
+  const repeat = kind === 'todo' || !date ? null : agreedFrequency(candidate.frequency);
+  const explicitZone = timing?.match(/\b[A-Za-z]+\/[A-Za-z_]+(?:\/[A-Za-z_]+)?\b/)?.[0];
+  return { ...newSchedule(), date, time: time || null,
+    ...(explicitZone && validReminderZone(explicitZone) ? { time_zone: explicitZone } : {}),
+    repeat: repeat === 'weekdays' && date && [0, 6].includes(localCalendarDate(date).getDay()) ? null : repeat };
+}
+
+export function initialMoodSchedule(candidate: RecordRatingCandidate): ActionSchedule {
+  if (!candidate.source_ids.length) return newSchedule();
+  const schedule = initialSchedule('record_mood', candidate);
+  const date = candidate.start_date ?? schedule.date;
+  const repeat = date ? agreedFrequency(candidate.frequency) : null;
+  const span = candidate.suggested_schedule?.duration_days;
+  let end = candidate.end_date;
+  if (repeat && date && span && !end) {
+    const day = localCalendarDate(date);
+    day.setDate(day.getDate() + span - 1);
+    end = calendarDateValue(day);
+  }
+  return { ...schedule, date, repeat, end_date: repeat ? end : null,
+    time: schedule.time,
+    time_zone: candidate.suggested_schedule?.time_zone ?? schedule.time_zone };
+}
+
+export function savedSchedule({ action, legacy_alert: legacy }: ActionScheduleSettings): ActionSchedule {
+  if (action.schedule) return action.schedule;
+  const empty = newSchedule();
+  if (action.type === 'todo') {
+    const alert = action.reminder;
+    return { ...empty, date: action.settings.due_date,
+      time_zone: alert?.time_zone ?? empty.time_zone,
+      custom: alert ? { date: alert.date, time: alert.time, time_zone: alert.time_zone } : null,
+      alert: alert?.state === 'enabled' ? 'custom' : 'off' };
+  }
+  if (action.type === 'record_mood') {
+    const settings = action.settings;
+    // An inferred start from a prior approved plan is already part of that plan.
+    const date = settings.start_date;
+    const repeat = date && settings.end_date !== date ? settings.cadence ?? 'daily' : null;
+    return { ...empty, date, repeat, end_date: repeat ? settings.end_date : null,
+      time: settings.preferred_check_in_time, time_zone: settings.preferred_time_zone ?? empty.time_zone,
+      alert: action.reminders_enabled && date && settings.preferred_check_in_time ? 'at' : 'off' };
+  }
+  return { ...empty, time_zone: legacy?.time_zone ?? empty.time_zone,
+    alert: legacy?.state === 'enabled' ? 'legacy' : 'off' };
+}
+
+export function scheduleProblem(schedule: ActionSchedule, kind: ScheduleKind) {
+  const { date, time, time_zone: zone, repeat, end_date: end, alert, custom, date_only_time: fallback } = schedule;
+  if (!validReminderZone(zone.trim())) return 'Enter a valid timezone, like Europe/Belgrade.';
+  if (repeat && !date) return 'Choose the first date to repeat this action.';
+  if (repeat === 'weekdays' && date && [0, 6].includes(localCalendarDate(date).getDay())) {
+    return 'Choose a weekday as the first date.';
+  }
+  if (end && date && end < date) return 'End repeat must be on or after the first date.';
+  if (kind === 'record_mood' && end && date && (Date.parse(end) - Date.parse(date)) / 86_400_000 >= 365) {
+    return 'Choose an end date within 365 days of the first check-in.';
+  }
+  if (alert === 'custom') {
+    if (repeat) return 'Choose a relative reminder for a repeating action.';
+    if (!custom || !isCalendarDate(custom.date) || !EXACT_TIME.test(custom.time)) return 'Choose a custom date and time.';
+    return null;
+  }
+  if (alert !== 'off' && alert !== 'legacy') {
+    if (!date) return 'Choose a date for this reminder.';
+    if (!time && (!fallback || alert === 'before_15' || alert === 'before_60')) return 'Choose a time for this reminder.';
+  }
+  return null;
+}
+
+export function schedulePayload(schedule: ActionSchedule): ActionSchedule {
+  const custom = schedule.custom;
+  return { ...schedule, time_zone: schedule.time_zone.trim(),
+    custom: custom && isCalendarDate(custom.date) && EXACT_TIME.test(custom.time) ? custom : null };
+}
+
+export function scheduleDateLabel(date: string) {
+  return new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric',
+    ...(localCalendarDate(date).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
+  }).format(localCalendarDate(date));
+}
+
+export function scheduleSummary(schedule: ActionSchedule) {
+  const when = schedule.date ? scheduleDateLabel(schedule.date) : null;
+  const rhythm = schedule.repeat ? frequencyLabels[schedule.repeat] : null;
+  const alert = schedule.alert !== 'off' ? alertLabel(schedule.alert, schedule) : null;
+  return [when, schedule.time && formatClockTime(schedule.time), rhythm, alert].filter(Boolean).join(' · ') || 'No schedule';
+}

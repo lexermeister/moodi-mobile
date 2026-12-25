@@ -1,3 +1,5 @@
+import type { TodoReminderRule } from '../reminders/reminderTypes';
+import type { ActionSchedule } from './actionSchedule';
 import { isCalendarDate } from '../journey/upcomingSessionDateTime.ts';
 
 type TodoEvidence = {
@@ -22,6 +24,8 @@ export type TodoActionSettings = {
 };
 
 export type TodoAction = TodoEvidence & {
+  schedule?: ActionSchedule;
+  reminder?: TodoReminderRule;
   id: string;
   state: 'active';
   recording_id: string;

@@ -1,3 +1,4 @@
+import type { ActionSchedule } from './actionSchedule';
 import type { ActivityOutcome } from './activityTypes';
 
 export type PracticeSettings = {
@@ -10,6 +11,7 @@ export type PracticeCandidate = Omit<PracticeSettings, 'frequency' | 'reminder_t
   frequency: string | null; source_excerpt: string; source_ids: string[];
 };
 export type PracticeAction = {
+  schedule?: ActionSchedule;
   id: string; type: 'practise_relaxation_breathing'; state: 'active' | 'paused' | 'superseded';
   recording_id: string; transcript_version: string; candidate_id: string;
   source_ids: string[]; source_excerpt: string; settings: PracticeSettings; created_at: string; revision: number;

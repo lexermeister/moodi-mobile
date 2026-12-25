@@ -21,6 +21,7 @@ import {
 } from './actionStatus';
 import { isRatingAction, type RatingAction, type RatingEntry } from './actionTypes';
 import { getRatingMetricPresentation } from './ratingMetrics';
+import { scheduleSummary } from './actionSchedule';
 import { formatActionCadence } from './scheduleFormatting';
 import { TodoActionsSections } from './TodoActionsSections';
 import { isTodoAction, type TodoAction } from './todoTypes';
@@ -62,7 +63,7 @@ function TodayActionCard({ overview }: { overview: ActionOverview }) {
   return (
     <View style={styles.card}>
       <Text style={styles.cardTitle}>{presentation.checkInTitle}</Text>
-      <Text style={styles.schedule}>{formatActionCadence(overview.action.settings)}</Text>
+      <Text style={styles.schedule}>{overview.action.schedule ? scheduleSummary({ ...overview.action.schedule, alert: 'off' }) : formatActionCadence(overview.action.settings)}</Text>
       {todayStatus ? <Text style={styles.todayStatus}>{todayStatus}</Text> : null}
       {overview.action.settings.duration_kind !== 'unscheduled' ? <Text style={styles.progressText}>
         {overview.action.settings.duration_kind === 'ongoing'

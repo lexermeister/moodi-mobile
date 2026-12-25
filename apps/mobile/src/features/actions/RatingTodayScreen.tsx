@@ -25,6 +25,7 @@ import {
   parseRatingScore,
 } from './ratingDomain';
 import { getRatingMetricPresentation } from './ratingMetrics';
+import { scheduleSummary } from './actionSchedule';
 import { formatActionCadence } from './scheduleFormatting';
 import { useRatingActionDetail } from './useRatingActionDetail';
 
@@ -383,7 +384,7 @@ export function RatingTodayScreen({ actionId, entryId }: Props) {
       <View style={styles.actionMeta}>
         <Text accessibilityRole="header" style={styles.actionTitle}>{presentation.checkInTitle}</Text>
         <Text style={styles.supportingText}>
-          {formatActionCadence(action.settings)}
+          {action.schedule ? scheduleSummary({ ...action.schedule, alert: 'off' }) : formatActionCadence(action.settings)}
           {action.settings.duration_kind === 'unscheduled' ? '' : action.settings.duration_kind === 'ongoing'
             ? ` · Day ${progress.dayNumber}`
             : ` · Day ${progress.dayNumber} of ${action.settings.duration_days}`}

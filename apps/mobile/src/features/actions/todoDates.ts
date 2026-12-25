@@ -1,4 +1,4 @@
-import { calendarDateValue, isCalendarDate, localCalendarDate } from '../journey/upcomingSessionDateTime.ts';
+import { calendarDateValue, isCalendarDate, localCalendarDate, sessionTimeLabel } from '../journey/upcomingSessionDateTime.ts';
 import type { TodoAction } from './todoTypes';
 
 const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -53,5 +53,9 @@ export function todoDueDateLabel(date: string) {
 
 export function todoScheduleLabel(action: TodoAction) {
   const { due_date: dueDate } = action.settings;
+  if (action.schedule) {
+    const time = action.schedule.time ? sessionTimeLabel(action.schedule.time) : null;
+    return [dueDate && `Due ${todoDueDateLabel(dueDate)}`, time].filter(Boolean).join(' · ') || undefined;
+  }
   return dueDate ? `Due ${todoDueDateLabel(dueDate)}` : action.agreed_timing ?? undefined;
 }

@@ -4,9 +4,9 @@ import { AgreedDetails } from './AgreedDetails';
 import { practiceSettings, practiceTitle } from './practiceFlowDomain';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { initialRecurringReminder, validRecurringReminder } from '../reminders/actionReminderRules';
-import { RecurringReminderEditor } from '../reminders/RecurringReminderEditor';
-import { ActionReminderRow, ActionReviewReminder } from './ActionReviewReminder';
+import { ActionScheduleCard } from './ActionScheduleCard';
+import { SavedActionSchedule } from './SavedActionSchedule';
+import { initialSchedule, schedulePayload, scheduleProblem } from './actionSchedule';
 import { getPracticeCandidateResolution, reviewPracticeCandidate } from './actionsApi';
 import type { PracticeAction, PracticeCandidate } from './practiceTypes';
 
@@ -23,8 +23,8 @@ export function PracticeSetupCard({ candidate, recordingId, draftId, sourceVersi
     recordingId && draftId && sourceVersion ? 'loading' : 'error');
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<PracticeAction | null>(null);
-  const [reminder, setReminder] = useState(() => initialRecurringReminder(candidate.frequency, candidate.timing));
-  const reminderReady = reminder.state !== 'enabled' || validRecurringReminder(reminder);
+  const [schedule, setSchedule] = useState(() => initialSchedule('practise_relaxation_breathing', candidate));
+  const scheduleReady = !scheduleProblem(schedule, 'practise_relaxation_breathing');
   const submitting = useRef(false);
   const [error, setError] = useState<string | null>(
     recordingId && draftId && sourceVersion ? null : 'Refresh this session before reviewing the action.');
@@ -43,14 +43,14 @@ export function PracticeSetupCard({ candidate, recordingId, draftId, sourceVersi
 
   async function submit(disposition: 'activate' | 'reject') {
     if (!recordingId || !draftId || !sourceVersion || submitting.current) return;
-    if (disposition === 'activate' && !reminderReady) return;
+    if (disposition === 'activate' && !scheduleReady) return;
     submitting.current = true;
     setBusy(true); setError(null);
     const settings = disposition === 'activate' ? practiceSettings(candidate) : null;
     try {
       const result = await reviewPracticeCandidate({ recordingId, candidateId: candidate.id,
         draftId, sourceVersion, disposition, settings,
-        reminder: disposition === 'activate' && reminder.state === 'enabled' ? reminder : undefined });
+        schedule: disposition === 'activate' ? schedulePayload(schedule) : undefined });
       setAction(result.action);
       const nextStatus = result.disposition === 'activated' ? 'active' : 'not_added';
       setStatus(nextStatus);
@@ -70,17 +70,17 @@ export function PracticeSetupCard({ candidate, recordingId, draftId, sourceVersi
     <View style={[styles.agreement, layout && light.card]}>
       <Text style={[styles.badge, layout && light.link]}>{status === 'active' ? 'Active' : status === 'not_added' ? 'Not added' : 'Agreed in session'}</Text>
       <Text style={[styles.agreementText, layout && light.text]}>{candidate.exact_task}</Text>
-      <AgreedDetails dark={!layout} details={practiceDetails(candidate)} />
+      <AgreedDetails dark={!layout} details={practiceDetails(candidate).filter(([label]) => !['When', 'Frequency'].includes(label))} />
       {onViewSource ? <Pressable accessibilityRole="button" onPress={onViewSource} style={light.sourceButton}>
         <Text style={[styles.source, layout && light.link]}>View transcript</Text>
       </Pressable> : <Text style={[styles.body, layout && light.muted]}>“{candidate.source_excerpt}”</Text>}
     </View>
-    {status === 'needs_setup' ? <ActionReviewReminder kind="recurring" rule={reminder} disabled={busy}
-      onChange={value => { setReminder(value); setError(null); }} /> : null}
-    {status === 'active' && action ? <ActionReminderRow><RecurringReminderEditor action={action} /></ActionReminderRow> : null}
+    {status === 'needs_setup' ? <ActionScheduleCard kind="practise_relaxation_breathing" value={schedule} disabled={busy}
+      onChange={value => { setSchedule(value); setError(null); }} /> : null}
+    {status === 'active' && action ? <SavedActionSchedule id={action.id} /> : null}
     {status === 'needs_setup' && !layout ? <>
       <View style={styles.buttons}>
-        <Pressable accessibilityRole="button" disabled={busy || !reminderReady}
+        <Pressable accessibilityRole="button" disabled={busy || !scheduleReady}
           onPress={() => void submit('activate')} style={styles.primary}>
           <Text style={styles.primaryText}>{busy ? 'Saving…' : 'Activate'}</Text>
         </Pressable>
@@ -94,6 +94,6 @@ export function PracticeSetupCard({ candidate, recordingId, draftId, sourceVersi
     {error ? <Text accessibilityRole="alert" style={[styles.error, layout && light.error]}>{error}</Text> : null}
   </View>;
   return layout ? layout(content, status === 'needs_setup'
-    ? <ActionReviewButtons busy={busy} canAdd={reminderReady} onAdd={() => void submit('activate')} onSkip={() => void submit('reject')} />
+    ? <ActionReviewButtons busy={busy} canAdd={scheduleReady} onAdd={() => void submit('activate')} onSkip={() => void submit('reject')} />
     : undefined) : content;
 }

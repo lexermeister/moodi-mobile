@@ -1,3 +1,5 @@
+import type { ActionSchedule } from './actionSchedule';
+import { dayInZone, occursOn } from './moodSchedule.ts';
 import type { ActivityOutcome } from './activityTypes';
 
 type Attempt = {
@@ -30,9 +32,16 @@ export function isAttemptPending(
   { frequency, timing }: { frequency: string | null; timing: string | null },
   attempts: readonly Attempt[],
   now = new Date(),
+  schedule?: ActionSchedule,
 ) {
   if (attempts.some(attempt => attempt.status === 'draft')) return true;
   const confirmed = attempts.filter(attempt => attempt.status === 'confirmed');
+  if (schedule) {
+    if (!schedule.date) return confirmed.length === 0;
+    const today = dayInZone(now, schedule.time_zone);
+    return occursOn(schedule, today) && !confirmed.some(attempt =>
+      (attempt.relevant_date ?? dayInZone(new Date(attempt.created_at), schedule.time_zone).key) === today.key);
+  }
   if (isOneTime(frequency) && confirmed.some(attempt => attempt.outcome === 'completed')) return false;
   if (severalTimesADay(`${frequency ?? ''} ${timing ?? ''}`)) return true;
   const today = localDay(now);
