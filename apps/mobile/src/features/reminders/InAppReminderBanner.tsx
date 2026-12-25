@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { theme } from '@/ui/theme';
 import { useInAppReminders } from './InAppReminderProvider';
 
-function ReminderCard({ text, title, openLabel, top }: { text: string; title: string; openLabel: string; top?: number }) {
+function ReminderCard({ text, context, title, openLabel, top }: { text: string; context?: string; title: string; openLabel: string; top?: number }) {
   const { opening, error, dismiss, open } = useInAppReminders();
   const [arrival] = useState(() => new Animated.Value(0));
 
@@ -22,17 +22,14 @@ function ReminderCard({ text, title, openLabel, top }: { text: string; title: st
     return () => { active = false; animation.stop(); };
   }, [arrival]);
 
-  useEffect(() => {
-    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(`${title}. ${text}`);
-  }, [text, title]);
-
   return <Animated.View style={[styles.banner, top === undefined && styles.inline, { top, opacity: arrival,
     transform: [{ translateY: arrival.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }] }]}>
     <View style={styles.icon}><MoodiWave width={24} color={theme.colors.accent} /></View>
     <View style={styles.copy}>
       <View accessibilityLiveRegion="polite">
         <Text style={styles.title}>{title}</Text>
-        <Text style={styles.message}>{text}</Text>
+        <Text style={[styles.message, context !== undefined && styles.subject]}>{text}</Text>
+        {context !== undefined ? <Text style={styles.message}>{context}</Text> : null}
       </View>
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       <Pressable accessibilityRole="button" accessibilityLabel={openLabel}
@@ -50,7 +47,7 @@ function ReminderCard({ text, title, openLabel, top }: { text: string; title: st
 
 export function InAppReminderBanner({ top }: { top?: number }) {
   const { banner } = useInAppReminders();
-  return banner ? <ReminderCard key={banner.key} text={banner.text} title={banner.title} openLabel={banner.openLabel} top={top} /> : null;
+  return banner ? <ReminderCard key={banner.key} text={banner.text} context={banner.context} title={banner.title} openLabel={banner.openLabel} top={top} /> : null;
 }
 
 const styles = StyleSheet.create({
@@ -69,6 +66,7 @@ const styles = StyleSheet.create({
   copy: { flex: 1, minWidth: 0 },
   title: { ...theme.type.card, color: theme.colors.ink },
   message: { marginTop: theme.spacing.tiny, ...theme.type.secondary, color: theme.colors.muted },
+  subject: { color: theme.colors.ink },
   error: { marginTop: theme.spacing.tiny, ...theme.type.caption, color: theme.colors.error },
   open: { minHeight: theme.control.target, alignSelf: 'flex-start', justifyContent: 'center' },
   openText: { ...theme.type.label, color: theme.colors.accent },
