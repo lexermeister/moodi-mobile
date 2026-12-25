@@ -67,12 +67,11 @@ export function MoodScale({
       <View style={styles.heading} aria-hidden>
         <View style={styles.headingCopy}>
           <Text style={[styles.label, { color: palette.text }]}>{label}</Text>
-          {value === null ? <Text style={[styles.caption, { color: palette.muted }]}>Not rated</Text> : null}
         </View>
-        <View style={styles.readout}>
-          <Text style={[styles.score, prominent && styles.prominentScore, { color: palette.accent }]}>{value ?? '—'}</Text>
+        {value === null ? <Text style={[styles.caption, { color: palette.muted }]}>Not rated</Text> : <View style={styles.readout}>
+          <Text style={[styles.score, prominent && styles.prominentScore, { color: palette.accent }]}>{value}</Text>
           <Text style={[styles.outOf, { color: palette.muted }]}>/ {SCORE_MAX}</Text>
-        </View>
+        </View>}
       </View>
       {description ? <Text style={[styles.description, { color: palette.muted }]}>{description}</Text> : null}
 
@@ -155,7 +154,8 @@ export function MoodScale({
 const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 19, paddingHorizontal: 14, paddingVertical: 12 },
   prominent: { borderRadius: 22, paddingHorizontal: 16, paddingVertical: 16 },
-  heading: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  // Tall enough for the score, so rating does not move the slider under the finger.
+  heading: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   headingCopy: { flex: 1, gap: 3 },
   label: { fontSize: 15, fontWeight: '700' },
   description: { fontSize: 14, lineHeight: 20, marginTop: 5 },

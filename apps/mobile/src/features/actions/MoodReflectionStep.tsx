@@ -5,8 +5,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { prepareMoodReflection } from './actionsApi';
 import type { RatingEntryValues } from './actionTypes';
-import { MoodOpeningCard } from './MoodOpeningCard';
-import { formatMoodOpening, type MoodPreparation } from './moodPreparationDomain';
+import { formatMoodOpening } from './moodPreparationDomain';
 import { MoodResponseDots } from './MoodPreparationCloud';
 import { captureReflectionDraft, type MoodReflection } from './moodReflectionDomain';
 import { MEASUREMENTS, type MoodDraftWriter } from './moodWizardDomain';
@@ -34,7 +33,6 @@ type Props = {
   initial?: MoodReflection | null;
   timeZone: string;
   ratingPrompt: string;
-  preparation: MoodPreparation | null | undefined;
   manual: boolean;
   locked: boolean;
   error: string | null;
@@ -43,7 +41,7 @@ type Props = {
 };
 
 export function MoodReflectionStep({
-  actionId, entryId, writer, values, initial, timeZone, preparation, ratingPrompt, manual, locked, error, update, onReview,
+  actionId, entryId, writer, values, initial, timeZone, ratingPrompt, manual, locked, error, update, onReview,
 }: Props) {
   const [cached] = useState(initial);
   const [reflection, setReflection] = useState<MoodReflection | null | undefined>(cached ?? undefined);
@@ -129,22 +127,23 @@ export function MoodReflectionStep({
   }
 
   return <>
-    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}
+    <ScrollView ref={scroll} style={guidedStyles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}
       onScroll={({ nativeEvent: { contentOffset, layoutMeasurement, contentSize } }) => {
         followReply.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 64;
       }}
       scrollEventThrottle={100}
       onContentSizeChange={() => { if (followReply.current) scroll.current?.scrollToEnd({ animated: false }); }}>
-      <MoodOpeningCard preparation={preparation} timeZone={timeZone} compact />
-      <Text accessibilityRole="header" style={guidedStyles.title}>{ratingPrompt}</Text>
-      <View style={styles.ratings}>
-        {ratings.map(([label, score]) => score == null ? null :
-          <View key={label} style={styles.rating}><Text style={styles.ratingText}>{label} <Text style={styles.ratingScore}>{score}</Text></Text></View>)}
+      <View style={styles.turn}>
+        <Text style={guidedStyles.secondary}>{ratingPrompt}</Text>
+        <View style={styles.ratings}>
+          {ratings.map(([label, score]) => score == null ? null :
+            <View key={label} style={styles.rating}><Text style={styles.ratingText}>{label} <Text style={styles.ratingScore}>{score}</Text></Text></View>)}
+        </View>
       </View>
       {values.context ? <View style={styles.answer}><Text style={styles.answerText}>{values.context}</Text></View> : null}
       {answers.map((turn, index) => <View key={turn.question_id ?? index} style={styles.turn}>
         {turn.question ? <Text accessibilityLabel={`Moodi. ${formatMoodOpening(turn.question, timeZone)}`}
-          style={styles.question}>{formatMoodOpening(turn.question, timeZone)}</Text> : null}
+          style={guidedStyles.secondary}>{formatMoodOpening(turn.question, timeZone)}</Text> : null}
         <View style={styles.answer}><Text accessibilityLabel={`You. ${turn.answer}`} style={styles.answerText}>{turn.answer}</Text></View>
       </View>)}
       {pending ? <ReflectionWait key={retryCount} startedAt={reflection?.started_at} saving={savingDraft} /> : null}
@@ -163,7 +162,7 @@ export function MoodReflectionStep({
       {complete ? <Text accessibilityLiveRegion="polite" style={styles.closing}>
         Thanks for sharing. We can leave it there.
       </Text> : null}
-      {question ? <Text accessibilityLiveRegion="polite" style={styles.question}>
+      {question ? <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.question}>
         {question}
       </Text> : null}
       {question || canAddNote ? <View style={styles.inputRow}>
@@ -222,7 +221,8 @@ const styles = StyleSheet.create({
   failure: { gap: 1 },
   secondaryText: { color: theme.colors.panelMuted, fontSize: 13, lineHeight: 20 },
   turn: { gap: 8 },
-  question: { ...theme.type.body, color: theme.colors.panelText },
+  // The question being asked now leads. Answered ones step back to supporting text.
+  question: { ...theme.type.section, color: theme.colors.panelText },
   inputRow: { flexDirection: 'row', alignItems: 'stretch', gap: theme.spacing.small },
   input: { ...guidedStyles.input, maxHeight: 146, textAlignVertical: 'top' },
   reply: { flex: 1, minWidth: 0 },

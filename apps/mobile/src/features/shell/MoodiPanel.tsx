@@ -23,13 +23,6 @@ import { RecordingWaveform } from './RecordingWaveform';
 import type { MoodiDockMotion } from './useMoodiDockMotion';
 
 type MoodSession = { action: RatingAction; draft?: RatingEntry; reminder?: MoodReminder };
-const activityDialogHeights: Record<ActivityFlowStep, number> = {
-  agreement: 480, choose: 580, time: 430, ready: 440,
-  outcome: 600, feelings: 430, review: 620, saved: 360,
-};
-const practiceDialogHeights: Record<PracticeFlowStep, number> = {
-  agreement: 480, choice: 420, timer: 420, outcome: 530, tension: 640, notes: 480, review: 560,
-};
 type PanelState = {
   practiceSession: { actionId: string; attemptId?: string; reminderDay?: ScheduledReminderDay } | null;
   practiceStep: PracticeFlowStep;
@@ -156,7 +149,7 @@ export function useMoodiPanel() {
   return value;
 }
 export function MoodiPanel({ motion }: { motion: MoodiDockMotion }) {
-  const { practiceSession, practiceStep, setPracticeStep, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityReminderDay, activityStep, setActivityStep,
+  const { practiceSession, setPracticeStep, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt, moodSession, activityActionId, activityReminderDay, setActivityStep,
     todoAction, clearPanelFlow, todoSaved, moodOpening, moodOpenError } = useMoodiPanel();
   const library = useSharedRecordingLibrary();
   const { finishedRecordingId, recordingSaveFailed } = library;
@@ -249,15 +242,13 @@ export function MoodiPanel({ motion }: { motion: MoodiDockMotion }) {
         bottom: Math.max(dock.launcherBottom, keyboardHeight + theme.spacing.small),
       }]}>
       <Animated.View pointerEvents={open ? 'auto' : 'none'} style={[styles.panelReveal, motion.sheet, !present && styles.hidden]}>
-        {practiceSession ? <View style={[styles.moodPanel, styles.activityPanel,
-          { height: practiceDialogHeights[practiceStep] }]}>
+        {practiceSession ? <View style={styles.guidedPanel}>
           <PracticeActionFlow key={`${practiceSession.actionId}:${practiceSession.attemptId ?? practiceSession.reminderDay?.local_date ?? 'new'}`}
             actionId={practiceSession.actionId} initialAttemptId={practiceSession.attemptId} reminderDay={practiceSession.reminderDay}
             onClose={finishCheckIn} onSaved={practiceSaved} onStepChange={setPracticeStep} />
-        </View> : moodSession ? <View style={styles.moodPanel}>
+        </View> : moodSession ? <View style={styles.guidedPanel}>
           <MoodEntryWizard key={moodSession.draft?.id ?? moodSession.action.id} action={moodSession.action} draft={moodSession.draft!} onClose={finishCheckIn} />
-        </View> : activityActionId ? <View style={[styles.moodPanel, styles.activityPanel,
-          { height: activityDialogHeights[activityStep] }]}>
+        </View> : activityActionId ? <View style={styles.guidedPanel}>
           <ActivityActionFlow key={`${activityActionId}:${activityReminderDay?.local_date ?? "new"}`} actionId={activityActionId} reminderDay={activityReminderDay}
             onClose={finishCheckIn} onStepChange={setActivityStep} />
         </View> : todoAction ? <View style={[styles.panel, styles.todoPanel]}>
@@ -315,13 +306,11 @@ const styles = StyleSheet.create({
     paddingBottom: theme.spacing.small, width: '100%', flexShrink: 1, minHeight: 0,
     borderWidth: 1, borderColor: theme.colors.panelLine, shadowColor: theme.colors.ink, shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.22, shadowRadius: 16, elevation: 10 },
-  moodPanel: { flexShrink: 1, minHeight: 0, backgroundColor: theme.colors.panel, borderRadius: theme.radius.sheet,
-    width: '100%', maxWidth: 420, height: 604, maxHeight: '100%', overflow: 'hidden',
-    borderWidth: 1, borderColor: theme.colors.panelLine },
+  // Sized by its step. No minimum here: with the keyboard up on a small phone it must still fit between them.
+  guidedPanel: { flexShrink: 1, minHeight: 0, backgroundColor: theme.colors.panel, borderRadius: theme.radius.sheet,
+    width: '100%', overflow: 'hidden', borderWidth: 1, borderColor: theme.colors.panelLine,
+    shadowColor: theme.colors.ink, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.22, shadowRadius: 16, elevation: 10 },
   scroller: { flexGrow: 0, flexShrink: 1 },
-  activityPanel: {
-    shadowColor: '#19151F', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.26,
-    shadowRadius: 18, elevation: 10 },
   todoPanel: { padding: 0, paddingBottom: 0 },
   hidden: { display: 'none' },
   link: { ...theme.type.label, color: theme.colors.panelAccent },
