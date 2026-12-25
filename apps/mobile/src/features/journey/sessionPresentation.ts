@@ -1,6 +1,9 @@
 import { capturedEntryDate } from '../actions/moodEntryPresentation.ts';
+import type { listActions } from '../actions/actionsApi';
 import type { JourneyActionEntry } from './completedActionTimeline';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
+import { currentSavedSummary } from '../recordings/sessionInsightsReviewTypes.ts';
+import type { TherapistReview } from './therapistReviewApi';
 
 // Bound the excerpt for screen readers too. The row fits it to one line at the available width.
 const previewLength = 42;
@@ -74,13 +77,42 @@ export function sessionDateLabel(date: Date) {
   });
 }
 export function sessionStatus(recording: RecordingMetadata) {
-  if (isProcessing(recording)) return 'Processing';
+  if (isProcessing(recording) || recording.processingStatus === 'local') return 'Processing';
   if (recording.processingStatus === 'failed') return 'Needs retry';
   if (recording.sessionInsights?.result.status === 'insufficient_source') return 'Limited summary';
-  if (recording.sessionInsightsReview?.status === 'reviewed' && recording.sessionInsightsReview.draft_id === recording.sessionInsights?.draft_id &&
-      recording.sessionInsightsReview.source_version === recording.sessionInsights?.source_version) return 'Reviewed';
-  if (recording.sessionInsights) return 'Ready to review';
+  if (currentSavedSummary(recording)?.status === 'reviewed') return 'Summary reviewed';
+  if (recording.sessionInsights?.result.status === 'draft') return 'Summary draft';
   return 'Saved';
+}
+
+export function therapistReviewLabel(recording: RecordingMetadata, review?: TherapistReview | null) {
+  const summary = currentSavedSummary(recording);
+  if (!recording.demoCase || summary?.status !== 'reviewed' || !review?.version ||
+      review.draft_id !== summary.draft_id || review.summary_revision !== (summary.revision ?? 1)) return;
+  switch (review.status) {
+    case 'pending': return 'Awaiting demo therapist';
+    case 'approved': return 'Demo therapist approved';
+    case 'rejected': return 'Demo therapist rejected';
+    case 'expired': return 'Review link expired';
+    case 'revoked': return 'Review link revoked';
+    case 'changed': return 'New review needed';
+  }
+}
+
+export function activeSessionActionCounts(
+  recordings: RecordingMetadata[], actions: Awaited<ReturnType<typeof listActions>>,
+) {
+  const sources = new Map(recordings.flatMap(recording =>
+    recording.backendRecordingId && recording.sessionInsights?.source_version
+      ? [[recording.backendRecordingId, recording.sessionInsights.source_version] as const] : []));
+  const counts = new Map<string, number>();
+  for (const action of actions) {
+    const id = action.recording_id;
+    if (action.state !== 'active' || sources.get(id) !== action.transcript_version ||
+        !action.transcript_version || (action.type === 'todo' && action.completed_at)) continue;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return counts;
 }
 export function isProcessing(recording: RecordingMetadata) {
   return ['uploading', 'transcribing', 'ready_for_insights', 'generating_insights']

@@ -13,8 +13,9 @@ export function useTherapistReview(recordingId: string | undefined, sessionVersi
 
   useFocusEffect(useCallback(() => {
     if (!key || !recordingId) return;
+    const web = typeof window !== 'undefined' && typeof document !== 'undefined';
     function refresh() {
-      if (!recordingId || document.visibilityState === 'hidden') return;
+      if (!recordingId || (web && document.visibilityState === 'hidden')) return;
       inFlight.current?.abort();
       const controller = new AbortController();
       inFlight.current = controller;
@@ -32,14 +33,18 @@ export function useTherapistReview(recordingId: string | undefined, sessionVersi
     }
     refreshFocused.current = refresh;
     refresh();
-    window.addEventListener('focus', refresh);
-    document.addEventListener('visibilitychange', refresh);
+    if (web) {
+      window.addEventListener('focus', refresh);
+      document.addEventListener('visibilitychange', refresh);
+    }
     return () => {
       refreshFocused.current = null;
       inFlight.current?.abort();
       inFlight.current = null;
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', refresh);
+      if (web) {
+        window.removeEventListener('focus', refresh);
+        document.removeEventListener('visibilitychange', refresh);
+      }
     };
   }, [key, recordingId]));
 
