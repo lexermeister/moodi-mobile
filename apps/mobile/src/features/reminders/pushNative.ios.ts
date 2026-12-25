@@ -56,11 +56,14 @@ Notifications.setNotificationHandler({
   },
 });
 
-/** Shows what a reminder looks like. Resolves to false when notifications are not allowed. */
+/** Shows what a reminder looks like on this iPhone. Resolves to false when notifications are not allowed. */
 export async function sendTestReminder() {
   if (!notificationsAllowed(await getPushPermissions())) return false;
+  const details = await getPushDevice(installation()).then(device => device.details, () => false);
   await Notifications.scheduleNotificationAsync({
-    content: { title: 'Time for your check-in', body: 'Take a moment to reflect on how your day has been.' },
+    content: details
+      ? { title: 'Time for your check-in', body: 'Take a moment to reflect on how your day has been.' }
+      : { title: 'Moodi', body: 'You have a reminder in Moodi.' },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 2 },
   });
   return true;

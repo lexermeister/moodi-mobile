@@ -1,6 +1,6 @@
 import type { ActionSchedule, ActionScheduleSettings } from './actionSchedule';
 import {
-  isRecord, isRecurringReminderCard, isRecurringReminderSettings, isReminderPreferences, isTodoReminderCard, isTodoReminderSettings, readSessionReminder,
+  isRecord, isRecurringReminderCard, isRecurringReminderSettings, isReminderPreferences, isTodoReminderCard, isTodoReminderSettings, readPushDevice, readSessionReminder,
   type ActionReminder, type RecurringReminderRule, type ReminderCategory, type ReminderPreferences, type SessionReminderCard, type TodoReminderCard, type TodoReminderRule,
 } from '../reminders/reminderTypes';
 import { workspaceApiUrl, moodiFetch } from '../demo/workspaceSession';
@@ -589,11 +589,17 @@ export async function saveRecurringReminder(actionId: string, rule: RecurringRem
 }
 
 export async function getPushDevice(id: string, signal?: AbortSignal) {
-  const value = await requestJson(`/reminders/push/devices/${encodeURIComponent(id)}`, { signal });
-  if (!isRecord(value) || typeof value.available !== 'boolean' || typeof value.registered !== 'boolean') {
-    throw new ActionsApiError('Could not load iPhone push settings.');
-  }
-  return { available: value.available, registered: value.registered };
+  const device = readPushDevice(await requestJson(`/reminders/push/devices/${encodeURIComponent(id)}`, { signal }));
+  if (!device) throw new ActionsApiError('Could not load iPhone push settings.');
+  return device;
+}
+
+export async function setPushDetails(id: string, enabled: boolean) {
+  const device = readPushDevice(await requestJson(`/reminders/push/devices/${encodeURIComponent(id)}/details`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+  }));
+  if (!device) throw new ActionsApiError('Could not save iPhone push settings.');
+  return device;
 }
 
 export async function registerPushDevice(id: string, token: string, renewOnly = false) {

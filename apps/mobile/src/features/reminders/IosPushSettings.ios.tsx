@@ -1,18 +1,21 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { AppState, Linking, StyleSheet, Switch, Text, View } from 'react-native';
+import { AppState, Linking, Text } from 'react-native';
 import { Button, Card, typography } from '@/ui/components';
-import { theme } from '@/ui/theme';
-import { getPushDevice, unregisterPushDevice } from '../actions/actionsApi';
+import { getPushDevice, setPushDetails, unregisterPushDevice } from '../actions/actionsApi';
 import { loadNativePush, pushAvailableInBuild, pushUnavailableReason } from './pushEnvironment.ios';
+import { ReminderToggle } from './ReminderControls';
+
+const detailsHint = 'Shows the name and reason, including on your locked screen.';
 
 export function IosPushSettings() {
   const [available, setAvailable] = useState(false);
   const [availabilityDetail, setAvailabilityDetail] = useState("Checking local backend…");
   const [enabled, setEnabled] = useState(false);
+  const [details, setDetails] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [retry, setRetry] = useState<boolean>();
+  const [retry, setRetry] = useState<() => Promise<void>>();
   const changing = useRef(false);
   const supported = pushAvailableInBuild();
 
@@ -31,6 +34,7 @@ export function IosPushSettings() {
         setAvailable(settings.available);
         setAvailabilityDetail(settings.available ? "" : "Backend reports push disabled.");
         setEnabled(settings.registered && notificationsAllowed(permission));
+        setDetails(settings.details);
         setBlocked(!notificationsAllowed(permission) && !permission.canAskAgain);
       } catch { if (active) setAvailabilityDetail("Could not load push settings or native permissions."); }
     }
@@ -41,32 +45,45 @@ export function IosPushSettings() {
     return () => { active = false; subscription.remove(); };
   }, [supported]));
 
-  async function update(value: boolean) {
+  async function save(change: () => Promise<void>) {
     if (changing.current) return;
     changing.current = true;
     setBusy(true);
     setRetry(undefined);
     try {
-      const push = await loadNativePush();
-      if (!push) return;
-      const { installation, getPushPermissions, notificationsAllowed, requestPushPermissions, enablePush } = push;
-      const id = installation();
-      if (value) {
-        const current = await getPushPermissions();
-        const permission = notificationsAllowed(current) || !current.canAskAgain
-          ? current : await requestPushPermissions();
-        setBlocked(!notificationsAllowed(permission) && !permission.canAskAgain);
-        setEnabled(await enablePush(id, permission));
-      } else {
-        await unregisterPushDevice(id);
-        setEnabled(false);
-      }
+      await change();
     } catch {
-      setRetry(value);
+      setRetry(() => change);
     } finally {
       changing.current = false;
       setBusy(false);
     }
+  }
+
+  async function update(value: boolean) {
+    const push = await loadNativePush();
+    if (!push) return;
+    const { installation, getPushPermissions, notificationsAllowed, requestPushPermissions, enablePush } = push;
+    const id = installation();
+    if (value) {
+      const current = await getPushPermissions();
+      const permission = notificationsAllowed(current) || !current.canAskAgain
+        ? current : await requestPushPermissions();
+      setBlocked(!notificationsAllowed(permission) && !permission.canAskAgain);
+      setEnabled(await enablePush(id, permission));
+    } else {
+      await unregisterPushDevice(id);
+      setEnabled(false);
+      setDetails(false);
+    }
+  }
+
+  async function updateDetails(value: boolean) {
+    const push = await loadNativePush();
+    if (!push) return;
+    const device = await setPushDetails(push.installation(), value);
+    setEnabled(device.registered);
+    setDetails(device.details);
   }
 
   if (!supported || !available) {
@@ -75,17 +92,11 @@ export function IosPushSettings() {
     </Card> : null;
   }
   return <Card>
-    <View style={styles.row}>
-      <Text style={[typography.body, styles.label]}>iPhone push notifications</Text>
-      <Switch accessibilityLabel="iPhone push notifications" disabled={busy}
-        value={enabled} onValueChange={value => void update(value)} />
-    </View>
+    <ReminderToggle label="iPhone push notifications" disabled={busy}
+      value={enabled} onValueChange={value => void save(() => update(value))} />
+    {enabled ? <ReminderToggle label="Show reminder details" detail={detailsHint} accessibilityHint={detailsHint}
+      disabled={busy} value={details} onValueChange={value => void save(() => updateDetails(value))} /> : null}
     {blocked ? <Button label="Open iOS Settings" variant="tertiary" onPress={() => void Linking.openSettings()} /> : null}
-    {retry !== undefined ? <Button label="Retry push settings" variant="tertiary" onPress={() => void update(retry)} /> : null}
+    {retry !== undefined ? <Button label="Retry push settings" variant="tertiary" onPress={() => void save(retry)} /> : null}
   </Card>;
 }
-
-const styles = StyleSheet.create({
-  row: { minHeight: theme.control.target, alignItems: 'center', flexDirection: 'row', gap: theme.spacing.compact },
-  label: { flex: 1 },
-});

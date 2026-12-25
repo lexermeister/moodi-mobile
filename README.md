@@ -126,6 +126,7 @@ If no check-in is due, it takes you to Today.
 On iPhone the notification is the reminder and there is no in-app banner. **Test reminder** sends a
 sample notification after two seconds. Reminders appear only after the person turns on **iPhone push
 notifications** in Settings. Guest workspaces cannot receive them.
+They say only “You have a reminder in Moodi.” unless the person turns on **Show reminder details**.
 
 Enable `MOOD_REMINDERS_ENABLED=true` on the backend to receive scheduled contextual
 reminders. The app refreshes ready reminders when foregrounded and every 15 seconds

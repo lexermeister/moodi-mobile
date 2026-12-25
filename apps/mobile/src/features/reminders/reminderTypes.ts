@@ -37,6 +37,12 @@ export function readSessionReminder(value: unknown): SessionReminderCard | undef
   };
 }
 
+/** An iPhone is discreet unless the backend says it shows details. */
+export function readPushDevice(value: unknown) {
+  if (!isRecord(value) || typeof value.available !== 'boolean' || typeof value.registered !== 'boolean') return undefined;
+  return { available: value.available, registered: value.registered, details: value.details === true };
+}
+
 export type ScheduledReminderDay = { local_date: string; time_zone: string };
 export type RecurringActionKind = 'activity' | 'practice';
 export type RecurringReminderCard = TodoReminderCard & ScheduledReminderDay;
