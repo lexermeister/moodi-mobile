@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { activityDetails, activityTitle, agreedRhythm, practiceDetails } from '../src/features/actions/actionPresentation.ts';
+import { activityDetails, activityTitle, agreedRhythm, practiceDetails, taskLines } from '../src/features/actions/actionPresentation.ts';
 import { practiceEntryTitle } from '../src/features/actions/practiceFlowDomain.ts';
 
 const source = path => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
@@ -47,4 +47,30 @@ test('the agent’s sheets are sized by their content and can always shrink to t
   assert.match(panel, /guidedPanel: \{ flexShrink: 1, minHeight: 0,/);
   assert.doesNotMatch(panel, /DialogHeights|height: \d{3}/);
   assert.match(source('features/actions/GuidedActionUI.tsx'), /sheet: \{ flexShrink: 1, minHeight: 0 \}/);
+});
+
+test('a short task shows its labelled points as separate bullets', () => {
+  assert.deepEqual(taskLines('Ask one question at the team sync.\n\n• Before: Note your prediction.\n' +
+    "• If it doesn't come up: Write “No opportunity.”"), [
+    { bullet: false, label: null, text: 'Ask one question at the team sync.' },
+    { bullet: true, label: 'Before', text: 'Note your prediction.' },
+    { bullet: true, label: "If it doesn't come up", text: 'Write “No opportunity.”' },
+  ]);
+});
+
+test('older and edited tasks keep every word in the order it was written', () => {
+  const older = 'If an email arrives, reply once. Note: skip urgent ones.';
+  assert.deepEqual(taskLines(older), [{ bullet: false, label: null, text: older }]);
+  assert.deepEqual(taskLines(' Call Sam \r\n- at 10:30\n• see https://example.com\n•\nThen rest. '), [
+    { bullet: false, label: null, text: 'Call Sam' },
+    { bullet: true, label: null, text: 'at 10:30' },
+    { bullet: true, label: null, text: 'see https://example.com' },
+    { bullet: false, label: null, text: 'Then rest.' },
+  ]);
+});
+
+test('the review card and the check-in share the same task layout', () => {
+  for (const file of ['TodoSetupCard.tsx', 'TodoCheckIn.tsx']) {
+    assert.match(source(`features/actions/${file}`), /<AgreedTask\b[^>]*task=\{description\}/);
+  }
 });
