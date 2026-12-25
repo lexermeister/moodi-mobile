@@ -2,6 +2,8 @@ import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
+import { SessionStatusBadge } from './SessionStatusBadge';
+import type { SessionStage } from './sessionStage';
 import { TimelineMarker } from './TimelineMarker';
 
 type JourneySessionCardProps = {
@@ -9,7 +11,8 @@ type JourneySessionCardProps = {
   title: string;
   subtitle?: string;
   action?: string;
-  status?: string;
+  stage?: SessionStage;
+  metadata?: string;
   accessibilityLabel: string;
   disabled?: boolean;
   last?: boolean;
@@ -19,7 +22,7 @@ type JourneySessionCardProps = {
 const calendar = { ios: 'calendar', android: 'calendar_today', web: 'calendar_today' } as const;
 const document = { ios: 'doc.text', android: 'description', web: 'description' } as const;
 
-export function JourneySessionCard({ variant, title, subtitle, action, status, accessibilityLabel,
+export function JourneySessionCard({ variant, title, subtitle, action, stage, metadata, accessibilityLabel,
   disabled, last, onPress }: JourneySessionCardProps) {
   const upcoming = variant === 'upcoming';
   const recent = variant === 'recent';
@@ -31,7 +34,7 @@ export function JourneySessionCard({ variant, title, subtitle, action, status, a
     <TimelineMarker first={upcoming} last={last} past={past}>
       <View style={[styles.icon, upcoming && styles.upcomingIcon, recent && styles.recentIcon]}>
         <SymbolView name={upcoming ? calendar : document} size={past ? 20 : 23}
-          tintColor={upcoming ? theme.colors.accent : recent ? '#287453' : theme.colors.muted} />
+          tintColor={upcoming ? theme.colors.accent : recent ? theme.colors.success : theme.colors.muted} />
       </View>
     </TimelineMarker>
     <View style={[styles.card, upcoming && styles.upcomingCard]}>
@@ -39,7 +42,10 @@ export function JourneySessionCard({ variant, title, subtitle, action, status, a
         <Text style={[typography.card, !past && styles.emphasis]}>{title}</Text>
         {subtitle ? <Text style={typography.secondary}>{subtitle}</Text> : null}
         {action ? <Text style={styles.action}>{action}</Text> : null}
-        {status ? <Text style={styles.status}>{status}</Text> : null}
+        {stage || metadata ? <View style={styles.statusRow}>
+          {stage ? <SessionStatusBadge stage={stage} /> : null}
+          {metadata ? <Text style={typography.caption}>{metadata}</Text> : null}
+        </View> : null}
       </View>
       {disabled ? null : <Text aria-hidden style={[styles.arrow, upcoming && styles.upcomingArrow]}>›</Text>}
     </View>
@@ -60,7 +66,8 @@ const styles = StyleSheet.create({
   copy: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
   emphasis: { fontWeight: '700' },
   action: { ...theme.type.label, marginTop: theme.spacing.tiny, color: theme.colors.accent },
-  status: { ...typography.caption, marginTop: theme.spacing.tiny },
+  statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
+    columnGap: theme.spacing.small, rowGap: theme.spacing.tiny, marginTop: theme.spacing.tiny },
   arrow: { fontSize: 22, lineHeight: 26, color: theme.colors.muted },
   upcomingArrow: { color: theme.colors.accent },
 });

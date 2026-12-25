@@ -1,3 +1,4 @@
+import type { ActionSchedule } from './actionSchedule';
 export type ActivityMention = { label: string; source_ids: string[] };
 
 export type ActivityCandidate = {
@@ -23,6 +24,7 @@ export type ActivitySettings = Pick<ActivityCandidate,
 };
 
 export type ActivityAction = {
+  schedule?: ActionSchedule;
   id: string;
   type: 'do_enjoyable_or_meaningful_activity';
   state: 'active' | 'paused' | 'superseded';

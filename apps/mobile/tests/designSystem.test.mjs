@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { theme, dockLayout } from '../src/ui/theme.ts';
 
 test('reading roles stay ordered and functional text has room to scale', () => {
@@ -49,4 +50,27 @@ test('overlay leaves the last control clear and moves entirely offscreen on open
       assert.equal(center, width / 2);
     }
   }
+});
+
+const source = path => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8');
+
+test('reachable check-ins use shared footer controls and multi-step navigation', () => {
+  for (const page of ['MoodEntryWizard', 'MoodReflectionStep', 'ActivityActionFlow', 'PracticeActionFlow', 'TodoCheckIn']) {
+    const screen = source(`features/actions/${page}.tsx`);
+    assert.match(screen, /<GuidedActionFooter\b/, page);
+  }
+  for (const page of ['MoodEntryWizard', 'ActivityActionFlow', 'PracticeActionFlow']) {
+    assert.match(source(`features/actions/${page}.tsx`), /<GuidedActionNavigation\b/, page);
+  }
+});
+
+test('session and reminder controls use the shared light and compact field styles', () => {
+  assert.match(source('features/journey/SessionDateTimeFields.tsx'), /fieldStyles\.control/);
+  assert.match(source('features/journey/SessionDateTimeFields.web.tsx'), /webFieldControl/);
+  assert.match(source('features/actions/MoodTimeField.tsx'), /fieldStyles\.control/);
+  assert.match(source('features/actions/MoodTimeField.web.tsx'), /webFieldControl/);
+  const schedule = source('features/actions/ActionScheduleCard.tsx');
+  assert.match(schedule, /<SessionDateTimeFields\b/);
+  assert.match(schedule, /<MoodTimeField\b/);
+  assert.match(schedule, /fieldStyles\.control/);
 });

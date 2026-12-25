@@ -75,3 +75,6 @@
 @media (prefers-reduced-motion: reduce) {
   .moodi-reminder-banner { animation: none; }
 }
+
+/* The live region stays mounted while empty. Give back the page gap it would otherwise add. */
+.moodi-reminder-inline:empty { margin-top: -24px; }

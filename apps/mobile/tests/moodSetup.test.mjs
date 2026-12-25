@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isMoodMeasurements, isRecordRatingCandidate, isLegacyRatingCandidate, isRatingAction, isRatingEntry } from '../src/features/actions/actionTypes.ts';
-import { initialReminderTime, moodSettingsForLink, moodSettingsFromCandidate, moodScheduleFields, scheduleFromCandidate, scheduleFromSettings, toggleMeasurement, validMoodSchedule } from '../src/features/actions/moodSetup.ts';
+import { initialReminderTime, moodSettingsForLink, moodSettingsFromCandidate, moodScheduleFields, scheduleFromCandidate, scheduleFromSettings, suggestedExactTime, suggestedScheduleTimeZone, toggleMeasurement, validMoodSchedule } from '../src/features/actions/moodSetup.ts';
 import { hasConfirmedMoodForToday, isMoodActionDue } from '../src/features/actions/moodSchedule.ts';
 
 const candidate = {
@@ -110,4 +110,13 @@ test('entry parser accepts backend mood values including zero', () => {
       day_key: '2026-11-16', mood_value: 0, mood_label: null, context: null, scale_id: 'overall-day-mood-0-10-v1' } };
   assert.equal(isRatingEntry(entry), true);
   assert.equal(isRatingEntry({ ...entry, values: { ...entry.values, mood_value: undefined } }), false);
+});
+
+test('read explicit dotted clock times and local zones without defaulting to a different city', () => {
+  assert.equal(suggestedExactTime('Second evening, 7:15 p.m. Dubai time'), '19:15');
+  assert.equal(suggestedExactTime('8:30 a.m.'), '08:30');
+  assert.equal(suggestedScheduleTimeZone('7:15 p.m. Dubai time'), 'Asia/Dubai');
+  assert.equal(suggestedScheduleTimeZone('8:30 Belgrade time'), 'Europe/Belgrade');
+  assert.equal(suggestedScheduleTimeZone('8:30 America/New_York'), 'America/New_York');
+  assert.equal(suggestedScheduleTimeZone('after breakfast'), undefined);
 });

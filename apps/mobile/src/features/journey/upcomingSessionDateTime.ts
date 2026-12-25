@@ -17,6 +17,8 @@ export type SessionDateTimeFieldsProps = {
   onChange: (schedule: UpcomingSessionDraft) => void;
   disabled: boolean;
   dateOnly?: boolean;
+  compactDate?: boolean;
+  dark?: boolean;
   dateOptional?: boolean;
   dateLabel?: string;
   maximumDate?: Date;

@@ -1,59 +1,53 @@
-import { SymbolView } from 'expo-symbols';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { MoodiWave } from '@/ui/MoodiWave';
-import { PracticeIcon } from '@/ui/PracticeIcon';
+import { ActionIcon, type ActionKind } from '@/ui/ActionIcon';
+import { Card, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
-import { isMoodActionEditable } from '../actions/moodSchedule';
+import { activityTitle } from '../actions/actionPresentation';
 import { isRatingAction } from '../actions/actionTypes';
+import { isActivityAction } from '../actions/activityTypes';
 import type { RecordedActions } from '../actions/loadRecordedActions';
+import { isMoodActionEditable } from '../actions/moodSchedule';
+import { practiceTitle } from '../actions/practiceFlowDomain';
+import { isPracticeAction } from '../actions/practiceTypes';
+import { useMoodiPanel } from '../shell/MoodiPanel';
 
-const styles = StyleSheet.create({
-  list: { backgroundColor: theme.colors.surface, borderRadius: 14, overflow: 'hidden',
-    borderWidth: 1, borderColor: theme.colors.line },
-  row: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10 },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.line },
-  title: { flex: 1, color: theme.colors.ink, ...theme.type.label },
-  pressed: { opacity: 0.7 },
-  badge: { backgroundColor: theme.colors.successSurface, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 4 },
-  badgeText: { ...theme.type.caption, color: theme.colors.success, fontWeight: '600' },
-  icon: { width: 34, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  mood: { backgroundColor: '#EEE8FF' }, leaf: { backgroundColor: theme.colors.successSurface },
-});
+type Skill = { id: string; kind: ActionKind; title: string; hint: string; open: () => void };
 
-const skills = [
-  { type: 'record_mood', title: 'Record mood',
-    icon: <View style={[styles.icon, styles.mood]}><MoodiWave width={18} color={theme.colors.accent} /></View> },
-  { type: 'do_enjoyable_or_meaningful_activity', title: 'Do an enjoyable or meaningful activity',
-    icon: <View style={[styles.icon, styles.leaf]}><SymbolView name={{ ios: 'leaf', android: 'eco', web: 'eco' }}
-      size={19} tintColor="#256748" /></View> },
-  { type: 'practise_relaxation_breathing', title: 'Practice breathing', icon: <PracticeIcon /> },
-] as const;
-
+/** Active skills, each shown once even when several sessions agreed the same one. Mood opens its schedule. An activity or practice opens its check-in, including after today's is done. */
 export function SkillRows({ actions }: { actions: RecordedActions['actions'] }) {
   const router = useRouter();
-  const activeTypes = new Set(actions.filter(action => action.state === 'active' &&
-    (action.type !== 'record_mood' || isMoodActionEditable(action))).map(action => action.type));
-  const activeSkills = skills.filter(skill => activeTypes.has(skill.type));
-  if (!activeSkills.length) return null;
+  const { openActivityCheckIn, openPracticeCheckIn } = useMoodiPanel();
+  const skills: Skill[] = [
+    ...actions.filter(isRatingAction).filter(action => isMoodActionEditable(action)).map(({ id }): Skill => ({
+      id, kind: 'mood', title: 'Record mood', hint: 'Opens check-in schedule',
+      open: () => router.push({ pathname: '/settings/reminders', params: { moodActionId: id } }) })),
+    ...actions.filter(isActivityAction).filter(action => action.state === 'active').map(({ id, settings }): Skill => ({
+      id, kind: 'activity', title: activityTitle(settings), hint: 'Opens activity check-in', open: () => openActivityCheckIn(id) })),
+    ...actions.filter(isPracticeAction).filter(action => action.state === 'active').map(({ id, settings }): Skill => ({
+      id, kind: 'practice', title: practiceTitle(settings), hint: 'Opens practice check-in', open: () => openPracticeCheckIn(id) })),
+  ].filter((skill, index, all) => all.findIndex(({ title }) => title === skill.title) === index);
+  if (!skills.length) return <Card><Text style={typography.secondary}>No active skills yet.</Text></Card>;
 
   return <View accessibilityRole="list" style={styles.list}>
-    {activeSkills.map((skill, index) => skill.type === 'record_mood' ?
-      actions.filter(isRatingAction).filter(action => isMoodActionEditable(action)).map((action, moodIndex) =>
-        <View key={action.id} accessibilityRole="listitem" style={(index > 0 || moodIndex > 0) && styles.divider}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Record mood, Active" accessibilityHint="Opens check-in schedule"
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-            onPress={() => router.push({ pathname: '/settings/reminders', params: { moodActionId: action.id } })}>
-            {skill.icon}
-            <Text style={styles.title}>{skill.title}</Text>
-            <View style={styles.badge}><Text style={styles.badgeText}>Active</Text></View>
-          </Pressable>
-        </View>) : <View key={skill.type} accessibilityRole="listitem"
-      style={[styles.row, index > 0 && styles.divider]}>
-      {skill.icon}
-      <Text style={styles.title}>{skill.title}</Text>
-      <View style={styles.badge}><Text style={styles.badgeText}>Active</Text></View>
+    {skills.map((skill, index) => <View key={skill.id} accessibilityRole="listitem" style={index > 0 && styles.divider}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${skill.title}, Active`} accessibilityHint={skill.hint}
+        style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={skill.open}>
+        <ActionIcon kind={skill.kind} />
+        <Text style={styles.title}>{skill.title}</Text>
+        <Text aria-hidden style={styles.arrow}>›</Text>
+      </Pressable>
     </View>)}
   </View>;
 }
+
+const styles = StyleSheet.create({
+  list: { backgroundColor: theme.colors.surface, borderRadius: theme.radius.card, overflow: 'hidden',
+    borderWidth: 1, borderColor: theme.colors.line },
+  row: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, padding: theme.spacing.compact },
+  divider: { borderTopWidth: 1, borderTopColor: theme.colors.line },
+  title: { ...typography.card, flex: 1 },
+  arrow: { color: theme.colors.muted, fontSize: 24 },
+  pressed: { opacity: 0.65 },
+});

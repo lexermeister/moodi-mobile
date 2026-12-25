@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { actionTimeLabel, activeSessionActionCounts, hasSessionTranscript, isProcessing, journalPreview, recordingHandoffState, sessionDate, sessionProcessingMessage, sessionStatus, sortedSessions, therapistReviewLabel } from '../src/features/journey/sessionPresentation.ts';
+import { actionTimeLabel, activeSessionActionCounts, hasSessionTranscript, isProcessing, journalPreview, recordingHandoffState, sessionDate, sessionProcessingMessage, sortedSessions, summaryFolds } from '../src/features/journey/sessionPresentation.ts';
+import { sessionStage } from '../src/features/journey/sessionStage.ts';
 const recording = (id, overrides = {}) => ({ id, createdAt: '2026-11-13T15:00:00Z', durationMs: 60000, sizeBytes: 100, fileName: `${id}.m4a`, ...overrides });
 test('sorts by session calendar day, breaks ties by capture time, and preserves the library order', () => {
   const records = [recording('older', { sessionDate: '2026-11-01' }), recording('later'), recording('earlier', { createdAt: '2026-11-13T12:00:00Z' })];
@@ -10,12 +11,12 @@ test('sorts by session calendar day, breaks ties by capture time, and preserves 
 });
 test('does not present a stale review as reviewed and gives failure precedence', () => {
   const item = recording('review', { sessionInsights: { draft_id: 'current', source_version: 'v2', result: { status: 'draft' } }, sessionInsightsReview: { draft_id: 'old', source_version: 'v1' } });
-  assert.equal(sessionStatus(item), 'Summary draft');
+  assert.equal(sessionStage(item).label, 'Summary draft');
   item.sessionInsightsReview = { draft_id: 'current', source_version: 'v2', status: 'reviewed' };
-  assert.equal(sessionStatus(item), 'Summary reviewed');
-  assert.equal(sessionStatus({ ...item, sessionInsightsReview: { ...item.sessionInsightsReview, status: 'draft', revision: 2 } }), 'Summary draft');
-  assert.equal(sessionStatus({ ...item, processingStatus: 'failed' }), 'Needs retry');
-  assert.equal(sessionStatus({ ...item, processingStatus: 'transcribing' }), 'Processing');
+  assert.equal(sessionStage(item).label, 'Summary reviewed');
+  assert.equal(sessionStage({ ...item, sessionInsightsReview: { ...item.sessionInsightsReview, status: 'draft', revision: 2 } }).label, 'Summary draft');
+  assert.equal(sessionStage({ ...item, processingStatus: 'failed' }).label, 'Needs retry');
+  assert.equal(sessionStage({ ...item, processingStatus: 'transcribing' }).label, 'Processing');
 });
 test('labels a demo decision only for its current reviewed summary revision', () => {
   const session = recording('current', {
@@ -24,14 +25,18 @@ test('labels a demo decision only for its current reviewed summary revision', ()
     sessionInsightsReview: { status: 'reviewed', draft_id: 'draft', source_version: 'source', revision: 2 },
   });
   const result = { status: 'approved', version: 'snapshot', draft_id: 'draft', summary_revision: 2 };
-  assert.equal(therapistReviewLabel(session, result), 'Demo therapist approved');
-  assert.equal(therapistReviewLabel(session, { ...result, status: 'changed' }), 'New review needed');
-  assert.equal(therapistReviewLabel(session, { ...result, summary_revision: 1 }), undefined);
-  assert.equal(therapistReviewLabel(session, { ...result, draft_id: 'old' }), undefined);
-  assert.equal(therapistReviewLabel(session, { ...result, version: null }), undefined);
-  assert.equal(therapistReviewLabel(session, null), undefined);
-  assert.equal(therapistReviewLabel({ ...session, demoCase: undefined }, result), undefined);
-  assert.equal(therapistReviewLabel({ ...session, sessionInsightsReview: undefined }, result), undefined);
+  assert.deepEqual(sessionStage(session, { review: result }), { label: 'Therapist approved', tone: 'success' });
+  for (const [status, label] of [
+    ['ready', 'Actions ready'], ['pending', 'Awaiting review'], ['rejected', 'Therapist rejected'],
+    ['changed', 'New review needed'], ['expired', 'Review link expired'], ['revoked', 'Review link revoked'],
+  ]) assert.equal(sessionStage(session, { review: { ...result, status } }).label, label);
+  for (const review of [
+    { ...result, summary_revision: 1 }, { ...result, draft_id: 'old' }, { ...result, version: null },
+    { ...result, blocker: 'actions' }, null,
+  ]) assert.notEqual(sessionStage(session, { review }).tone, 'success');
+  assert.notEqual(sessionStage({ ...session, demoCase: undefined }, { review: result }).tone, 'success');
+  assert.notEqual(sessionStage({ ...session, sessionInsightsReview: undefined }, { review: result }).tone, 'success');
+  assert.equal(sessionStage(session, { needsReview: true }).label, 'Actions pending');
 });
 test('counts active actions by their original session and transcript from the existing action list', () => {
   const sessions = [
@@ -55,8 +60,8 @@ test('counts active actions by their original session and transcript from the ex
   assert.deepEqual(activeSessionActionCounts(sessions, actions), new Map([['new', 2], ['old', 1]]));
 });
 test('handles legacy local sessions and insufficient source without implying a complete summary', () => {
-  assert.equal(sessionStatus(recording('legacy')), 'Saved');
-  assert.equal(sessionStatus(recording('partial', { sessionInsights: { result: { status: 'insufficient_source' } } })), 'Limited summary');
+  assert.equal(sessionStage(recording('legacy')).label, 'Saved');
+  assert.equal(sessionStage(recording('partial', { sessionInsights: { result: { status: 'insufficient_source' } } })).label, 'Limited summary');
 });
 test('describes each automatic processing stage and treats the transcript handoff as busy', () => {
   assert.equal(sessionProcessingMessage(recording('saved')), 'Preparing to upload your recording…');
@@ -132,4 +137,15 @@ test('uses actual reflections and distinct task descriptions, avoiding duplicate
   assert.equal(journalPreview({ kind: 'todo', action }, 'Read'), null);
   action.settings.exact_task = 'One chapter on the train.';
   assert.equal(journalPreview({ kind: 'todo', action }, 'Read'), 'One chapter on the train.');
+});
+test('opens every section of a short summary and folds only a long one', () => {
+  const summary = (sections, bullets, length) =>
+    Array.from({ length: sections }, () => ({ bullets: Array.from({ length: bullets }, () => 'x'.repeat(length)) }));
+  // A new summary: five sections of short bullets.
+  assert.equal(summaryFolds(summary(5, 3, 75)), false);
+  // A summary saved before the short layout: six sections and about 385 words.
+  assert.equal(summaryFolds(summary(6, 2, 190)), true);
+  // Two sections were always shown in full, however long.
+  assert.equal(summaryFolds(summary(2, 6, 300)), false);
+  assert.equal(summaryFolds([]), false);
 });

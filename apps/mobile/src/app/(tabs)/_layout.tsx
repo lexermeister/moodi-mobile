@@ -4,7 +4,8 @@ import { useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Platform, StyleSheet, View } from 'react-native';
 import { DockClearance } from '@/ui/components';
 import { useMoodiDockMotion } from '@/features/shell/useMoodiDockMotion';
-import { MoodiPanel, useMoodiPanel } from '@/features/shell/MoodiPanel';
+import { useMoodiPanel } from '@/features/shell/MoodiPanel';
+import { MoodiSheet } from '@/features/shell/MoodiSheet';
 import { MoodiHeader } from '@/features/shell/MoodiHeader';
 import { InAppReminderProvider } from '@/features/reminders/InAppReminderProvider';
 import { InAppReminderBanner } from '@/features/reminders/InAppReminderBanner';
@@ -45,11 +46,13 @@ export default function TabLayout() {
       </DockClearance.Provider>
       {pathname !== '/me' && headerHeight !== undefined ? <InAppReminderBanner top={headerHeight + theme.spacing.small} /> : null}
     </View>
-    <MoodiPanel motion={motion} />
+    <MoodiSheet motion={motion} />
   </View></InAppReminderProvider>;
 }
 const styles = StyleSheet.create({
-  root: { flex: 1, overflow: 'hidden', backgroundColor: theme.colors.background },
+  // The hidden dock waits below the frame. On web `hidden` content can still be scrolled into view by
+  // assistive tech or find-in-page, which shifted the whole app and exposed the dock. `clip` cannot scroll.
+  root: { flex: 1, overflow: Platform.select({ web: 'clip' as 'hidden', default: 'hidden' }), backgroundColor: theme.colors.background },
   content: { flex: 1 },
   dock: { position: 'absolute', backgroundColor: theme.colors.surface, borderWidth: 1, borderTopWidth: 1,
     borderColor: theme.colors.line, borderTopColor: theme.colors.line, borderRadius: theme.radius.pill,

@@ -27,6 +27,7 @@ export function MeScreen() {
   const { entryVersion } = useMoodiPanel();
   const { data, error, loading, retry } = useFocusedActionData(loadRecordedActions, entryVersion);
   const actionsUnavailable = Boolean(error || data?.incomplete);
+  const completed = data && !error ? completedActionCount(data) : undefined;
   return <Page>
     <View style={styles.titleRow}>
       <Text accessibilityRole="header" style={typography.title}>Me</Text>
@@ -41,11 +42,10 @@ export function MeScreen() {
     <View style={styles.plan}>
       <Text accessibilityRole="header" style={styles.heading}>Your therapy plan</Text>
       <View style={styles.metrics}>
-        <PlanMetric label="Sessions recorded" loading={library.isLoading}
+        <PlanMetric label={!library.recordingsLoadFailed && library.recordings.length === 1 ? 'Session recorded' : 'Sessions recorded'} loading={library.isLoading}
           value={library.recordingsLoadFailed ? undefined : library.recordings.length} />
         <View style={styles.divider} />
-        <PlanMetric label="Actions completed" loading={loading}
-          value={data && !error ? completedActionCount(data) : undefined} />
+        <PlanMetric label={completed === 1 ? 'Action completed' : 'Actions completed'} loading={loading} value={completed} />
       </View>
       {library.recordingsLoadFailed ? <Text style={typography.error}>Session count unavailable.</Text> : null}
       {actionsUnavailable ? <View>

@@ -85,3 +85,29 @@ test('timeline thoughts show only marked notes from confirmed check-ins, newest 
     ['after'], ['later-thought', 'earlier-thought'], ['before'],
   ]);
 });
+
+test('a session imported later keeps what followed its own day above it', () => {
+  // Held on the 23rd, imported on the 25th. The check-in on the 24th came after the session.
+  const imported = { ...session('imported', '2026-12-25T12:00:00'), sessionDate: '2026-12-23' };
+  const rows = [mood('same-day', '2026-12-23T21:00:00'), mood('day-after', '2026-12-24T21:00:00')];
+  assert.deepEqual(completedActionTimeline([imported], rows, []).map(group => group.map(row => row.id)),
+    [['mood:day-after'], ['mood:same-day']]);
+  // Recorded and saved the same day: the moment it was saved still decides.
+  const recorded = { ...session('recorded', '2026-12-23T15:00:00'), sessionDate: '2026-12-23' };
+  assert.deepEqual(completedActionTimeline([recorded], rows, []).map(group => group.map(row => row.id)),
+    [['mood:day-after', 'mood:same-day'], []]);
+});
+
+
+test('each repeating To-do occurrence gets its own Journey entry and keeps its relevant day', () => {
+  const records = [
+    { local_date: '2027-01-04', completed_at: '2027-01-03T21:30:00Z' },
+    { local_date: '2027-01-05', completed_at: '2027-01-05T12:30:00Z' },
+  ];
+  const action = { id: 'repeat', completed_at: null, occurrence_completions: records };
+  const rows = completedActionTimeline([], [], [], [], [action])[0];
+  assert.deepEqual(rows.map(row => row.id), ['todo:repeat:2027-01-05', 'todo:repeat:2027-01-04']);
+  assert.equal(rows[1].occurrenceDate, '2027-01-04');
+  // Converting to one-off on an already-completed date must not duplicate the log.
+  assert.equal(completedActionTimeline([], [], [], [], [{ ...action, completed_at: records[1].completed_at }])[0].length, 2);
+});

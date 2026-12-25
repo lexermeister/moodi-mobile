@@ -1,9 +1,10 @@
 import { useImperativeHandle, useRef, useState, type CSSProperties } from 'react';
+import { webCompactControl, webDarkControl, webFieldControl, webFieldLabel, webFieldRow } from '@/ui/webFields';
 import { theme } from '@/ui/theme';
 import { SessionDatePicker } from './SessionDatePicker.web';
 import { calendarDateValue, parseSessionTime, type SessionDateTimeFieldsProps } from './upcomingSessionDateTime';
 
-export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateOnly, dateOptional, dateLabel = 'Date',
+export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateOnly, dateOptional, compactDate, dark, dateLabel = 'Date',
   maximumDate }: SessionDateTimeFieldsProps) {
   const dateInput = useRef<HTMLInputElement>(null);
   const timeInput = useRef<HTMLInputElement>(null);
@@ -37,15 +38,16 @@ export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateO
     onChange(read());
   }
 
+  const control = dark ? { ...field, ...webDarkControl } : field;
   return <div style={fields}>
-    {dateOnly ? <label style={field}>
-      <span>{dateLabel}</span>
-      <input ref={dateInput} type="date" style={input} required={!dateOptional}
+    {dateOnly ? <label style={compactDate ? webFieldRow : control}>
+      <span style={compactDate ? compactLabel : undefined}>{dateLabel}</span>
+      <input ref={dateInput} type="date" style={compactDate ? compactInput : { ...input, ...(dark && { color: theme.colors.panelAccent }) }} required={!dateOptional}
         max={maximumDate ? calendarDateValue(maximumDate) : '9999-12-31'}
         value={schedule.date} disabled={disabled} onInput={reportChange} onChange={reportChange} />
-    </label> : <SessionDatePicker label={dateLabel} value={schedule.date} disabled={disabled} fieldStyle={field}
+    </label> : <SessionDatePicker label={dateLabel} value={schedule.date} disabled={disabled} fieldStyle={control}
       onSelect={date => onChange({ ...read(), date })} />}
-    {dateOnly ? null : <label style={field}>
+    {dateOnly ? null : <label style={control}>
       <span>Time</span>
       <input ref={timeInput} type="time" style={input} required defaultValue={initialTime} disabled={disabled}
         onInput={event => reportTime(event.currentTarget)} onChange={event => reportTime(event.currentTarget)} />
@@ -53,14 +55,17 @@ export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateO
   </div>;
 }
 
-const fields: CSSProperties = { display: 'grid', gap: 8 };
+const fields: CSSProperties = { display: 'grid', gap: theme.spacing.small };
 const field: CSSProperties = {
-  display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', columnGap: 8,
-  minHeight: 48, padding: '2px 12px', boxSizing: 'border-box', borderRadius: 12,
-  border: `1px solid ${theme.colors.line}`, backgroundColor: theme.colors.background,
-  color: theme.colors.ink, fontSize: theme.type.body.fontSize, fontWeight: 600, lineHeight: '20px', fontFamily: 'system-ui, sans-serif',
+  ...webFieldControl, ...webFieldLabel,
+  display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', columnGap: theme.spacing.small,
+  paddingBlock: 1,
 };
 const input: CSSProperties = {
-  minHeight: theme.control.target, maxWidth: '100%', paddingBlock: 0, boxSizing: 'border-box', border: 0, background: 'transparent',
-  color: theme.colors.accent, font: 'inherit', textAlign: 'right',
+  minHeight: theme.control.target, minWidth: 0, maxWidth: '100%', paddingBlock: 0, boxSizing: 'border-box',
+  border: 0, background: 'transparent', color: theme.colors.accent, font: 'inherit', textAlign: 'right',
+};
+const compactLabel: CSSProperties = { flex: '1 1 40%' };
+const compactInput: CSSProperties = {
+  ...webFieldControl, ...webCompactControl, flex: '1 1 52%', minWidth: 132, maxWidth: '100%',
 };

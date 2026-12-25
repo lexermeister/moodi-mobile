@@ -7,7 +7,10 @@ export async function loadTodayMoodActions(options = { reuseRecent: true }) {
     .filter(action => isMoodActionDue(action));
   const rows = await Promise.all(actions.map(async action => {
     const entries = await listRatingEntries(action.id, options);
-    return { action, draft: latestMoodDraft(entries, action), completedToday: hasConfirmedMoodForToday(action, entries) };
+    const draft = latestMoodDraft(entries, action);
+    const complete = action.schedule && !action.schedule.date ?
+      !draft && entries.some(entry => entry.status === 'confirmed') : hasConfirmedMoodForToday(action, entries);
+    return { action, draft, complete };
   }));
-  return { items: rows.filter(row => !row.completedToday) };
+  return { items: rows.filter(row => !row.complete) };
 }

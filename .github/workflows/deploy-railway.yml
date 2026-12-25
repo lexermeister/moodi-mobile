@@ -1,0 +1,21 @@
+name: Request Moodi Railway deployment
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dispatch:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger central backend workflow
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
+        run: |
+          test -n "$GH_TOKEN" || { echo "Missing DEPLOY_DISPATCH_TOKEN"; exit 1; }
+          gh workflow run deploy-railway.yml --repo lexermeister/moodi-backend --ref main

@@ -18,7 +18,7 @@ export type TodoReminderSettings = {
   reminder: TodoReminder | null;
 };
 
-export type TodoReminderCard = { id: string; action_id: string; text: string; title?: string | null; expires_at: string };
+export type TodoReminderCard = { id: string; action_id: string; text: string; title?: string | null; expires_at: string; local_date?: string; time_zone?: string };
 
 export function isTodoReminderCard(value: unknown): value is TodoReminderCard {
   return isRecord(value) && typeof value.id === 'string' && typeof value.action_id === 'string' &&

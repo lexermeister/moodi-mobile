@@ -1,3 +1,4 @@
+import { guidedStyles } from './GuidedActionUI';
 import { theme } from '@/ui/theme';
 import { typography } from '@/ui/components';
 import { StyleSheet, Text, View } from 'react-native';
@@ -37,13 +38,10 @@ export function PracticeSummary({ data, loggedAt, saved }: { data: PracticeAttem
   </View>;
 }
 export const practiceStyles = StyleSheet.create({
-  header: { paddingHorizontal: 16, paddingTop: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
-
-  content: { padding: theme.spacing.medium, gap: theme.spacing.compact, paddingBottom: 24 },
-  title: { color: theme.colors.panelText, ...theme.type.detail },
-  body: { color: theme.colors.panelMuted, ...theme.type.body },
-  answer: { color: theme.colors.panelText, ...theme.type.body, fontWeight: '600' },
-  card: { padding: 14, borderRadius: 16, gap: 12, backgroundColor: theme.colors.panelSurface, borderWidth: 1, borderColor: theme.colors.panelLine },
+  content: guidedStyles.content,
+  title: guidedStyles.title,
+  body: guidedStyles.body,
+  card: guidedStyles.card,
   overview: { gap: theme.spacing.compact },
   overviewHeader: { gap: 8 },
   overviewDate: { color: theme.colors.panelText, fontSize: 16, lineHeight: 23, fontWeight: '600' },
@@ -69,17 +67,16 @@ export const practiceStyles = StyleSheet.create({
   historyDivider: { borderTopWidth: 1, borderTopColor: theme.colors.panelLine },
   historyText: { flex: 1, color: theme.colors.panelMuted, ...theme.type.caption },
   hint: { color: theme.colors.panelMuted, ...theme.type.caption },
-  badge: { color: '#ACE3C8', ...theme.type.caption, fontWeight: '800', alignSelf: 'flex-start', backgroundColor: '#29463B', padding: 6, borderRadius: 7 },
+  label: { ...theme.type.label, color: theme.colors.panelText },
   link: { color: theme.colors.panelAccent, fontSize: 14, fontWeight: '700' },
-  input: { color: theme.colors.panelText, fontSize: theme.type.body.fontSize, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.panelLine, minHeight: 48 },
+  input: guidedStyles.input,
   multiline: { minHeight: 72, textAlignVertical: 'top' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choice: { borderWidth: 1, borderColor: theme.colors.panelLine, borderRadius: 12,
-    paddingHorizontal: 13, paddingVertical: 10, minHeight: 44, justifyContent: 'center' },
-  chosen: { backgroundColor: theme.colors.panelSelected, borderColor: theme.colors.panelAccent },
-  choiceText: { color: theme.colors.panelText, ...theme.type.secondary, fontWeight: '600' },
+  choice: guidedStyles.choice,
+  chosen: guidedStyles.chosen,
+  choiceText: guidedStyles.choiceText,
   timer: { color: theme.colors.panelAccent, fontSize: 52, fontWeight: '700', textAlign: 'center', fontVariant: ['tabular-nums'] },
-  error: { color: theme.colors.panelError, ...theme.type.caption },
+  error: guidedStyles.error,
 });
 
 const reading = StyleSheet.create({

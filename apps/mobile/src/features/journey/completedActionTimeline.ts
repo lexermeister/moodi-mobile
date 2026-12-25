@@ -8,7 +8,7 @@ export type JourneyActionEntry =
   | { kind: 'mood'; id: string; occurredAt: string; entry: RatingEntry }
   | { kind: 'practice'; id: string; occurredAt: string; attempt: PracticeAttempt }
   | { kind: 'activity'; id: string; occurredAt: string; attempt: ActivityAttempt }
-  | { kind: 'todo'; id: string; occurredAt: string; action: TodoAction };
+  | { kind: 'todo'; id: string; occurredAt: string; action: TodoAction; occurrenceDate?: string };
 
 export function hasRecordedThought(item: JourneyActionEntry) {
   return item.kind === 'mood' && Boolean(item.entry.values.session_note?.trim());
@@ -21,6 +21,16 @@ export function activityAttemptTime(attempt: Pick<ActivityAttempt, 'history' | '
     return saved.status === 'confirmed' && typeof saved.saved_at === 'string';
   }) as { saved_at: string } | undefined;
   return firstConfirmed?.saved_at ?? attempt.updated_at;
+}
+
+/**
+ * When a session splits the rail. A session imported later still belongs to its own day,
+ * so what followed that day is not filed as earlier activity.
+ */
+function sessionBoundary({ createdAt, sessionDate }: RecordingMetadata) {
+  const saved = Date.parse(createdAt);
+  const dayEnd = sessionDate ? Date.parse(`${sessionDate}T23:59:59.999`) : NaN;
+  return Number.isNaN(dayEnd) ? saved : Math.min(saved, dayEnd);
 }
 
 export function completedActionTimeline(sessions: RecordingMetadata[], moodEntries: RatingEntry[],
@@ -36,13 +46,21 @@ export function completedActionTimeline(sessions: RecordingMetadata[], moodEntri
   const practices: JourneyActionEntry[] = practiceAttempts
     .filter(attempt => attempt.status === 'confirmed' && attempt.outcome !== null)
     .map(attempt => ({ kind: 'practice', id: `practice:${attempt.id}`, occurredAt: activityAttemptTime(attempt), attempt }));
-  const completedTodos: JourneyActionEntry[] = todos.flatMap(action => action.completed_at
-    ? [{ kind: 'todo', id: `todo:${action.id}`, occurredAt: action.completed_at, action }] : []);
+  const completedTodos: JourneyActionEntry[] = todos.flatMap(action => {
+    const entries: JourneyActionEntry[] = (action.occurrence_completions ?? []).map(entry => ({
+      kind: 'todo', id: `todo:${action.id}:${entry.local_date}`, occurredAt: entry.completed_at,
+      action, occurrenceDate: entry.local_date,
+    }));
+    if (action.completed_at && !action.occurrence_completions?.some(entry => entry.completed_at === action.completed_at)) {
+      entries.push({ kind: 'todo', id: `todo:${action.id}`, occurredAt: action.completed_at, action });
+    }
+    return entries;
+  });
   const confirmed = [...mood, ...activities, ...practices, ...completedTodos].sort((left, right) =>
     Date.parse(right.occurredAt) - Date.parse(left.occurredAt) || right.id.localeCompare(left.id));
   for (const entry of confirmed) {
     const instant = Date.parse(entry.occurredAt);
-    const index = sessions.findIndex(session => instant >= Date.parse(session.createdAt));
+    const index = sessions.findIndex(session => instant >= sessionBoundary(session));
     groups[index < 0 ? sessions.length : index].push(entry);
   }
   return groups;

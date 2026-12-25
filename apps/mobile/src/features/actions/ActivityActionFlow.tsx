@@ -1,7 +1,10 @@
 import { theme } from '@/ui/theme';
 import { Button } from '@/ui/components';
+import { activityDetails, activityTitle, type AgreedDetail } from './actionPresentation';
+import { AgreedDetails } from './AgreedDetails';
+import { GuidedActionFooter, GuidedActionLoading, GuidedActionNavigation, GuidedAgreement, guidedStyles } from './GuidedActionUI';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SessionDateTimeFields } from '../journey/SessionDateTimeFields';
 import { calendarDateValue, isCalendarDate, localCalendarDate } from '../journey/upcomingSessionDateTime';
 import type { ScheduledReminderDay } from '../reminders/reminderTypes';
@@ -16,13 +19,14 @@ type Step = ActivityFlowStep;
 const outcomeOrder: ActivityOutcome[] = ['completed', 'partly_completed', 'skipped', 'stopped_early'];
 const optional = (value: string) => value.trim() || null;
 
-function Field({ label, value, onChangeText, placeholder, multiline = false, numeric = false, maxLength }: {
+function Field({ label, value, onChangeText, placeholder, showLabel = false, multiline = false, numeric = false, maxLength }: {
   label: string; value: string; onChangeText: (value: string) => void;
-  placeholder?: string; multiline?: boolean; numeric?: boolean; maxLength?: number;
+  placeholder?: string; showLabel?: boolean; multiline?: boolean; numeric?: boolean; maxLength?: number;
 }) {
   return <View style={styles.field}>
+    {showLabel ? <Text style={styles.fieldLabel}>{label}</Text> : null}
     <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText}
-      placeholder={placeholder ?? label} placeholderTextColor="#AAA5B5"
+      placeholder={placeholder} placeholderTextColor="#AAA5B5"
       keyboardType={numeric ? 'number-pad' : 'default'} multiline={multiline} maxLength={maxLength}
       style={[styles.input, multiline && styles.multiline]} />
   </View>;
@@ -189,29 +193,61 @@ export function ActivityActionFlow({ actionId, reminderDay, onClose, onSaved, on
 
   const title = step === 'choose' ? 'What would you like to do?'
     : step === 'time' ? 'How much time would you like to make for it?'
-    : step === 'ready' ? 'Ready when you are'
+    : step === 'ready' ? timerStartedAt === null ? 'Ready when you are' : 'Take your time'
     : step === 'outcome' ? 'How did it go?'
     : step === 'feelings' ? 'How did you feel afterward?'
     : step === 'review' ? 'Did I get that right?'
-    : step === 'saved' ? 'Outcome saved' : 'Do an enjoyable or meaningful activity';
+    : step === 'saved' ? 'Outcome saved' : action ? activityTitle(action.settings) : '';
 
-  return <View style={styles.root}>
-    <ScrollView key={step} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-      {step !== 'agreement' && step !== 'saved' ? <Pressable accessibilityRole="button"
-        accessibilityLabel="Back" accessibilityState={{ disabled: busy }} disabled={busy}
-        onPress={goBack} style={styles.back}><Text style={styles.link}>‹ Back</Text></Pressable> : null}
-      {loading ? <ActivityIndicator accessibilityLabel="Loading activity" /> : action ? <>
-        {step === 'time' && selection ? <Text style={styles.selectedLabel}>{selection.label}</Text> : null}
+  const footer = !action || loading || step === 'choose' ? null :
+    step === 'agreement' ?
+      <Button agent label={attempt?.status === 'draft' ? 'Resume activity'
+        : action.settings.assignment_kind === 'specific' ? 'Continue with this activity' : 'Choose an activity'} onPress={start} /> :
+    step === 'time' ? <>
+      <Button agent label={busy ? 'Saving…' : 'Continue'} accessibilityLabel="Continue with planned time"
+        disabled={busy || !selection || plannedMinutes === undefined}
+        onPress={() => { Keyboard.dismiss(); void saveDraft(); }} />
+      <Button agent variant="tertiary" label="No set time" disabled={busy}
+        onPress={() => { Keyboard.dismiss(); setPlannedInput(''); void saveDraft(null); }} />
+    </> : step === 'ready' ? <>
+      {timerStartedAt === null ? <Button agent label={elapsedSeconds ? 'Restart timer' : 'Start timer'}
+        onPress={() => { setElapsedSeconds(0); setTimerStartedAt(Date.now()); }} />
+        : <Button agent label="Stop timer" onPress={stopTimer} />}
+      <Button agent label="Log how it went" secondary onPress={report} />
+    </> : step === 'outcome' ?
+      <Button agent label="Continue" disabled={!outcome || !canSaveDate || actualMinutes === undefined}
+        onPress={() => { Keyboard.dismiss(); setStep('feelings'); }} /> :
+    step === 'feelings' ?
+      <Button agent label={feelingsAfter.trim() ? 'Continue' : 'Skip this question'}
+        onPress={() => { Keyboard.dismiss(); setStep('review'); }} /> :
+    step === 'review' ? <>
+      <Button agent label={busy ? 'Saving…' : 'Save outcome'} disabled={busy || !outcome || !canSaveDate || actualMinutes === undefined}
+        onPress={() => void saveOutcome()} />
+      <Button agent label="Change outcome" secondary onPress={() => setStep('outcome')} />
+    </> : <>
+      <Button agent label="Done" onPress={onClose} />
+      <Button agent label="Try another activity" secondary onPress={another} />
+    </>;
+
+  const summary: AgreedDetail[] = ([
+    ['Activity', selection?.label], ['Outcome', outcome && outcomeLabels[outcome]],
+    ['Activity date', validDate && localCalendarDate(activityDate).toLocaleDateString(undefined, { dateStyle: 'medium' })],
+    ['Planned time', plannedMinutes && `${plannedMinutes} min`], ['Actual time', actualMinutes && `${actualMinutes} min`],
+    ['What happened', howItWent.trim()], ['Afterward', feelingsAfter.trim()],
+  ] as const).flatMap(([label, value]) => value ? [[label, value] as const] : []);
+
+  return <View style={guidedStyles.sheet}>
+    <GuidedActionNavigation back={step !== 'agreement' && step !== 'saved' ? {
+      label: '‹ Back', accessibilityLabel: 'Back', disabled: busy, onPress: goBack,
+    } : undefined} />
+    <ScrollView key={step} style={guidedStyles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      {loading ? <GuidedActionLoading label="Loading activity" /> : action ? <>
         <Text accessibilityRole="header" style={styles.title}>{title}</Text>
 
         {step === 'agreement' ? <>
-          <Text style={styles.body}>Does this match what you agreed to?</Text>
-          <View style={styles.card}><Text style={styles.active}>Active</Text>
-            <Text style={styles.answer}>{activityAgreementText(action.settings)}</Text>
-            <Text style={styles.hint}>From your session · {action.source_ids.join(', ')}</Text>
-            <Text style={styles.hint}>“{action.source_excerpt}”</Text></View>
-          <Button agent label={attempt?.status === 'draft' ? 'Resume activity →'
-            : action.settings.assignment_kind === 'specific' ? 'Continue with this activity →' : 'Choose an activity →'} onPress={start} />
+          <GuidedAgreement task={activityAgreementText(action.settings)} excerpt={action.source_excerpt}
+            details={action.settings.assignment_kind === 'specific' ? activityDetails(action.settings) : []} />
+
           {history.some(item => item.status === 'confirmed') ? <View style={styles.card}>
             <Text style={styles.sectionTitle}>Past check-ins</Text>
             {history.filter(item => item.status === 'confirmed').map(item => <Pressable key={item.id}
@@ -246,116 +282,75 @@ export function ActivityActionFlow({ actionId, reminderDay, onClose, onSaved, on
         </> : null}
 
         {step === 'time' ? <>
-          <Text style={styles.body}>You chose {selection?.label}.</Text>
-          <View style={styles.inputRow}><Field label="Planned time in minutes" value={plannedInput}
-            onChangeText={setPlannedInput} placeholder="e.g. About 15 minutes" numeric maxLength={4} />
-            <Pressable accessibilityRole="button" accessibilityLabel="Continue with planned time"
-              disabled={busy || !selection || plannedMinutes === undefined}
-              onPress={() => { Keyboard.dismiss(); void saveDraft(); }}
-              style={[styles.send, (busy || !selection || plannedMinutes === undefined) && styles.disabled]}>
-              <Text style={styles.sendText}>↑</Text></Pressable></View>
-          {plannedMinutes === undefined ? <Text style={styles.error}>Enter 1 to 1440 minutes, or leave it blank.</Text> : null}
-          <View style={styles.choices}><Pressable accessibilityRole="button" accessibilityLabel="No set time"
-            disabled={busy} onPress={() => { Keyboard.dismiss(); setPlannedInput(''); void saveDraft(null); }} style={styles.choice}>
-            <Text style={styles.choiceText}>No set time</Text></Pressable></View>
+          <Text style={styles.body}>{selection?.label}</Text>
+          <Field label="Planned time in minutes" showLabel value={plannedInput} onChangeText={setPlannedInput}
+            placeholder="e.g. 15" numeric maxLength={4} />
+          {plannedMinutes === undefined ? <Text accessibilityRole="alert" style={styles.error}>Enter 1 to 1440 minutes, or leave it blank.</Text> : null}
         </> : null}
 
         {step === 'ready' ? <>
           <Text style={styles.body}>{selection?.label} · {plannedMinutes ? `${plannedMinutes} min planned` : 'No set time'}</Text>
           {timerStartedAt !== null || elapsedSeconds > 0 ? <Text style={styles.timer}>{formatElapsed(elapsedSeconds)}</Text> : null}
-          <View style={styles.buttonRow}>{timerStartedAt === null ? <Button agent label={elapsedSeconds ? 'Restart timer →' : 'Start timer →'}
-            onPress={() => { setElapsedSeconds(0); setTimerStartedAt(Date.now()); }} />
-            : <Button agent label="Stop timer" onPress={stopTimer} />}
-            <Button agent label="Tell you how it went" secondary onPress={report} /></View>
           <Text style={styles.hint}>The timer is optional. You can report the activity whenever you’re ready.</Text>
         </> : null}
 
         {step === 'outcome' ? <>
-          <Text style={styles.body}>You can tell me what happened and roughly how long it lasted.</Text>
-          <SessionDateTimeFields dateOnly dateLabel="Activity date" maximumDate={localCalendarDate(today)} disabled={busy}
-            schedule={{ date: activityDate, time: null }} onChange={({ date }) => setActivityDate(date)} />
-          <Field label="What happened?" value={howItWent} onChangeText={setHowItWent}
-            placeholder="e.g. I stopped after 5 minutes" multiline maxLength={2000} />
+          <Text style={styles.body}>Choose what fits best. The rest is optional.</Text>
           <View style={styles.choices}>{outcomeOrder.map(value => <Pressable key={value} accessibilityRole="button"
             accessibilityState={{ selected: outcome === value }} onPress={() => setOutcome(value)}
             style={[styles.choice, outcome === value && styles.chosen]}>
             <Text style={styles.choiceText}>{outcomeLabels[value]}</Text></Pressable>)}</View>
-          <Field label="About how many minutes?" value={actualInput} onChangeText={setActualInput}
-            placeholder="About how many minutes? · optional" numeric maxLength={4} />
-          {actualInput.trim() && actualMinutes === undefined ? <Text style={styles.error}>Enter 1 to 1440 minutes, or leave it blank.</Text> : null}
-          <Button agent label="Continue →" disabled={!outcome || !canSaveDate || actualMinutes === undefined}
-            onPress={() => { Keyboard.dismiss(); setStep('feelings'); }} />
+          <SessionDateTimeFields dark dateOnly dateLabel="Activity date" maximumDate={localCalendarDate(today)} disabled={busy}
+            schedule={{ date: activityDate, time: null }} onChange={({ date }) => setActivityDate(date)} />
+          <Field label="What happened?" showLabel value={howItWent} onChangeText={setHowItWent}
+            placeholder="e.g. I stopped after 5 minutes" multiline maxLength={2000} />
+          <Field label="About how many minutes?" showLabel value={actualInput} onChangeText={setActualInput}
+            placeholder="Optional" numeric maxLength={4} />
+          {actualInput.trim() && actualMinutes === undefined ? <Text accessibilityRole="alert" style={styles.error}>Enter 1 to 1440 minutes, or leave it blank.</Text> : null}
         </> : null}
 
         {step === 'feelings' ? <>
           <Text style={styles.body}>If you’d like, describe how you felt after the activity.</Text>
           <Field label="How did you feel afterward?" value={feelingsAfter}
             onChangeText={setFeelingsAfter} placeholder="How did you feel afterward?" multiline maxLength={1000} />
-          <Button agent label={feelingsAfter.trim() ? 'Continue →' : 'Skip this question →'}
-            onPress={() => { Keyboard.dismiss(); setStep('review'); }} />
         </> : null}
 
         {step === 'review' ? <>
           <Text style={styles.body}>Here’s what I’ll save.</Text>
-          <View style={styles.card}>
-            <View style={styles.summaryRow}><Text style={styles.hint}>Activity</Text><Text style={styles.answer}>{selection?.label}</Text></View>
-            <View style={styles.summaryRow}><Text style={styles.hint}>Outcome</Text><Text style={styles.answer}>{outcome ? outcomeLabels[outcome] : ''}</Text></View>
-            {validDate ? <View style={styles.summaryRow}><Text style={styles.hint}>Activity date</Text>
-              <Text style={styles.answer}>{localCalendarDate(activityDate).toLocaleDateString(undefined, { dateStyle: 'medium' })}</Text></View> : null}
-            {plannedMinutes ? <View style={styles.summaryRow}><Text style={styles.hint}>Planned time</Text><Text style={styles.answer}>{plannedMinutes} min</Text></View> : null}
-            {actualMinutes ? <View style={styles.summaryRow}><Text style={styles.hint}>Actual time</Text><Text style={styles.answer}>{actualMinutes} min</Text></View> : null}
-            {howItWent.trim() ? <View style={styles.summaryRow}><Text style={styles.hint}>What happened</Text><Text style={styles.answer}>{howItWent.trim()}</Text></View> : null}
-            {feelingsAfter.trim() ? <View style={styles.summaryRow}><Text style={styles.hint}>Afterward</Text><Text style={styles.answer}>{feelingsAfter.trim()}</Text></View> : null}
-          </View>
-          <Button agent label="Change outcome" secondary onPress={() => setStep('outcome')} />
-          <Button agent label={busy ? 'Saving…' : 'Save outcome ✓'} disabled={busy || !outcome || !canSaveDate || actualMinutes === undefined}
-            onPress={() => void saveOutcome()} />
+          <AgreedDetails dark details={summary} />
         </> : null}
 
-        {step === 'saved' ? <><Text style={styles.body}>Your check-in was saved.</Text>
-          <Text style={styles.answer}>{selection?.label} · {outcome ? outcomeLabels[outcome] : ''}</Text>
-          <Button agent label="Done" onPress={onClose} />
-          <Button agent label="Try another activity" secondary onPress={another} /></> : null}
-      </> : <Text style={styles.error}>{error ?? 'This activity is unavailable.'}</Text>}
+        {step === 'saved' ? <Text style={styles.body}>{selection?.label} · {outcome ? outcomeLabels[outcome] : ''}. You’ll find it in Journey.</Text> : null}
+      </> : <Text accessibilityRole="alert" style={styles.error}>{error ?? 'This activity is unavailable.'}</Text>}
       {error && action ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     </ScrollView>
+    {footer ? <GuidedActionFooter>{footer}</GuidedActionFooter> : null}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
-  back: { minHeight: theme.control.target, alignSelf: 'flex-start', justifyContent: 'center' },
+  content: guidedStyles.content,
   link: { color: theme.colors.panelAccent, ...theme.type.secondary, fontWeight: '600' },
-  title: { color: theme.colors.panelText, ...theme.type.detail },
-  body: { color: theme.colors.panelMuted, ...theme.type.body },
-  hint: { color: theme.colors.panelMuted, ...theme.type.caption },
+  title: guidedStyles.title,
+  body: guidedStyles.body,
+  hint: guidedStyles.caption,
   sectionTitle: { color: theme.colors.panelMuted, ...theme.type.caption, fontWeight: '800' },
-  selectedLabel: { alignSelf: 'flex-end', backgroundColor: theme.colors.panelSelected, color: theme.colors.panelText, borderRadius: 12,
-    overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 7, ...theme.type.caption },
-  card: { backgroundColor: theme.colors.panelSurface, borderRadius: 15, gap: 12, padding: 14,
-    borderWidth: 1, borderColor: theme.colors.panelLine },
-  active: { alignSelf: 'flex-start', color: '#ACE3C8', backgroundColor: '#2D473D', overflow: 'hidden',
-    borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5, ...theme.type.caption, fontWeight: '800' },
+  card: guidedStyles.card,
   answer: { color: theme.colors.panelText, ...theme.type.body, fontWeight: '700' },
-  field: { flex: 1 },
-  input: { borderWidth: 1, borderColor: theme.colors.panelLine, borderRadius: 12, minHeight: 48,
-    paddingHorizontal: 14, paddingVertical: 11, color: theme.colors.panelText, fontSize: theme.type.body.fontSize },
+  field: { flexShrink: 1, flexGrow: 1, minWidth: 0, gap: theme.spacing.tiny },
+  fieldLabel: { ...theme.type.label, color: theme.colors.panelText },
+  input: guidedStyles.input,
   multiline: { minHeight: 72, textAlignVertical: 'top' },
   inputRow: { flexDirection: 'row', gap: 6, alignItems: 'flex-start' },
   send: { width: 48, height: 48, borderRadius: 12, backgroundColor: theme.colors.panelAccent,
     alignItems: 'center', justifyContent: 'center' },
   sendText: { color: theme.colors.panelInk, fontSize: 25 },
   disabled: { opacity: 0.4 },
-  buttonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   timer: { color: theme.colors.panelAccent, fontSize: 36, fontWeight: '800', textAlign: 'center' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choice: { borderWidth: 1, borderColor: theme.colors.panelLine, borderRadius: 12,
-    paddingHorizontal: 13, paddingVertical: 10, minHeight: 44, justifyContent: 'center' },
-  chosen: { backgroundColor: theme.colors.panelSelected, borderColor: theme.colors.panelAccent },
-  choiceText: { color: theme.colors.panelText, ...theme.type.secondary, fontWeight: '600' },
-  summaryRow: { borderTopWidth: 1, borderTopColor: theme.colors.panelLine, paddingTop: 10,
-    flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  choice: guidedStyles.choice,
+  chosen: guidedStyles.chosen,
+  choiceText: guidedStyles.choiceText,
   historyRow: { borderTopWidth: 1, borderTopColor: theme.colors.panelLine, paddingTop: 10, gap: 3 },
-  error: { color: theme.colors.panelError, ...theme.type.caption },
+  error: guidedStyles.error,
 });

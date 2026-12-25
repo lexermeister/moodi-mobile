@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { suggestedTodoDueDate, todoStatus } from '../src/features/actions/todoDates.ts';
+import { suggestedTodoDueDate, todoStatus, todoOccurrenceDate, pendingTodos, nextTodoOccurrence, todoScheduleLabel } from '../src/features/actions/todoDates.ts';
 import { isTodoAction, isTodoCandidate, todoTitle } from '../src/features/actions/todoTypes.ts';
 import { calendarDateValue } from '../src/features/journey/upcomingSessionDateTime.ts';
 
@@ -79,11 +79,30 @@ test('candidate and action responses accept optional dates and require transcrip
 });
 
 test('Today keeps open and overdue to-dos while the original history stays intact', async () => {
-  const { pendingTodos } = await import('../src/features/actions/todoDates.ts');
   const done = { ...action, completed_at: '2026-12-12T10:00:00Z' };
   const later = { ...action, id: 'later', settings: { ...action.settings, due_date: '2027-01-01' } };
   const all = Object.freeze([done, action, later]);
   assert.deepEqual(pendingTodos(all), [action, later]);
   assert.deepEqual(pendingTodos([done]), []);
   assert.equal(all[0].completed_at, done.completed_at);
+});
+
+
+test('recurring To-dos appear for their own local days and completing one does not complete the series', () => {
+  const schedule = { date: '2027-01-04', time: '20:00', time_zone: 'Asia/Dubai', repeat: 'weekdays',
+    end_date: '2027-01-08', alert: 'at', date_only_time: '09:00', custom: null };
+  const repeated = { ...action, schedule, settings: { ...action.settings, due_date: schedule.date } };
+  const monday = new Date('2027-01-03T21:00:00Z'); // Monday in Dubai.
+  assert.equal(todoOccurrenceDate(repeated, monday), '2027-01-04');
+  assert.deepEqual(pendingTodos([repeated], monday), [repeated]);
+  const completed = {...repeated, occurrence_completions: [{ local_date: '2027-01-04', completed_at: monday.toISOString() }]};
+  assert.equal(isTodoAction(completed), true);
+  assert.deepEqual(pendingTodos([completed], monday), []);
+  assert.equal(todoStatus(completed, '2027-01-03', monday), 'completed');
+  assert.equal(nextTodoOccurrence(completed, monday), '2027-01-05');
+  assert.match(todoScheduleLabel(completed, null, monday), /Weekdays/);
+  const tuesday = new Date('2027-01-04T21:00:00Z');
+  assert.deepEqual(pendingTodos([completed], tuesday), [completed]);
+  assert.deepEqual(pendingTodos([completed], new Date('2027-01-08T21:00:00Z')), []);
+  assert.equal(nextTodoOccurrence(completed, new Date('2027-01-08T21:00:00Z')), null);
 });

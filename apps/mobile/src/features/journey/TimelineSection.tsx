@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { MoodiWave } from '@/ui/MoodiWave';
-import { PracticeIcon } from '@/ui/PracticeIcon';
+import { ActionIcon } from '@/ui/ActionIcon';
 import { theme } from '@/ui/theme';
 import { outcomeLabels } from '../actions/activityFlowDomain';
 import { entryTimeLabel } from '../actions/moodEntryPresentation';
@@ -14,11 +12,12 @@ import { TimelineMarker } from './TimelineMarker';
 type TimelineSectionProps = {
   entries: JourneyActionEntry[];
   onSelect: (entry: JourneyActionEntry) => void;
+  practiceTitle: (actionId: string) => string;
   earlierPeriod?: string;
   last?: boolean;
 };
 
-export function TimelineSection({ entries, earlierPeriod, last, onSelect }: TimelineSectionProps) {
+export function TimelineSection({ entries, earlierPeriod, last, onSelect, practiceTitle }: TimelineSectionProps) {
   const [expanded, setExpanded] = useState(false);
   if (!entries.length) return null;
 
@@ -34,30 +33,20 @@ export function TimelineSection({ entries, earlierPeriod, last, onSelect }: Time
       <Text style={styles.toggleText}>Earlier activity</Text>
     </Pressable> : null}
     {!earlierPeriod || expanded ? entries.map((item, index) =>
-      <ActionRow key={item.id} item={item} previous={entries[index - 1]} onSelect={onSelect}
+      <ActionRow key={item.id} item={item} previous={entries[index - 1]} onSelect={onSelect} practiceTitle={practiceTitle}
         past={!!earlierPeriod} last={last && index === entries.length - 1} />) : null}
   </>;
 }
 
-function ActionIcon({ kind }: { kind: JourneyActionEntry['kind'] }) {
-  if (kind === 'practice') return <View style={styles.icon}><PracticeIcon /></View>;
-  if (kind === 'activity') return <View style={[styles.icon, styles.activityIcon]}>
-    <SymbolView name={{ ios: 'heart', android: 'favorite', web: 'favorite' }} size={18} tintColor={theme.colors.activity} />
-  </View>;
-  return <View style={styles.icon}>
-    {kind === 'mood' ? <MoodiWave color={theme.colors.accent} width={18} /> :
-      <SymbolView name={{ ios: 'checkmark', android: 'check', web: 'check' }} size={18} tintColor={theme.colors.accent} />}
-  </View>;
-}
-
-function ActionRow({ item, previous, onSelect, past, last }: {
+function ActionRow({ item, previous, onSelect, practiceTitle, past, last }: {
   item: JourneyActionEntry;
   previous?: JourneyActionEntry;
   onSelect: TimelineSectionProps['onSelect'];
+  practiceTitle: TimelineSectionProps['practiceTitle'];
   past: boolean;
   last?: boolean;
 }) {
-  const title = item.kind === 'mood' ? 'Mood check-in' : item.kind === 'practice' ? 'Breathing practice' :
+  const title = item.kind === 'mood' ? 'Mood check-in' : item.kind === 'practice' ? practiceTitle(item.attempt.action_id) :
     item.kind === 'activity' ? item.attempt.selection.label : todoTitle(item.action.title, item.action.settings.exact_task);
   const result = item.kind === 'activity' || item.kind === 'practice' ? item.attempt.outcome : null;
   const outcome = result && outcomeLabels[result];
@@ -69,7 +58,7 @@ function ActionRow({ item, previous, onSelect, past, last }: {
   return <Pressable accessibilityRole="button" accessibilityLabel={preview ? `${label}, ${preview}` : label}
     accessibilityHint="Opens the full entry"
     onPress={() => onSelect(item)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-    <TimelineMarker past={past} last={last}><ActionIcon kind={item.kind} /></TimelineMarker>
+    <TimelineMarker past={past} last={last}><ActionIcon kind={item.kind} round /></TimelineMarker>
     <View style={styles.copy}>
       <View style={styles.header}>
         <View style={styles.heading}>
@@ -89,9 +78,6 @@ function ActionRow({ item, previous, onSelect, past, last }: {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact, minHeight: 64 },
   pressed: { opacity: 0.6 },
-  icon: { width: 30, height: 30, borderRadius: 15, overflow: 'hidden', alignItems: 'center',
-    justifyContent: 'center', backgroundColor: '#EDE7FF' },
-  activityIcon: { backgroundColor: theme.colors.activitySurface },
   copy: { flex: 1, minWidth: 0, gap: theme.spacing.tiny, paddingVertical: theme.spacing.small },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     flexWrap: 'wrap', columnGap: 12, rowGap: 1 },

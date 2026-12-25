@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Button } from '@/ui/components';
+import { guidedStyles } from './GuidedActionUI';
+import { Button, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { RatingEntry } from './actionTypes';
@@ -59,7 +60,7 @@ export function MoodPreparationWait({ preparation, onRetry, onContinueWithoutAI,
     : 'Couldn’t prepare your check-in. Try again, or continue without AI.';
   return <View style={[styles.wait, loading && styles.preparingWait]}>
     {loading ? <MoodPreparationCloud /> : <>
-      <Text accessibilityRole="alert" style={[styles.text, light && styles.light]}>{message}</Text>
+      <Text accessibilityRole="alert" style={light ? typography.error : guidedStyles.error}>{message}</Text>
       <Button agent={!light} label="Try again" onPress={onRetry} />
       <Button agent={!light} variant="tertiary" label="Continue without AI" onPress={onContinueWithoutAI} />
     </>}
@@ -67,11 +68,12 @@ export function MoodPreparationWait({ preparation, onRetry, onContinueWithoutAI,
 }
 
 const styles = StyleSheet.create({
-  wait: { flex: 1, justifyContent: 'center', padding: theme.spacing.medium, gap: theme.spacing.compact },
+  // Also used inside a content-sized sheet, where a flexible height would collapse.
+  wait: { flexGrow: 1, minHeight: 240, justifyContent: 'center', padding: theme.spacing.medium, gap: theme.spacing.compact },
   preparingWait: { justifyContent: 'flex-start', paddingTop: 32 },
-  compactCard: { paddingVertical: 6 },
+  compactCard: { paddingVertical: theme.spacing.tiny },
   card: { flexShrink: 0, paddingVertical: theme.spacing.small },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  text: { color: theme.colors.panelMuted, ...theme.type.body },
-  light: { color: '#68716b' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
+  text: { ...guidedStyles.body, flexShrink: 1 },
+  light: typography.secondary,
 });

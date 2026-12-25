@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, Text } from 'react-native';
-import { Button, Card, typography } from '@/ui/components';
 import { TodoRow } from '@/ui/TodoRow';
+import { ActionLoadState } from './ActionLoadState';
 import { listRatingEntries } from './actionsApi';
 import type { RatingAction } from './actionTypes';
 import { latestMoodDraft } from './moodWizardDomain';
@@ -15,13 +14,14 @@ import { formatMoodOpening } from './moodPreparationDomain';
 import type { MoodReminder } from './moodReminderDomain';
 import { loadTodayMoodActions } from './loadTodayMoodActions';
 
-export function useTodayMoodActions(refreshKey: number) {
+export function useTodayMoodActions(refreshKey: number | string) {
   return useFocusedActionData(loadTodayMoodActions, refreshKey);
 }
 
-export function TodayMoodActions({ result, refreshKey }: {
+export function TodayMoodActions({ result, refreshKey, agent }: {
   result: ReturnType<typeof useTodayMoodActions>;
   refreshKey: number;
+  agent?: boolean;
 }) {
   const router = useRouter();
   const { openMoodCheckIn } = useMoodiPanel();
@@ -51,19 +51,19 @@ export function TodayMoodActions({ result, refreshKey }: {
     finally { opening.current = false; }
   }
   return <>
-    {loading ? <ActivityIndicator accessibilityLabel="Loading active actions" /> : null}
-    {message ? <Card><Text accessibilityRole="alert" style={typography.error}>{message}</Text><Button label="Retry actions" secondary onPress={() => { setOpenError(null); retry(); }} /></Card> : null}
+    <ActionLoadState agent={agent} loading={loading} loadingLabel="Loading active actions" message={message}
+      retryLabel="Retry actions" onRetry={() => { setOpenError(null); retry(); }} />
     {data?.items.map(({ action, draft }) => {
       const reminder = action.reminders_enabled ? feed?.reminders.find(item =>
         item.action_id === action.id && item.local_date === moodDayKey(action)) : undefined;
-      return reminder
+      return reminder && !agent
         ? <MoodReminderCard key={action.id} resume={draft?.id === reminder.entry_id}
             text={formatMoodOpening(reminder.text, reminder.time_zone)}
             onOpen={() => void open(action, reminder)} />
-        : <TodoRow key={action.id} kind="mood"
+        : <TodoRow key={action.id} agent={agent} kind="mood"
             title={draft ? 'Resume today’s check-in' : 'Record mood'}
             subtitle={draft ? draft.values.mood_value !== null ? `Mood saved · ${draft.values.mood_value}/10` : 'Continue your check-in' : 'Check in with your mood'}
-            onPress={() => void open(action)} />;
+            onPress={() => void open(action, reminder)} />;
     })}
   </>;
 }

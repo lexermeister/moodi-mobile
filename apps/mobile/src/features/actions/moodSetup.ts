@@ -11,12 +11,22 @@ export function suggestedCadence(frequency: string | null): MoodCadence {
 }
 
 export function suggestedExactTime(timing: string | null): string {
-  const match = timing?.match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b/i);
+  const match = timing?.match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?m\b/i);
   if (match) {
-    const hours = Number(match[1]) % 12 + (match[3].toLowerCase() === 'pm' ? 12 : 0);
+    const hours = Number(match[1]) % 12 + (match[3].toLowerCase() === 'p' ? 12 : 0);
     return `${String(hours).padStart(2, '0')}:${match[2] ?? '00'}`;
   }
   return timing?.match(/\b((?:[01]\d|2[0-3]):[0-5]\d)\b/)?.[1] ?? '';
+}
+
+// Never treat an explicitly named UAE/Serbian time as the device's current timezone.
+export function suggestedScheduleTimeZone(timing: string | null): string | undefined {
+  const iana = timing?.match(/\b[A-Za-z]+\/[A-Za-z_]+(?:\/[A-Za-z_]+)?\b/)?.[0];
+  if (iana) return iana;
+  if (/\b(?:Dubai|Abu Dhabi|UAE) (?:local )?time\b/i.test(timing ?? '')) return 'Asia/Dubai';
+  if (/\b(?:Belgrade|Serbia|Serbian) (?:local )?time\b/i.test(timing ?? '')) return 'Europe/Belgrade';
+  if (/\bUTC\b/i.test(timing ?? '')) return 'UTC';
+  return undefined;
 }
 
 export function initialReminderTime(timing: string | null): string {

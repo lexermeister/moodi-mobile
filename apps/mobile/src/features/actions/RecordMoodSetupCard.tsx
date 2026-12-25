@@ -6,11 +6,12 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { getRatingCandidateResolution, reviewRatingCandidate } from './actionsApi';
 import type { MoodMeasurement, RatingAction, RecordRatingCandidate } from './actionTypes';
-import { measurementLabels, MOOD_MEASUREMENTS, moodSettingsForLink, moodSettingsFromCandidate, scheduleFromCandidate, toggleMeasurement, validMoodSchedule, WEEKDAYS, type MoodSchedule } from './moodSetup';
-import { formatActionDuration, formatClockTime } from './scheduleFormatting';
-import { MoodScheduleFields } from './MoodScheduleFields';
+import { measurementLabels, MOOD_MEASUREMENTS, moodSettingsForLink, toggleMeasurement } from './moodSetup';
+import { agreedScheduleDetails } from './actionPresentation';
+import { AgreedDetails } from './AgreedDetails';
 import { isMoodActionEditable } from './moodSchedule';
-import { appointmentDateLabel, localCalendarDate } from '../journey/upcomingSessionDateTime';
+import { ActionScheduleCard } from './ActionScheduleCard';
+import { initialMoodSchedule, schedulePayload, scheduleProblem, scheduleSummary } from './actionSchedule';
 
 export type RecordMoodSessionState =
   | 'loading' | 'needs_setup' | 'active' | 'already_active' | 'linked_existing'
@@ -24,19 +25,18 @@ type Props = {
   onSessionStateChange?: (status: RecordMoodSessionState) => void;
   layout?: ActionSetupLayout;
   onResolved?: () => void;
+  onViewSource?: () => void;
 };
 
 export function RecordMoodSetupCard(props: Props) {
   return <RecordMoodSetupForm key={`${props.recordingId}:${props.draftId}:${props.sourceVersion}:${props.candidate.id}`} {...props} />;
 }
 
-function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, onSessionStateChange, onResolved, layout }: Props) {
+function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, onSessionStateChange, onResolved, onViewSource, layout }: Props) {
   const router = useRouter();
   const hasSource = Boolean(recordingId && draftId && sourceVersion);
   const [editedMeasurements, setEditedMeasurements] = useState<MoodMeasurement[]>();
-  const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  const [schedule, setSchedule] = useState<MoodSchedule>(() => scheduleFromCandidate(candidate, deviceZone));
-  const [scheduleOrigin, setScheduleOrigin] = useState<'moodi_default' | 'user_selected'>('moodi_default');
+  const [schedule, setSchedule] = useState(() => initialMoodSchedule(candidate));
   const [status, setStatus] = useState<RecordMoodSessionState>(hasSource ? 'loading' : 'error');
   const [existing, setExisting] = useState<RatingAction | null>(null);
   const [error, setError] = useState<string | null>(hasSource ? null : 'Refresh this session summary before setting up the action.');
@@ -73,20 +73,27 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
     (suggested && linked ? existing.settings.what_to_record : candidate.what_to_record) ?? ['mood'];
   const measurements = editedMeasurements ?? initialMeasurements;
   const settings = linked && existing ? moodSettingsForLink(candidate, measurements, existing.settings) :
-    moodSettingsFromCandidate(candidate, measurements, schedule, scheduleOrigin);
+    candidate.configuration && candidate.frequency && candidate.reference_period ? {
+      what_to_record: measurements, exact_task: candidate.exact_task, frequency: candidate.frequency,
+      timing: candidate.timing, reference_period: candidate.reference_period, configuration: candidate.configuration,
+      start_date: null, end_date: null, duration_kind: 'unscheduled' as const, duration_days: null,
+      preferred_check_in_time: null, preferred_time_zone: null, schedule_origin: 'user_selected' as const,
+    } : null;
+  const scheduleReady = linked || !scheduleProblem(schedule, 'record_mood');
   function openSchedule() {
     if (existing) router.push({ pathname: '/actions/[actionId]/schedule', params: { actionId: existing.id } });
   }
 
   async function submit(disposition: 'activate' | 'reject') {
     if (submitting.current || !recordingId || !draftId || !sourceVersion) return;
-    if (disposition === 'activate' && !settings) return;
+    if (disposition === 'activate' && (!settings || !scheduleReady)) return;
     submitting.current = true;
     setBusy(true);
     setError(null);
     try {
       const result = await reviewRatingCandidate({ recordingId, candidateId: candidate.id, draftId,
-        sourceVersion, disposition, settings: disposition === 'activate' ? settings : null });
+        sourceVersion, disposition, settings: disposition === 'activate' ? settings : null,
+        schedule: disposition === 'activate' && !linked ? schedulePayload(schedule) : undefined });
       setExisting(result.action);
       const nextStatus = result.disposition === 'rejected' ? 'not_added' : result.disposition === 'linked_existing' ? 'linked_existing' : 'active';
       setStatus(nextStatus);
@@ -105,19 +112,7 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
     return layout ? layout(indicator) : indicator;
   }
   const rejected = status === 'not_added';
-  const canSave = status !== 'error' && Boolean(settings);
-  const displayed = (linked || saved) && existing ? existing.settings : null;
-  const cadence = displayed ? displayed.cadence : schedule.cadence;
-  const weekday = displayed ? displayed.weekly_weekday : schedule.weeklyWeekday;
-  const reminderTime = displayed ? displayed.preferred_check_in_time : schedule.time;
-  const timeZone = displayed ? displayed.preferred_time_zone : schedule.timeZone;
-  const plan = displayed ?? settings;
-  const durationLabel = plan?.duration_kind === 'fixed' ? formatActionDuration(plan) : null;
-  const datesLabel = plan?.duration_kind === 'fixed' && plan.start_date && plan.end_date
-    ? [plan.start_date, plan.end_date].map(date => appointmentDateLabel(localCalendarDate(date), { includeYear: false })).join(' – ')
-    : null;
-  const frequencyLabel = cadence === 'weekly' ? `Weekly · ${weekday == null ? 'Choose day' : WEEKDAYS[weekday]}` :
-    cadence === 'weekdays' ? 'Weekdays' : cadence === 'daily' ? 'Daily' : 'Not set';
+  const canSave = status !== 'error' && Boolean(settings) && scheduleReady;
 
   const content = <View style={styles.card}>
     <Text accessibilityRole="header" style={[styles.title, layout && light.title]}>Record mood</Text>
@@ -127,36 +122,32 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
     {saved ? <>
       <Text style={[styles.success, layout && light.link]}>Action activated</Text>
       <View style={[styles.plan, layout && light.card]}>
-        <Text style={[styles.planRow, layout && light.text]}>Frequency  ·  {frequencyLabel}</Text>
-        <Text style={[styles.planRow, layout && light.text]}>Check-in time  ·  {reminderTime ? formatClockTime(reminderTime) : 'Not set'}</Text>
-        {timeZone ? <Text style={[styles.planRow, layout && light.text]}>Timezone  ·  {timeZone}</Text> : null}
-        {durationLabel ? <Text style={[styles.planRow, layout && light.text]}>Duration  ·  {durationLabel}</Text> : null}
-        {datesLabel ? <Text style={[styles.planRow, layout && light.text]}>Dates  ·  {datesLabel}</Text> : null}
-        <Text style={[styles.planRow, layout && light.text]}>What to record  ·  {measurementLabels(existing?.settings.what_to_record ?? measurements)}</Text>
+        <AgreedDetails dark={!layout} details={[
+          ['What to record', measurementLabels(existing?.settings.what_to_record ?? measurements)],
+          ...(existing?.schedule ? [['Schedule', scheduleSummary(existing.schedule)] as const] : []),
+        ]} />
         {existing && isMoodActionEditable(existing) ? <Pressable accessibilityRole="button" onPress={openSchedule} style={styles.editButton}>
           <Text style={[styles.editText, layout && light.link]}>Edit schedule</Text></Pressable> : null}
       </View>
     </> : rejected ? <Text style={[styles.body, layout && light.muted]}>This action was not added.</Text> : <>
       <View style={[styles.plan, layout && light.card]}>
-        {!linked && scheduleOrigin === 'moodi_default' ? <Text style={[styles.hint, layout && light.muted]}>Suggested schedule</Text> : null}
-        <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Frequency</Text><Text style={[styles.planValue, layout && light.text]}>{frequencyLabel}</Text></View>
-        <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Check-in time</Text><Text style={[styles.planValue, layout && light.text]}>{reminderTime ? formatClockTime(reminderTime) : 'Not set'}</Text></View>
-        {timeZone ? <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Timezone</Text><Text style={[styles.planValue, layout && light.text]}>{timeZone}</Text></View> : null}
-        {durationLabel ? <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Duration</Text><Text style={[styles.planValue, layout && light.text]}>{durationLabel}</Text></View> : null}
-        {datesLabel ? <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>Dates</Text><Text style={[styles.planValue, layout && light.text]}>{datesLabel}</Text></View> : null}
-        <View style={[styles.planLine, layout && light.line]}><Text style={[styles.planLabel, layout && light.muted]}>What to record</Text><Text style={[styles.planValue, layout && light.text]}>{measurementLabels(measurements)}</Text></View>
+        {!suggested ? <>
+          <Text style={[styles.badge, layout && light.link]}>Agreed in session</Text>
+          <Text style={[styles.task, layout && light.text]}>{candidate.exact_task}</Text>
+        </> : null}
+        <AgreedDetails dark={!layout} details={[['What to record', measurementLabels(measurements)], ...(!suggested ? agreedScheduleDetails(candidate, schedule) : [])]} />
+        <View style={styles.planLinks}>
+        {onViewSource ? <Pressable accessibilityRole="button" onPress={onViewSource} style={styles.editButton}>
+          <Text style={[styles.editText, layout && light.link]}>View transcript</Text>
+        </Pressable> : null}
         <Pressable accessibilityRole="button" onPress={() => setEditing(value => !value)} style={styles.editButton}>
-          <Text style={[styles.editText, layout && light.link]}>{editing ? 'Done editing' : linked ? 'Edit measurements' : '✎  Edit'}</Text>
+          <Text style={[styles.editText, layout && light.link]}>{editing ? 'Done editing' : 'Edit measurements'}</Text>
         </Pressable>
         {linked ? <Pressable accessibilityRole="button" disabled={busy} onPress={openSchedule} style={styles.editButton}>
           <Text style={[styles.editText, layout && light.link]}>Edit schedule</Text></Pressable> : null}
+        </View>
       </View>
       {editing ? <View style={styles.editor}>
-        {!linked ? <MoodScheduleFields schedule={schedule} disabled={busy} dark={!layout} deviceZone={deviceZone}
-          onChange={value => {
-            if (value.cadence !== schedule.cadence || value.time !== schedule.time || value.weeklyWeekday !== schedule.weeklyWeekday || value.timeZone !== schedule.timeZone) setScheduleOrigin('user_selected');
-            setSchedule(value);
-          }} /> : null}
         <Text style={[styles.editorLabel, layout && light.muted]}>What to record</Text>
         <View style={styles.choices}>
         {MOOD_MEASUREMENTS.map(item => {
@@ -171,7 +162,9 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
         })}
         </View>
       </View> : null}
-      {!linked && !validMoodSchedule(schedule) ? <Text style={[styles.hint, layout && light.muted]}>Choose an exact check-in time{cadence === 'weekly' ? ' and weekday' : ''} to activate this action.</Text> : null}
+      {!linked && status === 'needs_setup' ? <ActionScheduleCard kind="record_mood" value={schedule}
+        disabled={busy} alertsAvailable={candidate.configuration?.input_kind === 'numeric_0_10'}
+        onChange={value => { setSchedule(value); setError(null); }} /> : null}
       {!layout && status !== 'error' ? <View style={styles.buttons}>
         <Pressable accessibilityRole="button" accessibilityLabel="Activate Record mood action"
           disabled={busy || !canSave} onPress={() => void submit('activate')}
@@ -204,11 +197,10 @@ const styles = StyleSheet.create({
   intro: { ...theme.type.body, color: theme.colors.panelMuted },
   body: { fontSize: 14, lineHeight: 21, color: theme.colors.panelMuted },
   hint: { ...theme.type.caption, color: '#BDB7CB' },
-  plan: { borderWidth: 1, borderColor: theme.colors.panelLine, backgroundColor: theme.colors.panelSurface, borderRadius: 15, padding: 14, gap: 4 },
-  planLine: { borderTopWidth: 1, borderTopColor: '#514D5A', paddingVertical: 11, flexDirection: 'row', gap: 12 },
-  planLabel: { flex: 1, fontSize: 13, color: '#C7C2D0' },
-  planValue: { flex: 1, fontSize: 13, color: theme.colors.panelText, fontWeight: '700', textAlign: 'right' },
-  planRow: { color: theme.colors.panelText, fontSize: 13, fontWeight: '700' },
+  plan: { borderWidth: 1, borderColor: theme.colors.panelLine, backgroundColor: theme.colors.panelSurface, borderRadius: theme.radius.card, padding: theme.spacing.medium, gap: theme.spacing.tiny },
+  planLinks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.large },
+  badge: { ...theme.type.label, color: theme.colors.panelSuccess },
+  task: { ...theme.type.body, color: theme.colors.panelText, marginBottom: theme.spacing.small },
   editButton: { paddingVertical: 12, minHeight: 44, justifyContent: 'center' }, editText: { color: theme.colors.panelAccent, fontWeight: '700' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   editor: { gap: 10 }, editorLabel: { color: theme.colors.panelMuted, fontSize: 13, fontWeight: '700' },

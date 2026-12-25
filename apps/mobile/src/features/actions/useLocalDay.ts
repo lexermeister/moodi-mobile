@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { calendarDateValue } from '../journey/upcomingSessionDateTime';
 
+/** Today's local date. Changes at midnight, and when the app returns on a later day. */
 export function useLocalDay() {
   const [day, setDay] = useState(() => calendarDateValue(new Date()));
   useEffect(() => {

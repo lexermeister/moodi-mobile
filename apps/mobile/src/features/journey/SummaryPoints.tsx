@@ -30,7 +30,7 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: 1, borderTopColor: theme.colors.line, paddingTop: theme.spacing.tiny },
   toggle: { flexDirection: 'row', minHeight: theme.control.target, alignItems: 'center', gap: theme.spacing.small },
   title: { ...typography.card, flexGrow: 1, flexShrink: 1, paddingVertical: theme.spacing.tiny },
-  points: { gap: theme.spacing.small, paddingBottom: theme.spacing.tiny },
+  points: { gap: theme.spacing.small, paddingBottom: theme.spacing.compact },
   point: { flexDirection: 'row', gap: theme.spacing.small },
   dot: { ...theme.type.body, color: theme.colors.accent },
   body: { ...typography.body, flex: 1 },

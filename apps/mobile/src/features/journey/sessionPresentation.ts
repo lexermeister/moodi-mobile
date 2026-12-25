@@ -2,8 +2,6 @@ import { capturedEntryDate } from '../actions/moodEntryPresentation.ts';
 import type { listActions } from '../actions/actionsApi';
 import type { JourneyActionEntry } from './completedActionTimeline';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
-import { currentSavedSummary } from '../recordings/sessionInsightsReviewTypes.ts';
-import type { TherapistReview } from './therapistReviewApi';
 
 // Bound the excerpt for screen readers too. The row fits it to one line at the available width.
 const previewLength = 42;
@@ -76,29 +74,6 @@ export function sessionDateLabel(date: Date) {
     ...(date.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}),
   });
 }
-export function sessionStatus(recording: RecordingMetadata) {
-  if (isProcessing(recording) || recording.processingStatus === 'local') return 'Processing';
-  if (recording.processingStatus === 'failed') return 'Needs retry';
-  if (recording.sessionInsights?.result.status === 'insufficient_source') return 'Limited summary';
-  if (currentSavedSummary(recording)?.status === 'reviewed') return 'Summary reviewed';
-  if (recording.sessionInsights?.result.status === 'draft') return 'Summary draft';
-  return 'Saved';
-}
-
-export function therapistReviewLabel(recording: RecordingMetadata, review?: TherapistReview | null) {
-  const summary = currentSavedSummary(recording);
-  if (!recording.demoCase || summary?.status !== 'reviewed' || !review?.version ||
-      review.draft_id !== summary.draft_id || review.summary_revision !== (summary.revision ?? 1)) return;
-  switch (review.status) {
-    case 'pending': return 'Awaiting demo therapist';
-    case 'approved': return 'Demo therapist approved';
-    case 'rejected': return 'Demo therapist rejected';
-    case 'expired': return 'Review link expired';
-    case 'revoked': return 'Review link revoked';
-    case 'changed': return 'New review needed';
-  }
-}
-
 export function activeSessionActionCounts(
   recordings: RecordingMetadata[], actions: Awaited<ReturnType<typeof listActions>>,
 ) {
@@ -136,6 +111,14 @@ export function recordingHandoffState(recording: RecordingMetadata) {
   const result = recording.sessionInsights?.result;
   return result?.status === 'draft' && result.sections.some(section => section.bullets.length > 0)
     ? 'ready' : 'limited';
+}
+
+// About 200 words, or a minute of reading. Summaries saved before the short layout are longer.
+const openSummaryLength = 1400;
+
+export function summaryFolds(sections: { bullets: string[] }[]) {
+  const length = sections.reduce((total, section) => total + section.bullets.join('').length, 0);
+  return sections.length > 2 && length > openSummaryLength;
 }
 
 export function hasSessionTranscript(recording: RecordingMetadata) {
