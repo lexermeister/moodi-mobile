@@ -9,6 +9,8 @@ const origin = 'http://127.0.0.1:' + process.argv[2];
 const screenshots = process.env.MOODI_REVIEW_SCREENSHOTS;
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
 const exact = (page, value) => page.getByText(value, { exact: true }).first();
+const sessionHeader = page => page.getByRole('heading', { name: 'Session review', exact: true }).locator('../..');
+const stage = (page, value) => exact(sessionHeader(page), value);
 const errors = [];
 let step = 'Open the patient entry';
 
@@ -82,7 +84,7 @@ async function assertControl(control, variant, reactNative = false) {
     tertiary: ['rgba(0, 0, 0, 0)', color(colors.accent)],
     destructive: ['rgba(0, 0, 0, 0)', color(colors.error)],
   }[variant];
-  assert.ok(actual.height >= theme.control.button, variant + ' hit area');
+  assert.ok(actual.height >= (reactNative ? theme.control.target : theme.control.button), variant + ' hit area');
   assert.equal(actual.radius, theme.radius.button + 'px');
   assert.equal(actual.fill, fill, variant + ' fill');
   assert.equal(actual.ink, ink, variant + ' label color');
@@ -179,7 +181,7 @@ async function decide(page, decision, { enlarged = false } = {}) {
   await page.keyboard.press('Enter');
   const status = page.getByRole('status');
   await status.getByText(
-    decision === 'Approve' ? 'Approved · fictional decision saved' : 'Rejected · fictional decision saved'
+    decision === 'Approve' ? 'Approved · Decision saved' : 'Rejected · Decision saved'
   ).waitFor();
   assert.equal(await status.evaluate(node => getComputedStyle(node).color),
     color(decision === 'Approve' ? theme.colors.success : theme.colors.error));
@@ -191,6 +193,42 @@ async function assertUnavailable(page) {
   await status.getByText('This review link is no longer available.', { exact: false }).waitFor();
   assert.equal(await status.evaluate(node => getComputedStyle(node).color), color(theme.colors.error));
   assert.equal(await page.getByRole('region', { name: 'Patient’s confirmed view' }).count(), 0);
+}
+
+async function addPastSessions(page) {
+  await page.evaluate(async () => {
+    const { name } = (await indexedDB.databases()).find(database => database.name.startsWith('moodi-recordings.'));
+    const database = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(name);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = database.transaction('recordings', 'readwrite');
+        tx.oncomplete = resolve;
+        tx.onabort = () => reject(tx.error);
+        const store = tx.objectStore('recordings');
+        const request = store.getAll();
+        request.onsuccess = () => {
+          const [{ metadata: source }] = request.result;
+          const id = crypto.randomUUID();
+          store.add({ metadata: {
+            ...source, id, backendRecordingId: id, fileName: id + '.demo-session',
+            createdAt: '2025-10-15T12:00:00Z', sessionDate: '2025-10-15',
+            sessionInsightsReview: { ...source.sessionInsightsReview, recording_id: id },
+          }, audio: null });
+          const oldId = crypto.randomUUID();
+          store.add({ metadata: {
+            id: oldId, fileName: oldId + '.wav', createdAt: '2025-10-01T12:00:00Z',
+            sizeBytes: 1, durationMs: 1000,
+          }, audio: new Blob([new Uint8Array([0])], { type: 'audio/wav' }) });
+        };
+      });
+    } finally {
+      database.close();
+    }
+  });
 }
 
 async function run(browser) {
@@ -215,24 +253,40 @@ async function run(browser) {
   await button(patient, 'Review summary draft').click();
 
   step = 'Complete both patient reviews';
+  await stage(patient, 'Summary draft').waitFor();
+  assert.equal(await exact(patient, 'Fictional demo · no audio').count(), 0);
   await button(patient, 'Mark summary reviewed').click();
-  await exact(patient, 'Summary reviewed').waitFor();
+  await stage(patient, 'Actions pending').waitFor();
+  await exact(patient, 'Reviewed · Revision 1').waitFor();
   assert.equal(await button(patient, 'Share with therapist').count(), 0);
-  for (const name of ['Review Take a five-minute walk', 'Review Note one work request']) {
+  for (const [index, name] of ['Review Take a five-minute walk', 'Review Note one work request'].entries()) {
     await button(patient, name).click();
     await button(patient, 'Add to my actions').click();
+    await exact(patient, `${2 - index} pending`).waitFor();
+    await stage(patient, 'Actions pending').waitFor();
+    assert.equal(await button(patient, 'Share with therapist').count(), 0);
   }
   await button(patient, 'Review Record mood').click();
   await button(patient, 'Skip action').click();
 
   step = 'Share the reviewed version';
-  const patientPanel = patient.getByRole('region', { name: 'Therapist review' });
+  const patientPanel = patient.getByRole('region', { name: 'Therapist sharing' });
   const share = button(patientPanel, 'Share with therapist');
-  await assertTypography(patientPanel.getByRole('heading', { name: 'Therapist review', level: 2 }), 'section');
-  await assertTypography(exact(patientPanel, 'Fictional demo only · No verified therapist'), 'secondary');
-  await assertControl(share, 'primary', true);
+  const options = button(patientPanel, 'Link options');
+  const refresh = button(patientPanel, 'Refresh review status');
+  await stage(patient, 'Actions ready').waitFor();
+  await assertControl(share, 'secondary', true);
+  assert.equal(await refresh.count(), 0);
+  if (screenshots) {
+    for (const width of [400, 1120]) {
+      await patient.setViewportSize({ width, height: 960 });
+      await patientPanel.scrollIntoViewIfNeeded();
+      await snapshot(patient, `sharing-ready-${width}.png`);
+    }
+    await patient.setViewportSize({ width: 400, height: 844 });
+  }
   await share.click();
-  await exact(patient, 'Pending').waitFor();
+  await stage(patient, 'Awaiting demo therapist').waitFor();
   assert.equal(await button(patient, /Download.*PDF/).count(), 0);
   const firstLink = await readLink(patient);
   const copy = button(patientPanel, 'Copy review link');
@@ -241,17 +295,21 @@ async function run(browser) {
   await assertControl(copy, 'primary', true);
   await assertControl(button(patientPanel, 'Replace review link'), 'secondary', true);
   await assertControl(revoke, 'destructive', true);
-  await assertControl(button(patientPanel, 'Refresh review status'), 'tertiary', true);
+  await assertControl(refresh, 'tertiary', true);
   await assertTypography(patientPanel.getByText(/^Link expires /), 'caption');
-  await copy.focus();
+  assert.equal(await options.getAttribute('aria-expanded'), 'true');
+  await options.focus();
   await patient.keyboard.press('Tab');
-  await assertFocus(revoke);
+  await assertFocus(copy);
+  await patient.keyboard.press('Shift+Tab');
+  await assertFocus(options);
 
   for (const width of [320, 400, 1120]) {
     await patient.setViewportSize({ width, height: 844 });
+    await assertNoOverflow(sessionHeader(patient));
     await assertNoOverflow(patientPanel);
     await assertNoOverflow(patientPanel.getByLabel('Fictional review link'));
-    if (width !== 320) await snapshot(patientPanel.locator('..'),
+    if (width !== 320) await snapshot(patientPanel,
       width === 400 ? 'patient-share-mobile.png' : 'patient-share-desktop.png',
       { mask: [patientPanel.getByLabel('Fictional review link')], maskColor: theme.colors.soft }
     );
@@ -259,8 +317,7 @@ async function run(browser) {
   await patient.setViewportSize({ width: 640, height: 1000 });
   await patient.evaluate(() => { document.body.style.zoom = '2'; });
   await assertNoOverflow(patientPanel);
-  const refresh = button(patientPanel, 'Refresh review status');
-  assert.ok(await refresh.evaluate(node => node.getBoundingClientRect().height) >= 2 * theme.control.button);
+  assert.ok(await refresh.evaluate(node => node.getBoundingClientRect().height) >= 2 * theme.control.target);
   await assertReachable(refresh);
   await patient.evaluate(() => { document.body.style.zoom = ''; });
   await patient.setViewportSize({ width: 400, height: 844 });
@@ -271,7 +328,9 @@ async function run(browser) {
   await reviewer.emulateMedia({ reducedMotion: 'no-preference' });
   await reviewer.goto(firstLink);
   await reviewer.getByText('Pending review', { exact: true }).waitFor();
-  await reviewer.getByText('Fictional demo review. No therapist identity is verified.', { exact: true }).waitFor();
+  const notice = exact(reviewer, 'Fictional demo · Patient’s view · Reviewer unverified');
+  await assertTypography(notice, 'secondary');
+  assert.equal(await reviewer.getByText(/fictional demo|reviewer unverified/i).count(), 1);
   const patientView = reviewer.getByRole('region', { name: 'Patient’s confirmed view' });
   await patientView.getByRole('heading', { name: 'Session summary', exact: true }).waitFor();
   await patientView.getByRole('heading', { name: 'Action plan', exact: true }).waitFor();
@@ -318,17 +377,20 @@ async function run(browser) {
   await decide(reviewer, 'Reject', { enlarged: true });
   await patient.bringToFront();
   await button(patient, 'Refresh review status').click();
-  await exact(patient, 'Therapist rejected').waitFor();
+  await stage(patient, 'Demo therapist rejected').waitFor();
   await patient.evaluate(() => sessionStorage.setItem('test-native-share', '1'));
   await patient.reload();
-  await exact(patient, 'Therapist rejected').waitFor();
+  await stage(patient, 'Demo therapist rejected').waitFor();
+  assert.equal(await options.getAttribute('aria-expanded'), 'false');
 
   step = 'Revise on the patient side and invalidate the first link';
   await button(patient, 'Edit summary').click();
   await button(patient, /^Remove /).first().click();
   await button(patient, 'Save changes').click();
+  await stage(patient, 'Summary draft').waitFor();
+  assert.equal(await stage(patient, 'Demo therapist rejected').count(), 0);
   await button(patient, 'Mark summary reviewed').click();
-  await exact(patient, 'New review needed').waitFor();
+  await stage(patient, 'New review needed').waitFor();
   await reviewer.reload();
   await assertUnavailable(reviewer);
 
@@ -363,27 +425,59 @@ async function run(browser) {
   assert.equal(await reviewer.getByText('Wearing shoes made it easier to go downstairs.').count(), 0);
   await decide(reviewer, 'Approve');
   await patient.goto(patientUrl);
-  await exact(patient, 'Therapist approved').waitFor();
-  await snapshot(patientPanel.locator('..'), 'patient-share-approved.png');
+  await stage(patient, 'Demo therapist approved').waitFor();
+  assert.equal(await exact(patientPanel, 'Demo therapist approved').count(), 0);
+  assert.equal(await revoke.count(), 0);
+  await snapshot(patientPanel, 'patient-share-approved.png');
+  if (screenshots) {
+    for (const width of [400, 1120]) {
+      await patient.setViewportSize({ width, height: 960 });
+      await sessionHeader(patient).scrollIntoViewIfNeeded();
+      await snapshot(patient, `session-header-${width}.png`);
+      await patientPanel.scrollIntoViewIfNeeded();
+      await snapshot(patient, `session-sharing-${width}.png`);
+    }
+  }
 
   step = 'Revoke a completed link and preserve the saved decision';
+  await options.click();
   await button(patient, 'Revoke link').click();
   await button(patient, 'Revoke link').waitFor({ state: 'hidden' });
   await reviewer.reload();
   await assertUnavailable(reviewer);
   await patient.reload();
-  await exact(patient, 'Therapist approved').waitFor();
+  await stage(patient, 'Demo therapist approved').waitFor();
 
   step = 'Retry after a patient status request fails';
   await patient.route('**/api/recordings/*/therapist-review', route => route.fulfill({ status: 503 }), { times: 1 });
-  await button(patientPanel, 'Refresh review status').click();
+  await options.click();
+  await refresh.click();
   await patient.getByRole('alert').filter({ hasText: 'Couldn’t check the fictional review.' }).waitFor();
-  await assertTypography(patient.getByRole('heading', { name: 'Therapist review', level: 2 }), 'section');
-  assert.equal(await exact(patient, 'Therapist approved').isVisible(), false);
-  await button(patient, 'Refresh review status').click();
-  await exact(patient, 'Therapist approved').waitFor();
+  assert.equal(await stage(patient, 'Demo therapist approved').isVisible(), false);
+  await refresh.click();
+  await stage(patient, 'Demo therapist approved').waitFor();
+
+  step = 'Show Journey statuses and active counts with a bounded review request';
+  await addPastSessions(patient);
+  const reviewPaths = new Set();
+  patient.on('request', request => {
+    const pathname = new URL(request.url()).pathname;
+    if (/^\/api\/recordings\/.*\/therapist-review$/.test(pathname)) reviewPaths.add(pathname);
+    if (pathname === '/api/actions') assert.equal(new URL(request.url()).searchParams.has('recording_id'), false);
+  });
+  await patient.goto(origin + '/journey');
+  const last = button(patient, /^Last session, .*Summary reviewed, Demo therapist approved, 2 active actions$/);
+  await last.waitFor();
+  await button(patient, /^Past session, .*Summary reviewed$/).waitFor();
+  await button(patient, /^Past session, .*Saved$/).waitFor();
+  assert.equal(reviewPaths.size, 1);
+  for (const width of [320, 400, 1120]) {
+    await patient.setViewportSize({ width, height: 960 });
+    await assertNoOverflow(last);
+    if (width !== 320) await snapshot(patient, `journey-${width}.png`);
+  }
   assert.deepEqual(errors, []);
-  console.log('PASS /moodi review, exact snapshot, theme roles, 320/400/1120 layouts, zoom, reduced motion, keyboard decisions, revision, revocation and device-share fallback');
+  console.log('PASS /moodi and Journey statuses, compact sharing, exact snapshot, 320/400/1120 layouts, zoom, reduced motion, keyboard decisions, revision, revocation and device-share fallback');
 }
 
 (async () => {

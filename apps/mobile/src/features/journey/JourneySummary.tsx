@@ -27,11 +27,12 @@ import { shareSummaryPdf } from '../recordings/shareSummaryPdf';
 import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
 import { SessionInsightsEditor } from '../recordings/SessionInsightsEditor';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
-import { TherapistSharePanel } from './TherapistSharePanel';
+import { TherapistSharePanel, therapistShareStyles } from './TherapistSharePanel';
 import { useTherapistReview } from './useTherapistReview';
 import { SummaryPoints } from './SummaryPoints';
 import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
-import { formatDuration, hasSessionTranscript, isProcessing, sessionDate, sessionProcessingMessage } from './sessionPresentation';
+import { formatDuration, hasSessionTranscript, isProcessing, sessionDate, sessionProcessingMessage,
+  sessionStatus, therapistReviewLabel } from './sessionPresentation';
 import { actionReviewComplete, activityCandidates, isActionResolved, reviewableActionCandidates, summaryReviewRequest } from './sessionReviewDomain';
 
 type Candidate = ReturnType<typeof reviewableActionCandidates>[number];
@@ -118,9 +119,15 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
     summaryAvailable && !processing && !failed && !limited ? recordingId : undefined;
   const therapist = useTherapistReview(shareRecordingId,
     [draftId, revision, summaryReviewed, confirmed, reviewRefresh].join(':'));
-  const canShare = Boolean(summaryReviewed && (confirmed || !candidates.length) &&
+  const canShare = Boolean(!summaryConflict && summaryReviewed && (confirmed || !candidates.length) &&
     therapist.review?.version && therapist.review.draft_id === draftId &&
     therapist.review.summary_revision === revision && !summaryBusy);
+  const shareReady = canShare && !therapist.checking;
+  const therapistLabel = shareReady ? therapistReviewLabel(recording, therapist.review) : undefined;
+  const stage = therapistLabel ?? (summaryReviewed && summaryAvailable && !processing && !failed
+    ? confirmed || shareReady ? 'Actions ready' :
+      actionsReady && showActions && pending.length ? 'Actions pending' : 'Summary reviewed'
+    : sessionStatus(recording));
   const shouldConfirm = Boolean(showActions && actionsReady &&
     !pending.length && !confirmed && !confirmationError &&
     (!needsMoodSuggestion || completedSummaryRefresh === summaryRefresh));
@@ -339,11 +346,14 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
     {hasSessionTranscript(recording) ? <Button variant="tertiary" label="View transcript" onPress={() => setTranscriptOpen(true)} /> : null}
   </>}>
     <View style={styles.header}>
-      <Text accessibilityRole="header" style={styles.title}>Session review</Text>
+      <View style={styles.headerRow}>
+        <Text accessibilityRole="header" style={[styles.title, styles.copy]}>Session review</Text>
+        <Text aria-live="polite" style={styles.stage}>{stage}</Text>
+      </View>
       <Text style={typography.secondary}>{date}</Text>
-      <Text style={styles.meta}>{recording.demoCase ? 'Fictional demo · no audio' : `${time} · ${formatDuration(recording.durationMs)}`}</Text>
+      {!recording.demoCase ? <Text style={styles.meta}>{time} · {formatDuration(recording.durationMs)}</Text> : null}
       {showActions ? <View style={styles.jump}>
-        <Button variant="tertiary" label="Review actions" onPress={jumpToActions}
+        <Button variant="tertiary" label={confirmed ? 'View actions' : 'Review actions'} onPress={jumpToActions}
           icon={<SymbolView name={{ ios: 'arrow.down', android: 'arrow_downward', web: 'arrow_downward' }}
             size={16} tintColor={theme.colors.accent} />} />
       </View> : null}
@@ -368,7 +378,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
         <View style={styles.heading}>
           <View style={styles.copy}>
             <Text accessibilityRole="header" style={typography.heading}>Session summary</Text>
-            <Text style={styles.meta}>{limited ? 'Limited summary' : `${summaryReviewed ? '' : 'Draft · '}Revision ${revision}`}</Text>
+            {!limited ? <Text style={styles.meta}>{summaryReviewed ? 'Reviewed · ' : ''}Revision {revision}</Text> : null}
           </View>
           {!processing && !failed && reviewRequest ? <Button variant="tertiary" label="Edit summary"
             disabled={summaryBusy || summaryConflict} onPress={() => setEditing(true)} /> : null}
@@ -381,11 +391,8 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
           {!limited && !visibleSections.length ? <Text style={typography.body}>No summary points are available.</Text> : null}
         </View>
         {summaryAvailable && !processing && !failed ? <View style={styles.summaryControls}>
-          {summaryReviewed ? <View style={styles.summaryReviewed}>
-            <Text aria-hidden style={styles.summaryReviewedText}>✓</Text>
-            <Text accessibilityLiveRegion="polite" style={styles.summaryReviewedText}>Summary reviewed</Text>
-          </View> : <Button label={summaryOperation === 'review' ? 'Saving…' : 'Mark summary reviewed'}
-            disabled={summaryBusy || summaryConflict} onPress={() => void markReviewed()} />}
+          {!summaryReviewed ? <Button label={summaryOperation === 'review' ? 'Saving…' : 'Mark summary reviewed'}
+            disabled={summaryBusy || summaryConflict} onPress={() => void markReviewed()} /> : null}
           {(!shareRecordingId || therapist.review === null) ? <Button variant="tertiary" label={summaryOperation === 'pdf' ? 'Preparing PDF…' :
             exported || (exportedHere?.draftId === draftId && exportedHere?.revision === revision)
               ? 'Download PDF again' : 'Download summary PDF'}
@@ -404,8 +411,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
       }}>
         <View ref={actionsAnchor} tabIndex={-1} style={styles.heading}>
           <Text accessibilityRole="header" style={[typography.heading, styles.copy]}>
-            {missingServerRecording ? 'Action reviews unavailable' :
-              actionsReady && !pending.length ? 'Actions reviewed' : 'Actions to review'}
+            {missingServerRecording ? 'Action reviews unavailable' : 'Action plan'}
           </Text>
           {actionsReady && pending.length ? <Text style={styles.meta}>{pending.length} pending</Text> : null}
         </View>
@@ -463,12 +469,13 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
         confirmEmpty={summaryReviewed && !candidates.length && draftId && sourceVersion
           ? () => confirmActionReviews(shareRecordingId, draftId, sourceVersion, { confirmEmpty: true })
           : undefined} /> : null}
-      {shareRecordingId && therapist.error ? <Card>
-        <Text accessibilityRole="header" aria-level={2} style={typography.heading}>Therapist review</Text>
+      {shareRecordingId && therapist.error ? <View role="region" aria-label="Therapist sharing" style={therapistShareStyles.panel}>
         <Text accessibilityRole="alert" style={typography.error}>{therapist.error}</Text>
-        <Button variant="tertiary" compact={false} label="Refresh review status" disabled={therapist.checking}
-          onPress={therapist.refresh} />
-      </Card> : null}
+        <View style={therapistShareStyles.controls}>
+          <Button variant="tertiary" label="Refresh review status" disabled={therapist.checking}
+            onPress={therapist.refresh} />
+        </View>
+      </View> : null}
 
       {insights.result.review_flags.some(flag => flag.code === 'missing_action_detail' &&
         flag.detail.startsWith('An activity action was omitted')) ?
@@ -482,6 +489,10 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   hidden: { display: 'none' },
   header: { gap: theme.spacing.tiny },
+  headerRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: theme.spacing.small },
+  stage: { ...theme.type.caption, fontWeight: '600', color: theme.colors.accent, backgroundColor: theme.colors.soft,
+    maxWidth: '48%', paddingHorizontal: theme.spacing.small, paddingVertical: theme.spacing.tiny,
+    borderRadius: theme.radius.small, overflow: 'hidden' },
   title: typography.detail,
   meta: typography.caption,
   label: typography.card,
@@ -498,9 +509,5 @@ const styles = StyleSheet.create({
   status: { gap: 10, borderRadius: theme.radius.button, padding: 14, backgroundColor: theme.colors.soft },
   icon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.soft },
   summaryControls: { gap: theme.spacing.tiny },
-  summaryReviewed: { flexDirection: 'row', gap: theme.spacing.small, minHeight: theme.control.target,
-    borderRadius: theme.radius.button, justifyContent: 'center', alignItems: 'center',
-    backgroundColor: theme.colors.successSurface, padding: theme.spacing.small },
-  summaryReviewedText: { ...theme.type.label, color: theme.colors.success, flexShrink: 1 },
   actionStatus: { ...theme.type.secondary, color: theme.colors.accent, fontWeight: '600', maxWidth: '43%' },
 });

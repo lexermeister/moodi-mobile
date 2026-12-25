@@ -103,6 +103,10 @@ async function editMoodSchedule(page) {
   });
   assert.equal(review.status(), 200, await review.text());
   const action = (await review.json()).action;
+  const confirmation = await page.request.put(origin + `/private-api/recordings/${recording.id}/actions/confirmation?include_todos=true`, {
+    headers, data: { draft_id: draft.draft_id, source_version: draft.source_version },
+  });
+  assert.equal(confirmation.status(), 200, await confirmation.text());
   // The action was seeded through the API, outside the client's action cache.
   // Reopen the account as a returning user before exercising the real editor.
   await button(page, 'Sign out').click();
@@ -172,7 +176,12 @@ async function syntheticRecording(page, privateMode) {
   await button(page, 'Review summary draft').waitFor({ timeout: 15000 });
   await button(page, 'Minimize Moodi').click();
   await button(page, 'Open recording update in Moodi').click();
-  await button(page, 'Review summary draft').waitFor();
+  await button(page, 'Review summary draft').click();
+  await page.getByRole('heading', { name: 'Session review', exact: true }).waitFor();
+  await text(page, 'Summary draft').waitFor();
+  await button(page, 'Download summary PDF').waitFor();
+  assert.equal(await page.getByRole('region', { name: 'Therapist sharing' }).count(), 0);
+  await button(page, 'Back to Moodi').click();
   await button(page, 'Minimize Moodi').click();
 }
 

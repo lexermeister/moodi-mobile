@@ -60,9 +60,7 @@ const styles = StyleSheet.create({
   copy: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
   emphasis: { fontWeight: '700' },
   action: { ...theme.type.label, marginTop: theme.spacing.tiny, color: theme.colors.accent },
-  status: { ...theme.type.caption, fontWeight: '600', alignSelf: 'flex-start', color: theme.colors.accent,
-    backgroundColor: theme.colors.soft, borderRadius: theme.radius.small, overflow: 'hidden',
-    paddingHorizontal: theme.spacing.small, paddingVertical: theme.spacing.tiny, marginTop: theme.spacing.tiny },
+  status: { ...typography.caption, marginTop: theme.spacing.tiny },
   arrow: { fontSize: 22, lineHeight: 26, color: theme.colors.muted },
   upcomingArrow: { color: theme.colors.accent },
 });

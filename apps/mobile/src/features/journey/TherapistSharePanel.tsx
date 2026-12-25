@@ -1,18 +1,8 @@
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Button, Card, typography } from '@/ui/components';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Button, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { createTherapistLink, revokeTherapistLink, type TherapistReview } from './therapistReviewApi';
-
-const statusLabels = {
-  ready: 'Ready to share',
-  pending: 'Pending',
-  approved: 'Therapist approved',
-  rejected: 'Therapist rejected',
-  expired: 'Link expired',
-  revoked: 'Link revoked',
-  changed: 'New review needed',
-};
 
 type Props = {
   recordingId: string;
@@ -26,6 +16,7 @@ type Props = {
 
 export function TherapistSharePanel({ recordingId, review, canShare, checking, refresh, update, confirmEmpty }: Props) {
   const [created, setCreated] = useState<{ url: string; linkId: string | null }>();
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string>();
   const [error, setError] = useState<string>();
@@ -60,6 +51,7 @@ export function TherapistSharePanel({ recordingId, review, canShare, checking, r
       } else if (intent === 'create_link') {
         const result = await createTherapistLink(recordingId, review);
         setCreated({ url: result.url, linkId: result.review.link_id });
+        setOptionsOpen(true);
         update(result.review);
         if (canOpenShareSheet) await openShareSheet(result.url);
       } else if (intent === 'share_link') {
@@ -88,58 +80,62 @@ export function TherapistSharePanel({ recordingId, review, canShare, checking, r
   }
 
   const closed = review.status === 'approved' || review.status === 'rejected';
-  const blocked = review.blocker === 'private_text' ?
-    'This version includes custom wording. Use the fictional sample wording and share again.' :
-    review.blocker === 'summary' ? 'Mark the summary reviewed to share it.' :
-      review.blocker === 'actions' ? 'Finish reviewing the action plan to share it.' : undefined;
+  const guidance = review.blocker === 'private_text' ? 'Only the fictional sample wording can be shared.' :
+    review.blocker === 'summary' ? 'Review the summary to share it with a therapist.' :
+    review.blocker === 'actions' ? 'Review the action plan to share it with a therapist.' :
+    review.status === 'rejected' ? 'Update the summary or plan before sharing again.' : undefined;
+  const showOptions = Boolean(review.link_id);
+  const showShare = canShare && !closed && !review.link_active;
+  const showConfirmEmpty = confirmEmpty && review.blocker === 'actions';
 
-  return <Card>
-    <View role="region" aria-labelledby="therapist-review-heading" style={styles.content}>
-      <View style={styles.heading}>
-        <Text nativeID="therapist-review-heading" accessibilityRole="header" aria-level={2}
-          style={typography.heading}>Therapist review</Text>
-        <Text style={typography.secondary}>Fictional demo only · No verified therapist</Text>
-      </View>
-      {review.status !== 'ready' || !blocked ? <Text accessibilityLiveRegion="polite" style={[
-        typography.card,
-        review.status === 'approved' && styles.approved,
-        review.status === 'rejected' && styles.rejected,
-      ]}>{statusLabels[review.status]}</Text> : null}
-      {review.status === 'rejected' ? <Text style={typography.body}>
-        Discuss the plan with your therapist, then update and review it here before sharing again.
-      </Text> : null}
-      {review.status === 'changed' && !blocked ? <Text style={typography.body}>
-        The summary or action plan changed. Share this version for a new decision.
-      </Text> : null}
-      {blocked ? <Text style={typography.body}>{blocked}</Text> : null}
-      {confirmEmpty && review.blocker === 'actions' ? <Button secondary label="Confirm no actions"
+  return <View role="region" aria-label="Therapist sharing" style={therapistShareStyles.panel}>
+    {guidance ? <Text style={typography.secondary}>{guidance}</Text> : null}
+    {showConfirmEmpty || showShare || showOptions ? <View style={therapistShareStyles.controls}>
+      {showConfirmEmpty ? <Button secondary label="Confirm no actions"
         disabled={busy || checking} onPress={() => void run('confirm_empty')} /> : null}
-      {canShare && !closed ? <Button label={review.link_active ? 'Replace review link' : 'Share with therapist'}
-        secondary={review.link_active} disabled={busy || checking} onPress={() => void run('create_link')} /> : null}
+      {showShare ? <Button secondary label="Share with therapist"
+        disabled={busy || checking} onPress={() => void run('create_link')} /> : null}
+      {showOptions ? <Pressable accessibilityRole="button" aria-expanded={optionsOpen}
+        onPress={() => setOptionsOpen(open => !open)} style={({ pressed }) => [styles.options, pressed && styles.pressed]}>
+        <Text style={styles.optionLabel}>Link options</Text>
+        <Text aria-hidden style={styles.chevron}>{optionsOpen ? '⌃' : '⌄'}</Text>
+      </Pressable> : null}
+    </View> : null}
+    {showOptions && optionsOpen ? <View style={styles.details}>
       {review.link_active && review.expires_at ? <Text style={typography.caption}>
         Link expires {new Date(review.expires_at * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
       </Text> : null}
-      {link ? <>
-        <Text selectable accessibilityLabel="Fictional review link" style={styles.link}>{link}</Text>
-        {canOpenShareSheet ? <Button label="Share review link" disabled={busy || checking}
+      {link ? <Text selectable accessibilityLabel="Fictional review link" style={styles.link}>{link}</Text> : null}
+      <View style={therapistShareStyles.controls}>
+        {link && canOpenShareSheet ? <Button compact label="Share review link" disabled={busy || checking}
           onPress={() => void run('share_link')} /> : null}
-        <Button label="Copy review link" secondary={canOpenShareSheet} disabled={busy} onPress={() => void copyLink()} />
-      </> : null}
+        {link ? <Button compact label="Copy review link" secondary={canOpenShareSheet} disabled={busy}
+          onPress={() => void copyLink()} /> : null}
+        {canShare && !closed && review.link_active ? <Button secondary compact label="Replace review link"
+          disabled={busy || checking} onPress={() => void run('create_link')} /> : null}
+        {review.link_active ? <Button variant="destructive" label="Revoke link"
+          disabled={busy || checking} onPress={() => void run('revoke')} /> : null}
+        <Button variant="tertiary" label={checking ? 'Checking status…' : 'Refresh review status'}
+          disabled={busy || checking} onPress={refresh} />
+      </View>
       {feedback && link ? <Text accessibilityLiveRegion="polite" style={typography.secondary}>{feedback}</Text> : null}
-      {error ? <Text accessibilityRole="alert" style={typography.error}>{error}</Text> : null}
-      {review.link_active ? <Button variant="destructive" compact={false} label="Revoke link"
-        disabled={busy || checking} onPress={() => void run('revoke')} /> : null}
-      <Button variant="tertiary" compact={false} label={checking ? 'Checking status…' : 'Refresh review status'}
-        disabled={busy || checking} onPress={refresh} />
-    </View>
-  </Card>;
+    </View> : null}
+    {error ? <Text accessibilityRole="alert" style={typography.error}>{error}</Text> : null}
+  </View>;
 }
 
+export const therapistShareStyles = StyleSheet.create({
+  panel: { borderTopWidth: 1, borderTopColor: theme.colors.line, paddingTop: theme.spacing.small, gap: theme.spacing.tiny },
+  controls: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: theme.spacing.compact },
+});
+
 const styles = StyleSheet.create({
-  content: { gap: theme.spacing.compact },
-  heading: { gap: theme.spacing.tiny },
-  approved: { color: theme.colors.success },
-  rejected: { color: theme.colors.error },
+  options: { minHeight: theme.control.target, minWidth: theme.control.target, flexDirection: 'row',
+    alignItems: 'center', gap: theme.spacing.small, paddingHorizontal: theme.spacing.tiny },
+  pressed: { opacity: 0.68 },
+  optionLabel: { ...theme.type.label, color: theme.colors.accent },
+  chevron: { ...theme.type.secondary, color: theme.colors.accent },
+  details: { gap: theme.spacing.small, paddingBottom: theme.spacing.small },
   link: {
     ...typography.secondary, backgroundColor: theme.colors.soft,
     borderRadius: theme.radius.small, padding: theme.spacing.compact,

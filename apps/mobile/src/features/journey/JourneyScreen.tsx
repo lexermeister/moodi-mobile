@@ -7,16 +7,20 @@ import { theme } from '@/ui/theme';
 import { useState } from 'react';
 import { useFocusedActionData } from '../actions/useFocusedActionData';
 import { MoodEntryDetail } from '../actions/MoodEntriesSection';
+import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
+import { currentSavedSummary } from '../recordings/sessionInsightsReviewTypes';
 import { useMoodiPanel } from '../shell/MoodiPanel';
 import { ActivityAttemptDetail } from './ActivityAttemptDetail';
 import { JourneySessionCard } from './JourneySessionCard';
 import { completedActionTimeline, type JourneyActionEntry } from './completedActionTimeline';
 import { TimelineMarker } from './TimelineMarker';
 import { TimelineSection } from './TimelineSection';
-import { sessionDate, sessionDateLabel, sessionStatus, sortedSessions } from './sessionPresentation';
+import { activeSessionActionCounts, sessionDate, sessionDateLabel, sessionStatus, sortedSessions,
+  therapistReviewLabel } from './sessionPresentation';
 import { UpcomingSession } from './UpcomingSession';
 import { useSessionReviewStatus } from './useSessionReviewStatus';
+import { useTherapistReview } from './useTherapistReview';
 
 export function JourneyScreen() {
   const library = useSharedRecordingLibrary();
@@ -28,7 +32,15 @@ export function JourneyScreen() {
   const showHistoryFeedback = library.isLoading || actionsLoading || actionsError || library.error;
   const historyComplete = settled && !showHistoryFeedback;
   const sessions = sortedSessions(library.recordings);
-  const { needsReview, error: reviewError } = useSessionReviewStatus(sessions[0]);
+  const { needsReview } = useSessionReviewStatus(sessions[0]);
+  const actionCounts = activeSessionActionCounts(sessions, settled && !error ? data?.actions ?? [] : []);
+  // The review API accepts one recording. Keep this read bounded as Journey grows.
+  const demoSession = workspacesEnabled() && !isPrivateSession() ? sessions.find(recording =>
+    recording.demoCase && recording.backendRecordingId && sessionStatus(recording) === 'Summary reviewed') : undefined;
+  const demoSummary = currentSavedSummary(demoSession);
+  const therapist = useTherapistReview(demoSession?.backendRecordingId,
+    [demoSummary?.draft_id, demoSummary?.revision].join(':'));
+  const demoStatus = demoSession && !therapist.checking ? therapistReviewLabel(demoSession, therapist.review) : undefined;
   const groups = completedActionTimeline(sessions, data?.entries ?? [], data?.activityAttempts ?? [],
     data?.practiceAttempts ?? [], data?.actions.filter(action => action.type === 'todo') ?? []);
   const beforeFirst = groups[sessions.length];
@@ -57,9 +69,14 @@ export function JourneyScreen() {
         const latest = index === 0;
         const date = sessionDate(recording);
         const time = new Date(recording.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-        const status = latest && reviewError ? 'Review status unavailable' :
-          latest && needsReview === true ? 'Needs review' :
-          latest && needsReview === null ? 'Checking review status' : sessionStatus(recording);
+        const status = sessionStatus(recording);
+        const count = recording.backendRecordingId ? actionCounts.get(recording.backendRecordingId) : undefined;
+        const review = recording.id === demoSession?.id ? demoStatus : undefined;
+        const labels = [
+          status,
+          review ?? (latest && status === 'Summary reviewed' && needsReview === true ? 'Actions pending' : undefined),
+          count ? `${count} active ${count === 1 ? 'action' : 'actions'}` : undefined,
+        ].filter(Boolean);
         return <View key={recording.id}>
           {latest && historyComplete && !groups[index].length ? <View style={styles.feedbackRow}>
             <TimelineMarker />
@@ -71,8 +88,8 @@ export function JourneyScreen() {
             variant={latest ? 'recent' : 'past'} last={index === sessions.length - 1 && !beforeFirst.length}
             title={latest ? 'Last session' : 'Past session'}
             subtitle={`${sessionDateLabel(date)} · ${time}`}
-            status={['Processing', 'Needs retry', 'Needs review', 'Checking review status', 'Review status unavailable'].includes(status) ? status : undefined}
-            accessibilityLabel={`${latest ? 'Last session' : 'Past session'}, ${date.toLocaleDateString(undefined, { dateStyle: 'long' })}, ${time}, ${status}`}
+            status={labels.join(' · ')}
+            accessibilityLabel={`${latest ? 'Last session' : 'Past session'}, ${date.toLocaleDateString(undefined, { dateStyle: 'long' })}, ${time}, ${labels.join(', ')}`}
             onPress={() => router.push({ pathname: '/session/[id]', params: { id: recording.id } })}
           />
         </View>;
