@@ -112,22 +112,27 @@ async function editMoodSchedule(page) {
   const skill = button(page, 'Record mood, Active');
   await skill.getByText('Active', { exact: true }).waitFor();
   await skill.click();
-  await text(page, 'Check-in schedule').waitFor();
-  await page.getByLabel('Check-in time', { exact: true }).waitFor();
-  assert.equal(await page.getByLabel('Check-in time', { exact: true }).inputValue(), '20:00');
-  await button(page, 'Weekly').click();
-  await button(page, 'Monday').click();
-  await page.getByLabel('Check-in time', { exact: true }).fill('21:30');
-  await button(page, 'Save schedule').click();
-  await text(page, 'Schedule saved.').waitFor();
-  const updated = await page.request.get(origin + `/private-api/actions/${action.id}/schedule`, { headers });
-  assert.equal(updated.status(), 200);
+  await page.waitForURL('**/settings/reminders?*');
+  await button(page, 'Record mood').click();
+  const checkInTime = page.getByLabel('Check-in time', { exact: true });
+  await checkInTime.waitFor();
+  assert.equal(await checkInTime.inputValue(), '20:00');
+  const [updated] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith(`/actions/${action.id}/schedule`) &&
+      response.request().method() === 'PUT' && response.request().postDataJSON().preferred_check_in_time === '21:30'),
+    (async () => {
+      await button(page, 'Weekly').click();
+      await checkInTime.fill('21:30');
+      await button(page, 'Monday').click();
+    })(),
+  ]);
+  assert.equal(updated.status(), 200, await updated.text());
   const stored = (await updated.json()).action;
   assert.equal(stored.settings.cadence, 'weekly');
   assert.equal(stored.settings.weekly_weekday, 0);
   assert.equal(stored.settings.preferred_check_in_time, '21:30');
   assert.equal(stored.revision, action.revision + 1);
-  await button(page, 'Done').click();
+  await button(page, 'Back to Me').click();
   await skill.waitFor();
   await page.setViewportSize({ width: 375, height: 780 });
   await text(page, 'Moodi').click();
@@ -137,9 +142,10 @@ async function editMoodSchedule(page) {
   await page.getByText('Me', { exact: true }).last().click();
   await page.waitForURL('**/me');
   await skill.click();
-  await page.getByLabel('Check-in time', { exact: true }).waitFor();
-  assert.equal(await page.getByLabel('Check-in time', { exact: true }).inputValue(), '21:30');
-  await button(page, 'Cancel').click();
+  await button(page, 'Record mood').click();
+  await checkInTime.waitFor();
+  assert.equal(await checkInTime.inputValue(), '21:30');
+  await button(page, 'Back to Me').click();
   await page.setViewportSize({ width: 1120, height: 800 });
   console.log('PASS shared mood schedule editor saves and refreshes a private account with reminders unavailable');
 }

@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Card, Page, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { getReminderPreferences, listActionReminderTargets, listRatingActions, setReminderPreference } from '../actions/actionsApi';
@@ -114,10 +114,12 @@ export function ReminderSettingsScreen() {
           onPress={() => void update('sessions', true)} /> : <SessionReminderEditor />)}
     </Card>
     <Card>
-      <Text accessibilityRole="header" style={typography.heading}>Action reminders</Text>
-      {preferences?.actions === false ?
-        <Button label="Resume action reminders" variant="secondary" disabled={pending !== undefined}
-          onPress={() => void update('actions', true)} /> : actions.error ? <>
+      <View style={styles.row}>
+        <Text accessibilityRole="header" style={[typography.heading, styles.label]}>Action reminders</Text>
+        {preferences ? <Switch accessibilityLabel="Action reminders" value={preferences.actions}
+          disabled={pending !== undefined} onValueChange={value => void update('actions', value)} /> : null}
+      </View>
+      {actions.error ? <>
         <Text accessibilityRole="alert" style={typography.error}>Could not load your actions.</Text>
         <Button label="Retry actions" variant="tertiary" onPress={actions.retry} />
       </> : actions.loading ? <ActivityIndicator accessibilityLabel="Loading actions" color={theme.colors.accent} /> :

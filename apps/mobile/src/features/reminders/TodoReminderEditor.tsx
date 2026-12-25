@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { ActionsApiError, getTodoReminder, saveTodoReminder } from '../actions/actionsApi';
-import { MoodTimeField } from '../actions/MoodTimeField';
-import { SessionDateTimeFields } from '../journey/SessionDateTimeFields';
 import { isCalendarDate } from '../journey/upcomingSessionDateTime';
+import { reminderDeviceZone, validReminderZone } from './actionReminderRules';
+import { TodoReminderFields } from './TodoReminderFields';
 import type { TodoReminderRule, TodoReminderSettings } from './reminderTypes';
 
 function initialRule(result: TodoReminderSettings, dueDate: string | null): TodoReminderRule {
@@ -13,13 +13,13 @@ function initialRule(result: TodoReminderSettings, dueDate: string | null): Todo
   return reminder ? {
     date: reminder.date, time: reminder.time, time_zone: reminder.time_zone, state: reminder.state,
   } : {
-    date: dueDate ?? '', time: '', time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    date: dueDate ?? '', time: '', time_zone: reminderDeviceZone(),
     state: 'enabled',
   };
 }
 
-export function TodoReminderEditor({ id, dueDate, categoryEnabled }: {
-  id: string; dueDate: string | null; categoryEnabled?: boolean;
+export function TodoReminderEditor({ id, dueDate, categoryEnabled, onSaved }: {
+  id: string; dueDate: string | null; categoryEnabled?: boolean; onSaved?: (revision: number) => void;
 }) {
   const [settings, setSettings] = useState<TodoReminderSettings>();
   const [rule, setRule] = useState<TodoReminderRule>();
@@ -42,30 +42,24 @@ export function TodoReminderEditor({ id, dueDate, categoryEnabled }: {
   }, [dueDate, id, reload]);
 
   const save = useCallback(async () => {
-    if (!settings?.confirmed || !rule || saving.current || (!settings.available && rule.state === 'enabled')) return;
-    const updated = {
-      ...rule, date: rule.date, time_zone: rule.time_zone.trim(),
-    };
-    const { state } = updated;
-    if (!updated.date || !isCalendarDate(updated.date) || !updated.time || !updated.time_zone) {
-      return;
-    }
-    try {
-      new Intl.DateTimeFormat(undefined, { timeZone: updated.time_zone });
-    } catch {
-      setError('Enter a timezone such as Europe/Belgrade.');
+    if (!settings?.confirmed || !rule || saving.current || (!settings.available && !settings.reminder)) return;
+    const updated = { ...rule, time_zone: rule.time_zone.trim() };
+    if (!isCalendarDate(updated.date) || !updated.time) {
       return;
     }
     setEdited(false);
+    if (!validReminderZone(updated.time_zone)) {
+      setError('Enter a timezone such as Europe/Belgrade.');
+      return;
+    }
     saving.current = true;
     setBusy(true);
     setError('');
     try {
-      const result = await saveTodoReminder(id, {
-        date: updated.date, time: updated.time, time_zone: updated.time_zone, state,
-      }, settings.revision);
+      const result = await saveTodoReminder(id, updated, settings.revision);
       setSettings(result);
       setRule(initialRule(result, dueDate));
+      onSaved?.(result.revision);
     } catch (cause) {
       setError(cause instanceof ActionsApiError ? cause.message : 'Could not save the reminder.');
       if (cause instanceof ActionsApiError && cause.status === 409) {
@@ -75,7 +69,7 @@ export function TodoReminderEditor({ id, dueDate, categoryEnabled }: {
       saving.current = false;
       setBusy(false);
     }
-  }, [dueDate, id, rule, settings]);
+  }, [dueDate, id, onSaved, rule, settings]);
 
   useEffect(() => {
     if (!edited || !rule || !isCalendarDate(rule.date) || !rule.time) return;
@@ -91,29 +85,23 @@ export function TodoReminderEditor({ id, dueDate, categoryEnabled }: {
 
   const saved = settings?.reminder;
   return <View style={styles.editor}>
+    {error ? <Text accessibilityRole="alert" style={typography.error}>{error}</Text> : null}
     {error && settings && !edited ? <Button label="Retry" variant="tertiary" onPress={() => void save()} /> : null}
     {!settings || !rule ? error ?
       <Button label="Retry" variant="secondary" onPress={() => { setError(''); setReload(value => value + 1); }} /> :
       <ActivityIndicator accessibilityLabel="Loading reminder" color={theme.colors.accent} /> :
-      !settings.confirmed ? <Text style={typography.caption}>Confirm the session’s actions to set a reminder.</Text> : <>
+      <>
+        {!settings.confirmed ? <Text style={typography.caption}>Confirm the session’s actions to manage this reminder.</Text> : null}
         {!(categoryEnabled ?? settings.category_enabled) ? <Text style={typography.caption}>The Actions category is off.</Text> : null}
         {saved ? <View style={styles.toggle}>
           <Text style={typography.body}>Reminder on</Text>
           <Switch accessibilityLabel="To-do reminder on" value={rule.state === 'enabled'}
-            disabled={busy || (!settings.available && rule.state !== 'enabled')}
+            disabled={busy || !settings.confirmed}
             onValueChange={enabled => edit({ state: enabled ? 'enabled' : 'disabled' })} />
         </View> : null}
-        {!settings.available ? <Text style={typography.caption}>Reminders are currently unavailable.</Text> : null}
-        <SessionDateTimeFields dateOnly dateOptional dateLabel="Reminder date"
-          schedule={{ date: rule.date, time: null }} disabled={busy || !settings.available}
-          onChange={({ date }) => edit({ date })} />
-        <Text style={typography.caption}>Reminder time</Text>
-        <MoodTimeField label="Reminder time" value={rule.time} disabled={busy || !settings.available}
-          onChange={time => edit({ time })} />
-        <Text style={typography.caption}>Timezone</Text>
-        <TextInput accessibilityLabel="Timezone" autoCapitalize="none" autoCorrect={false}
-          value={rule.time_zone} onChangeText={time_zone => edit({ time_zone })}
-          style={styles.input} editable={!busy && settings.available} />
+        {!settings.available ? <Text style={typography.caption}>Reminder delivery is currently unavailable.</Text> : null}
+        {(saved || settings.confirmed) ? <TodoReminderFields rule={rule}
+          disabled={busy || !settings.confirmed || (!settings.available && !saved)} onChange={edit} /> : null}
       </>}
   </View>;
 }
@@ -122,6 +110,4 @@ const styles = StyleSheet.create({
   editor: { backgroundColor: theme.colors.soft, borderRadius: theme.radius.card,
     padding: theme.spacing.compact, marginBottom: theme.spacing.compact, gap: theme.spacing.small },
   toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.small },
-  input: { minHeight: theme.control.target, borderWidth: 1, borderColor: theme.colors.line,
-    borderRadius: theme.radius.button, paddingHorizontal: theme.spacing.compact, color: theme.colors.ink },
 });
