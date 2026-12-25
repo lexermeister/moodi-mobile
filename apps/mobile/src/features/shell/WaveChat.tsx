@@ -19,7 +19,7 @@ export function WaveChat({ conversation, onReply }: {
   onReply: (reply: WaveReply) => void | Promise<void>;
 }) {
   const [text, setText] = useState('');
-  const { messages, busy, canSkip, send } = conversation;
+  const { messages, busy, canSkip, archived, send } = conversation;
   const history = useRef<ComponentRef<typeof ScrollView>>(null);
 
   async function submit(cancel = false) {
@@ -34,7 +34,7 @@ export function WaveChat({ conversation, onReply }: {
     <ScrollView ref={history} style={styles.history}
       contentContainerStyle={styles.messages} keyboardShouldPersistTaps="handled"
       onContentSizeChange={() => history.current?.scrollToEnd({ animated: false })}>
-      {messages.length === 0 && <MoodiMessage text="Hey, how’s your day going?" />}
+      {messages.length === 0 && <MoodiMessage text={archived ? "I archived our last chat. What’s on your mind now?" : "Hey, how’s your day going?"} />}
       {messages.map(message => message.role === 'assistant'
         ? <MoodiMessage key={message.id} text={message.text} />
         : <Text key={message.id} style={[styles.message, styles.user]}>{message.text}</Text>)}

@@ -15,6 +15,7 @@ async function check(browser, scenario = 'ordinary') {
   const inspector = page.getByRole('complementary', { name: 'Agent execution' });
   const button = name => page.getByRole('button', { name, exact: typeof name === 'string' });
   try {
+    if (scenario === 'wave') await page.clock.install({ time: new Date() });
     await page.goto(origin + '/moodi');
     await inspector.waitFor();
     if (scenario === 'wave') {
@@ -94,6 +95,9 @@ async function check(browser, scenario = 'ordinary') {
         await inspector.getByText('No matching action', { exact: true }).waitFor();
         await send('I just wanted to tell you');
         await page.getByText('Thanks for telling me.', { exact: true }).waitFor();
+        const originalRun = page.waitForRequest(request =>
+          request.method() === 'POST' && request.url().includes('/agent/wave/') &&
+          request.postDataJSON().message === 'History check 26');
         for (let index = 1; index <= 26; index++) {
           await send(`History check ${index}`);
           await page.getByText(`Saw history check ${index}.`, { exact: true }).waitFor();
@@ -102,6 +106,19 @@ async function check(browser, scenario = 'ordinary') {
         assert.equal(await page.getByText('History check 2', { exact: true }).count(), 1);
         assert.equal(await page.getByText('History check 26', { exact: true }).count(), 1);
         await inspector.getByText(/log_wave_mood\(\)/).waitFor();
+        await page.clock.fastForward('05:01');
+        await page.getByText(/I archived our last chat/).waitFor();
+        assert.equal(await page.getByText('History check 26', { exact: true }).count(), 0);
+        await page.clock.setSystemTime(new Date());
+        const freshRun = page.waitForRequest(request =>
+          request.method() === 'POST' && request.url().includes('/agent/wave/') &&
+          request.postDataJSON().message === 'History check 27');
+        await send('History check 27');
+        await page.getByText('Saw history check 27.', { exact: true }).waitFor();
+        const fresh = await freshRun;
+        assert.notEqual(fresh.url(), (await originalRun).url());
+        assert.deepEqual(fresh.postDataJSON().history, []);
+        assert.equal(fresh.postDataJSON().sequence, 1);
         await button('Minimize Moodi').click();
         await button('Ask Moodi').click();
         await send('Prepare my next session');
@@ -113,7 +130,7 @@ async function check(browser, scenario = 'ordinary') {
         await button('Edit summary').waitFor();
         await inspector.getByText('Brief ready', { exact: true }).waitFor();
         assert.deepEqual(errors, []);
-        console.log('PASS Wave mood consent, whole-day rating, save and automatic next-session prep');
+        console.log('PASS Wave mood save, idle archive, fresh chat and next-session prep');
         return;
       }
       await page.getByText('Record mood', {exact: true}).first().click();
