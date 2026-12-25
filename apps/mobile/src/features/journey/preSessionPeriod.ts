@@ -1,12 +1,9 @@
-import { appointmentDateLabel, localCalendarDate } from './upcomingSessionDateTime';
+const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const datedYear = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
-export function briefPeriodLabel(start: string, end: string, raisedOrdinal = false) {
-  const startDay = localCalendarDate(start);
-  const endDay = localCalendarDate(end);
-  const endLabel = appointmentDateLabel(endDay, { raisedOrdinal });
+export function briefPeriodLabel(start: string, end: string) {
+  const endLabel = datedYear.format(new Date(end));
   if (start === end) return endLabel;
-  const startLabel = appointmentDateLabel(startDay, {
-    includeYear: startDay.getFullYear() !== endDay.getFullYear(), raisedOrdinal,
-  });
-  return `${startLabel} – ${endLabel}`;
+  const formatter = start.slice(0, 4) === end.slice(0, 4) ? shortDate : datedYear;
+  return `${formatter.format(new Date(start))} – ${endLabel}`;
 }

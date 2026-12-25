@@ -9,7 +9,7 @@ import { theme } from '@/ui/theme';
 import { generatePreSessionBrief, loadPreSessionBrief, MoodiApiError, savePreSessionReview } from '../recordings/recordingApi';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import type { PreSessionBrief } from './preSessionBrief';
-import { PreSessionReportSections } from './PreSessionReportSections';
+import { PreSessionReport } from './PreSessionReport';
 import { PreSessionSamplePreview } from './PreSessionSamplePreview';
 import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
 import { PreSessionInsightsEditor } from './PreSessionInsightsEditor';
@@ -37,8 +37,9 @@ export function PreSessionInsightsScreen() {
     !scheduled && !dismissedSchedule;
   const sampleRecordingId = !isPrivateSession() && workspacesEnabled() && latest?.demoCase
     ? latest.backendRecordingId : undefined;
+  const showingSample = scheduled && viewingSample && !!sampleRecordingId;
   return <Page>
-    <View style={styles.header}>
+    {!showingSample ? <View style={styles.header}>
       <Pressable accessibilityRole="button" accessibilityLabel="Back to Journey"
         style={({ pressed }) => [styles.back, pressed && styles.pressed]} onPress={() => {
         if (router.canGoBack()) router.back();
@@ -48,22 +49,23 @@ export function PreSessionInsightsScreen() {
           size={16} tintColor={theme.colors.accent} fallback={<Text style={styles.backText}>←</Text>} />
         <Text style={styles.backText}>Back to Journey</Text>
       </Pressable>
-      <Text accessibilityRole="header" style={styles.title}>Pre-session insights</Text>
-    </View>
+      <Text accessibilityRole="header" style={typography.detail}>Pre-session insights</Text>
+      {scheduled ? <NextSessionDate schedule={schedule} onEdit={() => setEditing(true)} /> : null}
+    </View> : null}
     {loadError ? <Card>
       <Text accessibilityRole="alert" style={typography.error}>Could not load your next session.</Text>
       <Button secondary label="Try again" onPress={retry} />
     </Card> : schedule === undefined || isLoading
       ? <ActivityIndicator accessibilityLabel="Loading sessions" color={theme.colors.accent} />
       : scheduled ? <>
-        {!viewingSample || !sampleRecordingId ? <>
-          <NextSessionDate schedule={schedule} onEdit={() => setEditing(true)} />
-          <BriefContent key={`${latest?.id ?? 'new'}:${latest?.backendRecordingId ?? ''}`} noteKey={latest?.id ?? 'new'}
-            recordingId={latest?.backendRecordingId ?? null} startedAt={latest?.createdAt ?? null} autoGenerate={fromWave === '1'} />
-        </> : null}
+        {!showingSample ? <BriefContent key={`${latest?.id ?? 'new'}:${latest?.backendRecordingId ?? ''}`} noteKey={latest?.id ?? 'new'}
+          recordingId={latest?.backendRecordingId ?? null} startedAt={latest?.createdAt ?? null} autoGenerate={fromWave === '1'} /> : null}
         {sampleRecordingId ? <PreSessionSamplePreview key={sampleRecordingId} recordingId={sampleRecordingId}
           open={viewingSample} onOpenChange={setViewingSample} /> : null}
-      </> : <Text style={typography.body}>Set your next session’s date and time in Journey to open the brief.</Text>}
+      </> : <Card>
+        <Text accessibilityRole="header" style={typography.heading}>No upcoming session</Text>
+        <Text style={typography.secondary}>Set your next session’s date and time in Journey to prepare your brief.</Text>
+      </Card>}
     {(editing && scheduled) || needsWaveSchedule ? <UpcomingSessionEditor schedule={schedule ?? null}
       onClose={() => { setEditing(false); setDismissedSchedule(true); }}
       onSave={value => { setSchedule(value); setEditing(false); }} /> : null}
@@ -204,19 +206,13 @@ function BriefContent({ noteKey, recordingId, startedAt, autoGenerate }: {
       : generating ? <View style={styles.loading} accessibilityLiveRegion="polite">
       <ActivityIndicator color={theme.colors.accent} />
       <Text style={typography.body}>Preparing your brief…</Text>
-    </View> : !brief ? <Button label="Generate insights" onPress={() => void generateBrief()} /> : <>
-      <Card>
-        <View style={styles.briefHeader}>
-          <View style={styles.briefTitle}>
-            <Text accessibilityRole="header" style={typography.heading}>Session brief</Text>
-            <Text style={typography.secondary} accessibilityLabel={`Brief covers ${briefPeriodLabel(brief.period_start, brief.period_end)}`}>
-              {briefPeriodLabel(brief.period_start, brief.period_end, true)}
-            </Text>
-          </View>
-          {briefId && revision ? <Button variant="tertiary" label="Edit summary" onPress={() => setEditingBrief(true)} /> : null}
-        </View>
-      </Card>
-      <PreSessionReportSections brief={brief} />
+    </View> : !brief ? <Card>
+      <Text accessibilityRole="header" style={typography.heading}>Session brief</Text>
+      <Text style={typography.secondary}>Bring your mood check-ins, action outcomes and discussion points together.</Text>
+      <Button label="Generate insights" onPress={() => void generateBrief()} />
+    </Card> : <>
+      <PreSessionReport brief={brief} title="Session brief" editLabel="Edit summary"
+        onEdit={briefId && revision ? () => setEditingBrief(true) : undefined} />
       {editingBrief && briefId && revision ? <PreSessionInsightsEditor brief={brief} periodLabel={briefPeriodLabel(brief.period_start, brief.period_end)}
         onCancel={() => {
           setEditingBrief(false);
@@ -250,29 +246,29 @@ function BriefContent({ noteKey, recordingId, startedAt, autoGenerate }: {
           disabled={saving || draft.trim() === note} onPress={() => void saveNote()} />
         <Button secondary label="Cancel" disabled={saving} onPress={() => { setDraft(null); setNoteError(null); }} />
       </Card> : note ? <Card>
-        <Text accessibilityRole="header" style={typography.heading}>Personal note</Text>
-        <Text style={typography.body}>{note}</Text>
-        <Button secondary label="Edit note" onPress={() => setDraft(note)} />
+        <View style={styles.noteHeading}>
+          <Text accessibilityRole="header" style={typography.heading}>Personal note</Text>
+          <Button variant="tertiary" label="Edit note" onPress={() => setDraft(note)} />
+        </View>
+        <Text selectable style={typography.body}>{note}</Text>
       </Card> : <Button secondary label="Add something of your own" onPress={() => setDraft('')} />}
   </>;
 }
 
 const styles = StyleSheet.create({
-  header: { alignItems: 'flex-start', gap: theme.spacing.compact },
-  back: { minHeight: theme.control.target, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, paddingRight: theme.spacing.tiny },
+  header: { gap: theme.spacing.small },
+  back: { alignSelf: 'flex-start', minHeight: theme.control.target, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, paddingRight: theme.spacing.tiny },
   backText: { ...theme.type.label, color: theme.colors.accent },
   pressed: { opacity: 0.6 },
-  title: typography.title,
-  appointment: { flexDirection: 'row', alignItems: 'center', padding: theme.spacing.medium, gap: theme.spacing.compact,
+  appointment: { flexDirection: 'row', alignItems: 'center', padding: theme.spacing.compact, gap: theme.spacing.small,
     borderWidth: 1, borderColor: theme.colors.lavender, borderRadius: theme.radius.card, backgroundColor: theme.colors.soft },
-  appointmentIcon: { width: 38, height: 38, borderRadius: theme.radius.small, alignItems: 'center',
+  appointmentIcon: { width: 34, height: 34, borderRadius: theme.radius.small, alignItems: 'center',
     justifyContent: 'center', backgroundColor: theme.colors.lavender },
-  appointmentCopy: { flex: 1, gap: theme.spacing.tiny },
+  appointmentCopy: { flex: 1 },
   appointmentLabel: { ...theme.type.caption, fontWeight: '600', color: theme.colors.accent },
-  appointmentDate: typography.heading,
-  appointmentTime: typography.secondary,
-  briefHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small },
-  briefTitle: { flexGrow: 1, flexShrink: 1, flexBasis: 148, gap: theme.spacing.tiny },
+  appointmentDate: typography.card,
+  appointmentTime: typography.caption,
+  noteHeading: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' },
   loading: { flexDirection: 'row', gap: theme.spacing.small, alignItems: 'center' },
   input: { ...fieldStyles.control, minHeight: 100, textAlignVertical: 'top' },
 });

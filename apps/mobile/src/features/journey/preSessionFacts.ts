@@ -6,7 +6,7 @@ export const metricNames = {
 export const outcomeNames = {
   completed: 'Completed', partly_completed: 'Partially completed', stopped_early: 'Stopped early', skipped: 'Skipped',
 } as const;
-const actionKinds = ['record_mood', 'do_enjoyable_or_meaningful_activity', 'practise_relaxation_breathing', 'todo'];
+const actionKinds = ['record_mood', 'do_enjoyable_or_meaningful_activity', 'practise_relaxation_breathing', 'todo'] as const;
 const schedules = ['recorded', 'unscheduled', 'unknown'] as const;
 
 type Metric = keyof typeof metricNames;
@@ -15,7 +15,7 @@ type Outcome = keyof typeof outcomeNames;
 export type Rating = { day: string; value: number };
 export type MetricSeries = { metric: Metric; number: number; ratings: Rating[]; rated_days: number; low: number; high: number };
 export type ActionFacts = {
-  kind: string;
+  kind: typeof actionKinds[number];
   title: string;
   schedule: typeof schedules[number];
   in_progress: boolean;
@@ -59,13 +59,11 @@ export function isIntervalFacts(value: unknown, start: string, end: string): val
         (record.note === undefined || typeof record.note === 'string')));
 }
 
-export function outcomeSummary(action: ActionFacts) {
-  const parts = (Object.keys(outcomeNames) as Outcome[]).flatMap(outcome => {
+export function outcomeCounts(action: ActionFacts) {
+  return (Object.keys(outcomeNames) as Outcome[]).flatMap(outcome => {
     const count = action.records.filter(record => record.outcome === outcome).length;
-    return count ? [`${outcomeNames[outcome]} ${count}`] : [];
+    return count ? [{ outcome, count }] : [];
   });
-  if (action.in_progress) parts.push('In progress');
-  return parts.length ? parts.join(' · ') : 'Not recorded';
 }
 
 export function plotRatings(ratings: Rating[], start: string, end: string) {

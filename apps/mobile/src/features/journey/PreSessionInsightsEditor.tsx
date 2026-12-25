@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Alert } from '@/ui/alert';
-import { Button, Card, typography } from '@/ui/components';
+import { Button, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { SummaryPoint } from '../recordings/SessionInsightsEditor';
 import { SessionReviewLayout } from './SessionReviewLayout';
@@ -87,16 +87,18 @@ export function PreSessionInsightsEditor({ brief, periodLabel, suggestedDiscussi
           </View>
         </>}>
           <View style={styles.section}>
-            <Text accessibilityRole="header" style={typography.detail}>Edit pre-session insights</Text>
+            <Text accessibilityRole="header" style={typography.detail}>{suggestedDiscussion ? 'Edit fictional report' : 'Edit session brief'}</Text>
             <Text style={typography.secondary}>{periodLabel}</Text>
           </View>
-          {brief.sections.map((section, index) => {
-            const heading = briefHeadings[section.key];
-            const points = sections[index];
-            const canAdd = points.filter(point => !point.removed).length < (section.key === 'last_session' ? 3 : MAX_BRIEF_SECTION_POINTS);
-            return <View key={section.key} style={styles.section}>
-              <Card>
-                <Text accessibilityRole="header" style={typography.card}>{heading}</Text>
+          <View style={styles.groups}>
+            {brief.sections.map((section, index) => {
+              const heading = briefHeadings[section.key];
+              const points = sections[index];
+              const canAdd = points.filter(point => !point.removed).length < (section.key === 'last_session' ? 3 : MAX_BRIEF_SECTION_POINTS);
+              const canRestore = brief.reviewed_sections?.[section.key] !== undefined;
+              const discussion = section.key === 'carry_forward' ? suggestedDiscussion : undefined;
+              return <View key={section.key} style={[styles.group, index > 0 && styles.divider]}>
+                <Text accessibilityRole="header" style={typography.heading}>{heading}</Text>
                 {points.map((point, position) => {
                   const id = `${section.key}-${position}`;
                   return <SummaryPoint key={id} item={{ ...point, originalText: null }}
@@ -105,25 +107,24 @@ export function PreSessionInsightsEditor({ brief, periodLabel, suggestedDiscussi
                     onChange={text => updatePoint(index, position, { text })}
                     onToggleRemoved={() => updatePoint(index, position, { removed: !point.removed })} />;
                 })}
-                {canAdd ? <Pressable accessibilityRole="button" accessibilityLabel={`Add point to ${heading}`}
-                  disabled={saving} style={styles.add} onPress={() => {
-                    setFocus(`${section.key}-${points.length}`);
-                    setSections(current => current.map((items, position) => position === index
-                      ? [...items, { text: '', removed: false }] : items));
-                  }}><Text style={styles.addText}>Add point</Text></Pressable> : null}
-                {section.key === 'carry_forward' && suggestedDiscussion ? <Button variant="tertiary"
-                  label="Use sample discussion question" disabled={saving}
-                  onPress={() => setSections(current => current.map((items, position) => position === index
-                    ? [{ text: suggestedDiscussion, removed: false }] : items))} /> : null}
-                {brief.reviewed_sections?.[section.key] !== undefined ? <Pressable accessibilityRole="button"
-                  accessibilityLabel={`Restore original points in ${heading}`} disabled={saving} style={styles.add}
-                  onPress={() => setSections(current => current.map((items, position) => position === index
-                    ? generatedBriefPoints(section).map(text => ({ text, removed: false })) : items))}>
-                  <Text style={styles.addText}>Restore original points</Text>
-                </Pressable> : null}
-              </Card>
-            </View>;
-          })}
+                {canAdd || canRestore || discussion ? <View style={styles.tools}>
+                  {canAdd ? <Button variant="tertiary" label="+ Add point" accessibilityLabel={`Add point to ${heading}`}
+                    disabled={saving} onPress={() => {
+                      setFocus(`${section.key}-${points.length}`);
+                      setSections(current => current.map((items, position) => position === index
+                        ? [...items, { text: '', removed: false }] : items));
+                    }} /> : null}
+                  {discussion ? <Button variant="tertiary" label="Use sample discussion question" disabled={saving}
+                    onPress={() => setSections(current => current.map((items, position) => position === index
+                      ? [{ text: discussion, removed: false }] : items))} /> : null}
+                  {canRestore ? <Button variant="tertiary" label="Restore original points"
+                    accessibilityLabel={`Restore original points in ${heading}`} disabled={saving}
+                    onPress={() => setSections(current => current.map((items, position) => position === index
+                      ? generatedBriefPoints(section).map(text => ({ text, removed: false })) : items))} /> : null}
+                </View> : null}
+              </View>;
+            })}
+          </View>
         </SessionReviewLayout>
       </View>
     </SafeAreaView>
@@ -134,8 +135,10 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.colors.background },
   editor: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center' },
   section: { gap: theme.spacing.tiny },
+  groups: { borderWidth: 1, borderColor: theme.colors.line, borderRadius: theme.radius.card, backgroundColor: theme.colors.surface },
+  group: { padding: theme.spacing.compact, gap: theme.spacing.small },
+  divider: { borderTopWidth: 1, borderColor: theme.colors.line },
+  tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: theme.spacing.medium },
   actions: { flexDirection: 'row', gap: theme.spacing.small },
   save: { flex: 1 },
-  add: { alignSelf: 'flex-end', minHeight: theme.control.target, justifyContent: 'center', paddingHorizontal: theme.spacing.small },
-  addText: { color: theme.colors.accent, ...theme.type.label },
 });
