@@ -11,8 +11,9 @@ import { briefHeadings, briefSectionPoints, generatedBriefPoints, MAX_BRIEF_SECT
 
 type Point = { text: string; removed: boolean };
 
-export function PreSessionInsightsEditor({ brief, onCancel, onSave }: {
+export function PreSessionInsightsEditor({ brief, periodLabel, onCancel, onSave }: {
   brief: PreSessionBrief;
+  periodLabel: string;
   onCancel: () => void;
   onSave: (edits: BriefEdits, signal: AbortSignal) => Promise<void>;
 }) {
@@ -80,14 +81,17 @@ export function PreSessionInsightsEditor({ brief, onCancel, onSave }: {
               onPress={() => void save()} /></View>
           </View>
         </>}>
-          <Text accessibilityRole="header" style={typography.detail}>Edit pre-session insights</Text>
+          <View style={styles.section}>
+            <Text accessibilityRole="header" style={typography.detail}>Edit pre-session insights</Text>
+            <Text style={typography.secondary}>{periodLabel}</Text>
+          </View>
           {brief.sections.map((section, index) => {
             const heading = briefHeadings[section.key];
             const points = sections[index];
             const canAdd = points.filter(point => !point.removed).length < MAX_BRIEF_SECTION_POINTS;
             return <View key={section.key} style={styles.section}>
-              <Text accessibilityRole="header" style={typography.heading}>{heading}</Text>
               <Card>
+                <Text accessibilityRole="header" style={typography.card}>{heading}</Text>
                 {points.map((point, position) => {
                   const id = `${section.key}-${position}`;
                   return <SummaryPoint key={id} item={{ ...point, originalText: null }}
@@ -120,9 +124,9 @@ export function PreSessionInsightsEditor({ brief, onCancel, onSave }: {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.colors.background },
   editor: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center' },
-  section: { gap: 8 },
-  actions: { flexDirection: 'row', gap: 8 },
+  section: { gap: theme.spacing.tiny },
+  actions: { flexDirection: 'row', gap: theme.spacing.small },
   save: { flex: 1 },
-  add: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
-  addText: { color: theme.colors.accent, fontSize: 14, fontWeight: '700' },
+  add: { alignSelf: 'flex-end', minHeight: theme.control.target, justifyContent: 'center', paddingHorizontal: theme.spacing.small },
+  addText: { color: theme.colors.accent, ...theme.type.label },
 });

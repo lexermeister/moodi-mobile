@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { Button, typography } from '@/ui/components';
+import { fieldStyles } from '@/ui/fields';
 import { theme } from '@/ui/theme';
 import { WorkspaceGate } from './WorkspaceGate';
 import { privateEntryEnabled, subscribeWorkspaceClosing } from './workspaceSession.native';
@@ -53,8 +54,14 @@ function NativeEntry({ children }: { children: ReactNode }) {
       </> : <>
         <Text accessibilityRole="header" style={typography.title}>{step === 'email' ? 'Private sign-in' : 'Check your email'}</Text>
         <Text style={typography.body}>{step === 'email' ? 'Use the email address on your invitation. We’ll send a one-time code.' : 'If ' + email + ' has an invitation, a code will arrive shortly.'}</Text>
-        {step === 'email' ? <TextInput accessibilityLabel="Email address" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" editable={!busy} style={styles.field} />
-          : <TextInput accessibilityLabel="Email code" value={code} onChangeText={setCode} autoComplete="one-time-code" keyboardType="number-pad" editable={!busy} style={styles.field} />}
+        <View style={styles.formField}>
+          <Text style={fieldStyles.label}>{step === 'email' ? 'Email address' : 'Email code'}</Text>
+          {step === 'email' ? <TextInput accessibilityLabel="Email address" value={email} onChangeText={setEmail}
+            autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address"
+            editable={!busy} style={fieldStyles.control} /> :
+            <TextInput accessibilityLabel="Email code" value={code} onChangeText={setCode} autoComplete="one-time-code"
+              keyboardType="number-pad" editable={!busy} style={fieldStyles.control} />}
+        </View>
         {error ? <Text accessibilityRole="alert" style={typography.error}>{error}</Text> : null}
         <Button label={busy ? 'Please wait…' : step === 'email' ? 'Send code' : 'Verify code'} disabled={busy} onPress={() => void submit()} />
         {step === 'code' ? <Button secondary disabled={busy} label="Request a new code" onPress={() => go('email')} /> : null}
@@ -74,6 +81,6 @@ const styles = StyleSheet.create({
   wordmark: { color: theme.colors.ink, ...theme.type.detail }, dot: { color: theme.colors.accent },
   demo: { backgroundColor: theme.colors.soft, padding: theme.spacing.medium, gap: theme.spacing.compact, borderRadius: theme.radius.card },
   private: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.line, padding: theme.spacing.medium, gap: theme.spacing.compact, borderRadius: theme.radius.card },
-  field: { color: theme.colors.ink, borderWidth: 1, borderColor: theme.colors.line, borderRadius: 12, padding: 12, minHeight: 50 },
+  formField: { gap: theme.spacing.small },
   warning: { ...typography.caption, textAlign: 'center' },
 });

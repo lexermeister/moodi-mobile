@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { Button, typography } from '@/ui/components';
+import { webFieldControl, webFieldLabel } from '@/ui/webFields';
 import { theme } from '@/ui/theme';
 import { WorkspaceGate } from './WorkspaceGate';
 import { continuingDemo, privateEntryEnabled, rememberDemo } from './workspaceSession';
@@ -87,7 +88,7 @@ function Entry({ children }: { children: ReactNode }) {
         <Text accessibilityRole="header" style={typography.title}>{step === 'email' ? 'Private sign-in' : 'Check your email'}</Text>
         <Text style={styles.copy}>{step === 'email' ? 'Use the email address on your invitation. We’ll send a one-time code.'
           : 'If ' + email + ' has an invitation, a code will arrive shortly.'}</Text>
-        <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
+        <form onSubmit={submit} style={{ display: 'grid', gap: theme.spacing.compact }}>
           {step === 'email' ? <label style={label}>Email address
             <input autoFocus type="email" autoComplete="email" required value={email}
               onChange={event => setEmail(event.target.value)} disabled={busy} style={field} />
@@ -108,11 +109,12 @@ function Entry({ children }: { children: ReactNode }) {
   </ScrollView>;
 }
 
-const label = { display: 'grid', gap: 8, font: '600 15px system-ui', color: theme.colors.ink };
-const field = { width: '100%', boxSizing: 'border-box' as const, minHeight: 50, borderRadius: 12,
-  padding: '10px 14px', border: '1px solid #A49BB7', font: '16px system-ui', color: theme.colors.ink };
-const submitButton = { border: 0, minHeight: 50, backgroundColor: theme.colors.accent,
-  color: 'white', borderRadius: 14, font: '700 16px system-ui', cursor: 'pointer' };
+const label = { ...webFieldLabel, display: 'grid', gap: theme.spacing.small };
+const field = { ...webFieldControl, width: '100%' };
+const submitButton = {
+  ...webFieldLabel, minHeight: theme.control.button, backgroundColor: theme.colors.lavender,
+  border: 0, borderRadius: theme.radius.button, padding: theme.spacing.compact, cursor: 'pointer',
+};
 const styles = StyleSheet.create({
   page: { backgroundColor: theme.colors.background },
   layout: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20, paddingVertical: 36 },

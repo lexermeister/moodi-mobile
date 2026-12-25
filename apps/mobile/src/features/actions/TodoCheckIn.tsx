@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/ui/components';
 import { theme } from '@/ui/theme';
+import { GuidedActionFooter, guidedStyles } from './GuidedActionUI';
 import { completeTodo } from './actionsApi';
 import { todoScheduleLabel } from './todoDates';
 import { todoTitle, type TodoAction } from './todoTypes';
@@ -42,19 +43,18 @@ export function TodoCheckIn({ action, onSaved }: {
         schedule ? <Text style={styles.body}>{schedule}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     </ScrollView>
-    {!completed ? <View style={styles.footer}>
+    {!completed ? <GuidedActionFooter>
       <Button agent label={busy ? 'Saving…' : 'Mark as done'} disabled={busy} onPress={() => void markAsDone()} />
-    </View> : null}
+    </GuidedActionFooter> : null}
   </View>;
 }
 
 const styles = StyleSheet.create({
   root: { flexShrink: 1, minHeight: 0 },
   scroll: { flexGrow: 0, flexShrink: 1 },
-  content: { gap: theme.spacing.compact, padding: theme.spacing.medium },
-  title: { color: theme.colors.panelText, ...theme.type.detail },
-  body: { color: theme.colors.panelMuted, ...theme.type.body },
+  content: guidedStyles.content,
+  title: guidedStyles.title,
+  body: guidedStyles.body,
   completed: { color: theme.colors.lavender, ...theme.type.label },
-  error: { color: theme.colors.panelError, ...theme.type.secondary },
-  footer: { paddingHorizontal: theme.spacing.medium, paddingBottom: theme.spacing.medium },
+  error: guidedStyles.error,
 });

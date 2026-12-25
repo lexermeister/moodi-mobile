@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FieldRow, fieldStyles } from '@/ui/fields';
 import { theme } from '@/ui/theme';
-import { ReminderField, reminderStyles } from '../reminders/ReminderControls';
+import { reminderStyles } from '../reminders/ReminderControls';
 import { MoodTimeField } from './MoodTimeField';
 import { WEEKDAYS, type MoodSchedule } from './moodSetup';
 
@@ -32,22 +33,22 @@ export function MoodScheduleFields({ schedule, onChange, disabled, dark, deviceZ
         <Text style={choiceText(schedule.weeklyWeekday === index)}>{day}</Text></Pressable>)}</View>
     </> : null}
     {compact ? <>
-      <ReminderField label={timeLabel}>
-        <MoodTimeField label={timeLabel} value={schedule.time}
+      <FieldRow label={timeLabel}>
+        <MoodTimeField compact label={timeLabel} value={schedule.time} dark={dark}
           onChange={time => onChange({ ...schedule, time })} disabled={disabled} />
-      </ReminderField>
-      <ReminderField label="Timezone">
+      </FieldRow>
+      <FieldRow label="Timezone">
         {editableZone ? <TextInput accessibilityLabel="Timezone" autoCapitalize="none" autoCorrect={false}
           value={schedule.timeZone} editable={!disabled} onChangeText={timeZone => onChange({ ...schedule, timeZone })}
-          style={reminderStyles.input} /> : <Text style={[styles.compactZone, text]}>{schedule.timeZone}</Text>}
-      </ReminderField>
+          style={[fieldStyles.control, fieldStyles.compact]} /> : <Text style={[styles.compactZone, text]}>{schedule.timeZone}</Text>}
+      </FieldRow>
     </> : <>
       <Text style={[styles.label, text]}>{timeLabel}</Text>
       <MoodTimeField label={timeLabel} value={schedule.time} onChange={time => onChange({ ...schedule, time })} disabled={disabled} dark={dark} />
       <Text style={[styles.label, text]}>Timezone</Text>
       {editableZone ? <TextInput accessibilityLabel="Timezone" autoCapitalize="none" autoCorrect={false}
         value={schedule.timeZone} editable={!disabled} onChangeText={timeZone => onChange({ ...schedule, timeZone })}
-        style={[styles.zone, text]} /> : <Text style={text}>{schedule.timeZone}</Text>}
+        style={[fieldStyles.control, dark && fieldStyles.dark]} /> : <Text style={text}>{schedule.timeZone}</Text>}
     </>}
     {schedule.timeZone !== deviceZone ? <Pressable accessibilityRole="button" disabled={disabled}
       onPress={() => onChange({ ...schedule, timeZone: deviceZone })} style={selected(false)}>
@@ -59,6 +60,4 @@ const styles = StyleSheet.create({
   choice: { minHeight: theme.control.target, justifyContent: 'center', borderRadius: theme.radius.small, paddingHorizontal: theme.spacing.compact, paddingVertical: theme.spacing.small },
   label: theme.type.label,
   compactZone: { ...theme.type.secondary, paddingVertical: theme.spacing.small },
-  zone: { minHeight: theme.control.target, borderWidth: 1, borderColor: theme.colors.line,
-    borderRadius: theme.radius.button, paddingHorizontal: theme.spacing.compact },
 });

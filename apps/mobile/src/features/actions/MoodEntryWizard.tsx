@@ -13,6 +13,7 @@ import { MoodConversationSummary } from './MoodConversationSummary';
 import { MoodReflectionStep } from './MoodReflectionStep';
 import { captureReflectionDraft, hasMoodSummaryContent, moodReflectionKey, MOOD_SUMMARY_TIMEOUT_MS } from './moodReflectionDomain';
 import { MoodiWave } from '@/ui/MoodiWave';
+import { GuidedActionFooter, GuidedActionNavigation, GuidedActionProgress, guidedStyles } from './GuidedActionUI';
 
 const titles: Record<Exclude<MoodStep, 'reflection'>, string> = {
   mood: 'How was your mood today?', additional_ratings: 'Other ratings',
@@ -167,7 +168,7 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
   const textInput = (label: string, field: 'custom_feeling' | 'context' | 'thoughts' | 'actions_taken', placeholder: string, maxLength: number) =>
     <View style={styles.inputRow}><TextInput accessibilityLabel={label} placeholder={placeholder} placeholderTextColor="#AAA5B5" value={values[field] ?? ''}
       onChangeText={text => update({ [field]: text })} maxLength={maxLength} returnKeyType="done" onSubmitEditing={() => next()}
-      editable={!locked} style={styles.input} />
+      editable={!locked} style={[styles.input, styles.grow]} />
       <Pressable accessibilityRole="button" accessibilityLabel={`Save ${label} and continue`} disabled={locked} onPress={() => next()}
         style={[styles.send, locked && styles.disabled]}><Text style={styles.sendText}>↑</Text></Pressable></View>;
   const button = (label: string, press: () => void, secondary = false, disabled = false) =>
@@ -178,14 +179,14 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
     <View style={styles.answer}><Text style={styles.hint}>{label}</Text><Text style={styles.body}>{answer}</Text></View>
   </View>;
   return <View style={styles.root}>
-    <View style={styles.header}>
-      {prepared && (stepIndex > 0 || step === 'reflection') ? <Pressable accessibilityRole="button"
-        onPress={() => move(adaptive && step === 'review' ? reviewBack : steps[stepIndex - 1] ?? 'mood')} disabled={locked}>
-        <Text style={styles.edit}>{step === 'reflection' ? '‹ Back to ratings' : '‹ Back'}</Text>
-      </Pressable> : null}
-      <Pressable style={styles.save} accessibilityRole="button" accessibilityLabel="Save and close mood check-in" disabled={busy}
-        onPress={() => void finish(false)}><Text style={styles.edit}>Save draft</Text></Pressable>
-    </View>
+    <GuidedActionNavigation
+      back={prepared && (stepIndex > 0 || step === 'reflection') ? {
+        label: step === 'reflection' ? '‹ Back to ratings' : '‹ Back', disabled: locked,
+        onPress: () => move(adaptive && step === 'review' ? reviewBack : steps[stepIndex - 1] ?? 'mood'),
+      } : undefined}
+      save={{ label: 'Save draft', accessibilityLabel: 'Save and close mood check-in', disabled: busy,
+        onPress: () => void finish(false) }} />
+    {prepared && stepIndex >= 0 ? <GuidedActionProgress step={stepIndex + 1} total={steps.length} /> : null}
     {!prepared ? <MoodPreparationWait preparation={preparation} onRetry={retryPreparation} onContinueWithoutAI={() => setContinueWithoutAI(true)} /> : step === 'reflection' ?
       <MoodReflectionStep key={reflectionKey} actionId={action.id} entryId={entryId} writer={writer}
         values={values} initial={initialReflection} timeZone={zone} preparation={preparation} ratingPrompt={ratingPrompt}
@@ -198,8 +199,8 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
           <Text style={styles.dateText}>▣  {dateLabel(values)}  ✎</Text>
         </Pressable>
         {editingDate ? <View style={styles.dateEditor}>
-          <TextInput accessibilityLabel="Entry date" value={dateInput} onChangeText={setDateInput} placeholder="YYYY-MM-DD" placeholderTextColor="#AAA5B5" style={styles.dateField} />
-          <TextInput accessibilityLabel="Entry time" value={timeInput} onChangeText={setTimeInput} placeholder="HH:MM" placeholderTextColor="#AAA5B5" style={styles.dateField} />
+          <TextInput accessibilityLabel="Entry date" value={dateInput} onChangeText={setDateInput} editable={!locked} placeholder="YYYY-MM-DD" placeholderTextColor="#AAA5B5" style={styles.dateField} />
+          <TextInput accessibilityLabel="Entry time" value={timeInput} onChangeText={setTimeInput} editable={!locked} placeholder="HH:MM" placeholderTextColor="#AAA5B5" style={styles.dateField} />
           <Button agent disabled={locked} label="Save date and time" onPress={() => void saveDate()} />
           {dateError ? <Text accessibilityRole="alert" style={styles.error}>{dateError}</Text> : null}
         </View> : null}
@@ -210,7 +211,7 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
         {labelInput ? <View style={styles.inputRow}>
           <TextInput accessibilityLabel="Mood in your own words" editable={!locked} maxLength={120}
             value={values.mood_label ?? ''} placeholder="In your own words…" placeholderTextColor="#AAA5B5"
-            style={styles.input} onChangeText={text => update({ mood_label: text || null })} />
+            style={[styles.input, styles.grow]} onChangeText={text => update({ mood_label: text || null })} />
         </View> : <MoodScale label="Whole-day mood" low="Worst" high="Best" value={values.mood_value} disabled={locked} prominent
           onChange={mood_value => update({ mood_value, mood_label: null, scale_id: action.settings.configuration.scale?.id ?? null })} />}
         {labelInput && action.settings.configuration.context_enabled ?
@@ -261,7 +262,7 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
       {error ? <><Text accessibilityRole="alert" style={styles.error}>{error}</Text>
         {!confirmAttempted ? button('Retry saving draft', () => { void writer.save(values).then(() => { setError(null); }).catch(cause => setError(describeError(cause))); }, true, busy) : null}</> : null}
     </ScrollView>
-    <View style={styles.footer}>
+    <GuidedActionFooter horizontal>
       {step === 'review' ? <>
         {button(adaptive ? 'Edit ratings' : 'Edit entry', () => move('mood'), true, locked)}
         <View style={styles.main}>
@@ -276,22 +277,22 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
         {button('Continue  →', () => next(), false, locked || (step === 'mood' && values.mood_value === null))}
         {button('Review now', () => move('review'), true, locked || missingMood)}
       </>}
-    </View>
+    </GuidedActionFooter>
     </>}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 }, header: { paddingHorizontal: 16, paddingTop: theme.spacing.tiny, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
-  save: { marginLeft: 'auto' },
-  edit: { color: theme.colors.panelAccent, paddingVertical: theme.spacing.compact, ...theme.type.label },
-  content: { padding: 16, gap: theme.spacing.compact, paddingBottom: 24 }, title: { color: theme.colors.panelText, ...theme.type.detail },
-  body: { color: theme.colors.panelMuted, ...theme.type.body }, hint: { color: theme.colors.panelMuted, ...theme.type.caption },
+  root: { flex: 1 },
+  content: guidedStyles.content, title: guidedStyles.title,
+  body: guidedStyles.body, hint: guidedStyles.caption,
   savedBadge: { alignSelf: 'flex-start', backgroundColor: '#2D473D', color: '#ACE3C8', fontWeight: '800', overflow: 'hidden', paddingHorizontal: 11, paddingVertical: 8, borderRadius: 16 },
-  dateChip: { alignSelf: 'flex-start', borderWidth: 1, borderColor: theme.colors.panelLine, backgroundColor: theme.colors.panelSurface, padding: 12, borderRadius: 24 },
+  dateChip: { alignSelf: 'flex-start', minHeight: theme.control.target, justifyContent: 'center', borderWidth: 1, borderColor: theme.colors.panelLine, backgroundColor: theme.colors.panelSurface, padding: theme.spacing.compact, borderRadius: theme.radius.pill },
   dateText: { color: theme.colors.panelMuted, fontWeight: '700', fontSize: 13 }, dateEditor: { gap: 8 },
-  dateField: { borderWidth: 1, borderColor: theme.colors.panelLine, borderRadius: 10, color: theme.colors.panelText, paddingHorizontal: 12, minHeight: theme.control.target, fontSize: theme.type.body.fontSize },
-  inputRow: { flexDirection: 'row', gap: 6 }, input: { flex: 1, borderWidth: 1, borderColor: theme.colors.panelLine, borderRadius: 12, paddingHorizontal: 14, minHeight: 48, color: theme.colors.panelText, fontSize: theme.type.body.fontSize },
+  dateField: guidedStyles.input,
+  inputRow: { flexDirection: 'row', gap: theme.spacing.small },
+  input: guidedStyles.input,
+  grow: { flex: 1, minWidth: 0 },
   send: { width: 47, minHeight: 48, borderRadius: 12, backgroundColor: theme.colors.panelAccent, alignItems: 'center', justifyContent: 'center' },
   sendText: { color: theme.colors.panelInk, fontSize: 25 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: theme.control.target, justifyContent: 'center', borderWidth: 1, borderColor: theme.colors.panelLine, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 22 }, selected: { backgroundColor: theme.colors.panelAccent },
@@ -300,8 +301,8 @@ const styles = StyleSheet.create({
   reviewMoodTitle: { flex: 1, color: theme.colors.panelText, ...theme.type.secondary, fontWeight: '600' }, reviewScore: { color: theme.colors.panelAccent, fontSize: 28, fontWeight: '800' }, reviewOutOf: { color: theme.colors.panelMuted, ...theme.type.caption, fontWeight: '500' },
   reviewDate: { color: theme.colors.panelMuted, ...theme.type.caption, paddingVertical: 9, borderTopWidth: 1, borderTopColor: theme.colors.panelLine },
   reviewRow: { flexDirection: 'row', gap: 10, alignItems: 'center', borderTopWidth: 1, borderTopColor: theme.colors.panelLine, paddingVertical: 9 },
-  answer: { flex: 1, gap: 2 }, footer: { padding: theme.spacing.compact, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny, borderTopWidth: 1, borderColor: theme.colors.panelLine },
+  answer: { flex: 1, gap: 2 },
   main: { flex: 1, minWidth: 92 },
   optional: { flexShrink: 1, minWidth: 52 },
-  disabled: { opacity: 0.4 }, error: { color: theme.colors.panelError, fontSize: 13 },
+  disabled: { opacity: 0.4 }, error: guidedStyles.error,
 });
