@@ -2,7 +2,7 @@ import type { MoodCadence, RatingAction, RecordRatingCandidate } from './actionT
 import type { ActivityAction } from './activityTypes';
 import type { PracticeAction } from './practiceTypes';
 import type { TodoAction } from './todoTypes';
-import { EXACT_TIME, suggestedExactTime } from './moodSetup';
+import { EXACT_TIME, suggestedExactTime, suggestedScheduleTimeZone } from './moodSetup';
 import { suggestedTodoDueDate } from './todoDates';
 import { calendarDateValue, isCalendarDate, localCalendarDate } from '../journey/upcomingSessionDateTime';
 import { reminderDeviceZone, validReminderZone } from '../reminders/actionReminderRules';
@@ -77,7 +77,7 @@ export function initialSchedule(kind: ScheduleKind, candidate: { timing: string 
   const datePhrase = timing?.replace(/(?:,?\s+at\s+|\s+)(?:(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(?:am|pm)|(?:[01]\d|2[0-3]):[0-5]\d)(?:\s+[A-Za-z]+\/[A-Za-z_]+)?[.!]?$/i, '');
   const date = suggestedTodoDueDate(datePhrase ?? null, dates);
   const repeat = kind === 'todo' || !date ? null : agreedFrequency(candidate.frequency);
-  const explicitZone = timing?.match(/\b[A-Za-z]+\/[A-Za-z_]+(?:\/[A-Za-z_]+)?\b/)?.[0];
+  const explicitZone = suggestedScheduleTimeZone(timing);
   return { ...newSchedule(), date, time: time || null,
     ...(explicitZone && validReminderZone(explicitZone) ? { time_zone: explicitZone } : {}),
     repeat: repeat === 'weekdays' && date && [0, 6].includes(localCalendarDate(date).getDay()) ? null : repeat };
@@ -96,7 +96,7 @@ export function initialMoodSchedule(candidate: RecordRatingCandidate): ActionSch
     end = calendarDateValue(day);
   }
   return { ...schedule, date, repeat, end_date: repeat ? end : null,
-    time: schedule.time,
+    time: schedule.time ?? candidate.suggested_schedule?.time ?? null,
     time_zone: candidate.suggested_schedule?.time_zone ?? schedule.time_zone };
 }
 

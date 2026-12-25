@@ -1,4 +1,5 @@
 import type { ActivitySettings } from './activityTypes';
+import type { ActionSchedule } from './actionSchedule';
 import type { PracticeSettings } from './practiceTypes';
 
 // One name and one set of agreed facts per action, wherever it appears.
@@ -32,6 +33,23 @@ export function activityTitle({ agreed_activity }: Pick<ActivitySettings, 'agree
 /** The agreed rhythm on one line, for a row under the action's name. */
 export function agreedRhythm({ frequency, timing }: Agreed) {
   return [present(frequency), present(timing)].filter(Boolean).join(' · ');
+}
+
+// Keep non-calendar commitments visible without repeating an exact date/time or cadence.
+export function agreedScheduleDetails(candidate: { exact_task: string; frequency?: string | null; timing?: string | null },
+  schedule: Pick<ActionSchedule, 'date' | 'time' | 'repeat'>): AgreedDetail[] {
+  const normalize = (value: string) => value.trim().toLowerCase().replace(/[.!?]$/, '');
+  const task = normalize(candidate.exact_task);
+  const frequency = candidate.frequency?.trim();
+  const timing = candidate.timing?.trim();
+  const simpleCadence = frequency && /^(?:once|one[- ]off|daily|weekdays|weekly|(?:once )?(?:each|every) (?:day|weekday|week)|once a (?:day|week)|on weekdays)$/i.test(frequency);
+  const simpleDate = timing && schedule.date && /^\d{4}-\d{2}-\d{2}$/.test(timing);
+  const simpleTime = timing && schedule.time && /^(?:at )?(?:(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(?:am|pm)|(?:[01]\d|2[0-3]):[0-5]\d)$/i.test(timing);
+  return details([
+    ['Agreed frequency', frequency && !task.includes(normalize(frequency)) &&
+      !(simpleCadence && (schedule.repeat || /^(once|one[- ]off)$/i.test(frequency))) ? present(frequency) : null],
+    ['Agreed timing', timing && !task.includes(normalize(timing)) && !simpleDate && !simpleTime ? present(timing) : null],
+  ]);
 }
 
 export function activityDetails(settings: Pick<ActivitySettings, 'frequency' | 'timing' | 'reference_period'>) {

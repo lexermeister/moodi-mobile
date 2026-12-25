@@ -1,5 +1,5 @@
 import { ActionReviewButtons, agreementStyles as styles, actionSetupLight as light, type ActionSetupLayout } from './ActionSetupLayout';
-import { practiceDetails } from './actionPresentation';
+import { agreedScheduleDetails, practiceDetails } from './actionPresentation';
 import { AgreedDetails } from './AgreedDetails';
 import { practiceSettings, practiceTitle } from './practiceFlowDomain';
 import { useEffect, useRef, useState } from 'react';
@@ -70,7 +70,7 @@ export function PracticeSetupCard({ candidate, recordingId, draftId, sourceVersi
     <View style={[styles.agreement, layout && light.card]}>
       <Text style={[styles.badge, layout && light.link]}>{status === 'active' ? 'Active' : status === 'not_added' ? 'Not added' : 'Agreed in session'}</Text>
       <Text style={[styles.agreementText, layout && light.text]}>{candidate.exact_task}</Text>
-      <AgreedDetails dark={!layout} details={practiceDetails(candidate).filter(([label]) => !['When', 'Frequency'].includes(label))} />
+      <AgreedDetails dark={!layout} details={[...practiceDetails(candidate).filter(([label]) => !['When', 'Frequency'].includes(label)), ...agreedScheduleDetails(candidate, schedule)]} />
       {onViewSource ? <Pressable accessibilityRole="button" onPress={onViewSource} style={light.sourceButton}>
         <Text style={[styles.source, layout && light.link]}>View transcript</Text>
       </Pressable> : <Text style={[styles.body, layout && light.muted]}>“{candidate.source_excerpt}”</Text>}

@@ -6,6 +6,8 @@ import { ActionScheduleCard } from './ActionScheduleCard';
 import { SavedActionSchedule } from './SavedActionSchedule';
 import { initialSchedule, schedulePayload, scheduleProblem } from './actionSchedule';
 import { ActionReviewButtons, actionSetupLight as light, type ActionSetupLayout } from './ActionSetupLayout';
+import { AgreedDetails } from './AgreedDetails';
+import { agreedScheduleDetails } from './actionPresentation';
 import { AgreedTask } from './AgreedTask';
 import { getTodoCandidateResolution, reviewTodoCandidate } from './actionsApi';
 import { todoTitle, type TodoAction, type TodoCandidate } from './todoTypes';
@@ -128,6 +130,7 @@ export function TodoSetupCard({ candidate, recordingId, draftId, sourceVersion, 
       {!sameDescription ? <AgreedTask task={description} /> :
         onViewSource ? <Text style={typography.body}>“{candidate.source_excerpt}”</Text> : null}
     </>}
+    {!editingNow ? <AgreedDetails details={agreedScheduleDetails(candidate, schedule)} /> : null}
     {onViewSource ? null : <Text style={typography.body}>“{candidate.source_excerpt}”</Text>}
     <View style={styles.links}>
       {onViewSource ? <Button label="View transcript" variant="tertiary" onPress={onViewSource} /> : null}

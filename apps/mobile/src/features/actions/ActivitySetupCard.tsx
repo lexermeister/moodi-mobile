@@ -5,7 +5,7 @@ import { ActionScheduleCard } from './ActionScheduleCard';
 import { SavedActionSchedule } from './SavedActionSchedule';
 import { initialSchedule, schedulePayload, scheduleProblem } from './actionSchedule';
 import { getActivityCandidateResolution, reviewActivityCandidate } from './actionsApi';
-import { activityDetails, activityTitle } from './actionPresentation';
+import { agreedScheduleDetails, activityDetails, activityTitle } from './actionPresentation';
 import { AgreedDetails } from './AgreedDetails';
 import type { ActivityAction, ActivityCandidate, ActivitySettings } from './activityTypes';
 
@@ -75,7 +75,7 @@ export function ActivitySetupCard({ candidate, recordingId, draftId, sourceVersi
     <View style={[styles.agreement, layout && light.card]}>
       <Text style={[styles.badge, layout && light.link]}>{status === 'active' ? 'Active' : status === 'not_added' ? 'Not added' : 'Agreed in session'}</Text>
       <Text style={[styles.agreementText, layout && light.text]}>{layout ? candidate.exact_task : agreementText}</Text>
-      {layout ? <AgreedDetails details={activityDetails(candidate).filter(([label]) => !['When', 'Frequency'].includes(label))} /> : null}
+      {layout ? <AgreedDetails details={[...activityDetails(candidate).filter(([label]) => !['When', 'Frequency'].includes(label)), ...agreedScheduleDetails(candidate, schedule)]} /> : null}
       {onViewSource ? <Pressable accessibilityRole="button" onPress={onViewSource} style={light.sourceButton}>
         <Text style={[styles.source, layout && light.link]}>View transcript</Text>
       </Pressable> : <Text style={[styles.body, layout && light.muted]}>“{candidate.source_excerpt}”</Text>}

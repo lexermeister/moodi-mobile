@@ -7,6 +7,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { getRatingCandidateResolution, reviewRatingCandidate } from './actionsApi';
 import type { MoodMeasurement, RatingAction, RecordRatingCandidate } from './actionTypes';
 import { measurementLabels, MOOD_MEASUREMENTS, moodSettingsForLink, toggleMeasurement } from './moodSetup';
+import { agreedScheduleDetails } from './actionPresentation';
 import { AgreedDetails } from './AgreedDetails';
 import { isMoodActionEditable } from './moodSchedule';
 import { ActionScheduleCard } from './ActionScheduleCard';
@@ -134,7 +135,7 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
           <Text style={[styles.badge, layout && light.link]}>Agreed in session</Text>
           <Text style={[styles.task, layout && light.text]}>{candidate.exact_task}</Text>
         </> : null}
-        <AgreedDetails dark={!layout} details={[['What to record', measurementLabels(measurements)]]} />
+        <AgreedDetails dark={!layout} details={[['What to record', measurementLabels(measurements)], ...(!suggested ? agreedScheduleDetails(candidate, schedule) : [])]} />
         <View style={styles.planLinks}>
         {onViewSource ? <Pressable accessibilityRole="button" onPress={onViewSource} style={styles.editButton}>
           <Text style={[styles.editText, layout && light.link]}>View transcript</Text>
