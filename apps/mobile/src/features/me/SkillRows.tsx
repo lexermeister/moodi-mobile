@@ -15,7 +15,7 @@ import { useMoodiPanel } from '../shell/MoodiPanel';
 
 type Skill = { id: string; kind: ActionKind; title: string; hint: string; open: () => void };
 
-/** Active skills. Mood opens its schedule. An activity or practice opens its check-in, including after today's is done. */
+/** Active skills, each shown once even when several sessions agreed the same one. Mood opens its schedule. An activity or practice opens its check-in, including after today's is done. */
 export function SkillRows({ actions }: { actions: RecordedActions['actions'] }) {
   const router = useRouter();
   const { openActivityCheckIn, openPracticeCheckIn } = useMoodiPanel();
@@ -27,7 +27,7 @@ export function SkillRows({ actions }: { actions: RecordedActions['actions'] }) 
       id, kind: 'activity', title: activityTitle(settings), hint: 'Opens activity check-in', open: () => openActivityCheckIn(id) })),
     ...actions.filter(isPracticeAction).filter(action => action.state === 'active').map(({ id, settings }): Skill => ({
       id, kind: 'practice', title: practiceTitle(settings), hint: 'Opens practice check-in', open: () => openPracticeCheckIn(id) })),
-  ];
+  ].filter((skill, index, all) => all.findIndex(({ title }) => title === skill.title) === index);
   if (!skills.length) return <Card><Text style={typography.secondary}>No active skills yet.</Text></Card>;
 
   return <View accessibilityRole="list" style={styles.list}>
