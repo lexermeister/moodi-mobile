@@ -30,7 +30,7 @@ export function journalPreview(item: JourneyActionEntry, title: string): string 
       break;
     case 'todo':
       // Without an explicit title the row already uses the task description.
-      text = item.action.title?.trim() ? distinct(item.action.settings.exact_task) : null;
+      text = distinct(item.reports?.at(-1)?.note) || (item.action.title?.trim() ? distinct(item.action.settings.exact_task) : null);
       break;
   }
   if (!text) return null;

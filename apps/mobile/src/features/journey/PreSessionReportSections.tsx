@@ -68,15 +68,18 @@ function ActionRow({ action }: { action: ActionFacts }) {
     {action.records.length ? <ReportDisclosure label={`Recorded outcomes for ${action.title}`}>
       {action.records.map((record, index) => <DetailRow key={index}
         date={reportDayLabel(record.day) + (record.reported_date_only ? ' (report date)' : '')}
-        value={outcomeNames[record.outcome]} />)}
+        value={outcomeNames[record.outcome]} note={record.note} />)}
     </ReportDisclosure> : null}
   </View>;
 }
 
-function DetailRow({ date, value }: { date: string; value: string }) {
-  return <View style={styles.detail}>
-    <Text style={[typography.secondary, styles.flex]}>{date}</Text>
-    <Text style={typography.secondary}>{value}</Text>
+function DetailRow({ date, value, note }: { date: string; value: string; note?: string }) {
+  return <View>
+    <View style={styles.detail}>
+      <Text style={[typography.secondary, styles.flex]}>{date}</Text>
+      <Text style={typography.secondary}>{value}</Text>
+    </View>
+    {note ? <Text style={typography.body} selectable>{note}</Text> : null}
   </View>;
 }
 

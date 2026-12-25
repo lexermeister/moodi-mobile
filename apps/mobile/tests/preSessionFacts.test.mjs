@@ -46,3 +46,15 @@ test('missing and started drafts are separate from recorded outcomes', () => {
     { day: end, outcome: 'skipped', reported_date_only: false },
   ] }), 'Completed 1 · Skipped 1 · In progress');
 });
+
+
+test('report facts accept an optional note alongside the recorded outcome', () => {
+  const withNote = { ...facts, actions: [{
+    kind: 'todo', title: 'Fictional to-do', schedule: 'recorded', in_progress: false,
+    records: [{ day: start, outcome: 'partly_completed', reported_date_only: false, note: 'I wrote a draft.' }],
+  }] };
+  assert.equal(isIntervalFacts(withNote, start, end), true);
+  assert.equal(outcomeSummary(withNote.actions[0]), 'Partially completed 1');
+  withNote.actions[0].records[0].note = 27;
+  assert.equal(isIntervalFacts(withNote, start, end), false);
+});

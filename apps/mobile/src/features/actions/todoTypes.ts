@@ -25,6 +25,26 @@ export type TodoActionSettings = {
 
 export type TodoOccurrenceCompletion = { local_date: string; completed_at: string };
 
+export const todoOutcomeLabels = {
+  completed: 'Completed',
+  partly_completed: 'Partly completed',
+  skipped: 'Not done',
+} as const;
+
+export type TodoOutcomeStatus = keyof typeof todoOutcomeLabels;
+export type TodoOutcome = {
+  id: string;
+  outcome: TodoOutcomeStatus;
+  relevant_date: string;
+  occurrence_date: string | null;
+  note: string | null;
+  recorded_at: string;
+};
+
+export function latestTodoOutcome(action: TodoAction, occurrence: string | null) {
+  return action.outcomes?.findLast(entry => entry.occurrence_date === occurrence);
+}
+
 export type TodoAction = TodoEvidence & {
   schedule?: ActionSchedule;
   reminder?: TodoReminderRule;
@@ -37,6 +57,7 @@ export type TodoAction = TodoEvidence & {
   settings: TodoActionSettings;
   created_at: string;
   completed_at: string | null;
+  outcomes?: TodoOutcome[];
   occurrence_completions?: TodoOccurrenceCompletion[];
   revision: number;
 };
@@ -81,6 +102,13 @@ export function isTodoAction(value: unknown): value is TodoAction {
     (value.occurrence_completions === undefined || (Array.isArray(value.occurrence_completions) &&
       value.occurrence_completions.every(entry => isObject(entry) && isCalendarDate(entry.local_date) &&
         typeof entry.completed_at === 'string' && Number.isFinite(Date.parse(entry.completed_at))))) &&
+    (value.outcomes === undefined || (Array.isArray(value.outcomes) && value.outcomes.every(entry =>
+      isObject(entry) && typeof entry.id === 'string' &&
+      (entry.outcome === 'completed' || entry.outcome === 'partly_completed' || entry.outcome === 'skipped') &&
+      isCalendarDate(entry.relevant_date) &&
+      (entry.occurrence_date === null || entry.occurrence_date === entry.relevant_date) &&
+      isNullableText(entry.note) && typeof entry.recorded_at === 'string' &&
+      Number.isFinite(Date.parse(entry.recorded_at))))) &&
     typeof value.revision === 'number' && isObject(value.settings) &&
     typeof value.settings.exact_task === 'string' &&
     (value.settings.due_date === null || isCalendarDate(value.settings.due_date));
