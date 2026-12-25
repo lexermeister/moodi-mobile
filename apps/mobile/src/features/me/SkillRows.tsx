@@ -7,7 +7,6 @@ import { MoodiWave } from '@/ui/MoodiWave';
 import { PracticeIcon } from '@/ui/PracticeIcon';
 import { theme } from '@/ui/theme';
 import { isMoodActionEditable } from '../actions/moodSchedule';
-import { isRatingAction } from '../actions/actionTypes';
 import type { RecordedActions } from '../actions/loadRecordedActions';
 
 const styles = StyleSheet.create({
@@ -34,27 +33,28 @@ const skills = [
 
 export function SkillRows({ actions }: { actions: RecordedActions['actions'] }) {
   const router = useRouter();
-  const activeTypes = new Set(actions.filter(action => action.state === 'active' &&
-    (action.type !== 'record_mood' || isMoodActionEditable(action))).map(action => action.type));
-  const activeSkills = skills.filter(skill => activeTypes.has(skill.type));
+  const activeSkills = skills.flatMap(skill => {
+    const action = actions.find(action => action.type === skill.type && action.state === 'active' &&
+      (action.type !== 'record_mood' || isMoodActionEditable(action)));
+    return action ? [{ ...skill, action }] : [];
+  });
   if (!activeSkills.length) return <Card><Text style={typography.secondary}>No active skills yet.</Text></Card>;
 
   return <View accessibilityRole="list" style={styles.list}>
-    {activeSkills.map((skill, index) => skill.type === 'record_mood' ?
-      actions.filter(isRatingAction).filter(action => isMoodActionEditable(action)).map((action, moodIndex) =>
-        <View key={action.id} accessibilityRole="listitem" style={(index > 0 || moodIndex > 0) && styles.divider}>
+    {activeSkills.map((skill, index) => {
+      const content = <>
+        {skill.icon}
+        <Text style={styles.title}>{skill.title}</Text>
+        <View style={styles.badge}><Text style={styles.badgeText}>Active</Text></View>
+      </>;
+      return <View key={skill.type} accessibilityRole="listitem" style={index > 0 && styles.divider}>
+        {skill.type === 'record_mood' ?
           <Pressable accessibilityRole="button" accessibilityLabel="Record mood, Active" accessibilityHint="Opens check-in schedule"
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-            onPress={() => router.push({ pathname: '/settings/reminders', params: { moodActionId: action.id } })}>
-            {skill.icon}
-            <Text style={styles.title}>{skill.title}</Text>
-            <View style={styles.badge}><Text style={styles.badgeText}>Active</Text></View>
-          </Pressable>
-        </View>) : <View key={skill.type} accessibilityRole="listitem"
-      style={[styles.row, index > 0 && styles.divider]}>
-      {skill.icon}
-      <Text style={styles.title}>{skill.title}</Text>
-      <View style={styles.badge}><Text style={styles.badgeText}>Active</Text></View>
-    </View>)}
+            onPress={() => router.push({ pathname: '/settings/reminders', params: { moodActionId: skill.action.id } })}>
+            {content}
+          </Pressable> : <View style={styles.row}>{content}</View>}
+      </View>;
+    })}
   </View>;
 }
