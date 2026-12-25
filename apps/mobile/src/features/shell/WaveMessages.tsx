@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { FadeIn } from '@/ui/FadeIn';
 import { MoodiWave } from '@/ui/MoodiWave';
@@ -7,10 +7,10 @@ import { theme } from '@/ui/theme';
 import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
 import type { useWaveConversation } from './useWaveConversation';
 import type { WaveChoice, WaveDestination, WaveMessage, WaveOffer, WaveTurn } from './waveConversation';
+import { followsEnd } from './waveFollow';
 import { receiptSummary, type WaveReceipt } from './waveReceipt';
 
 const { colors, spacing, type, control, radius } = theme;
-const nearEnd = 48;
 const destinationLabels: Record<WaveDestination, string> = {
   recording: 'Record a session', review: 'Open my last session', brief: 'Open session prep', reminders: 'Open reminders',
   mood: 'Open mood check-in', activity: 'Open check-in', practice: 'Open practice', todo: 'Open to-do',
@@ -38,33 +38,47 @@ export function WaveMessages({ conversation, reduceMotion, hidden, ...handlers }
   const newReply = last?.role === 'assistant' && !shownAtOpen.has(last.id) ? last.text : null;
   useRecordingAnnouncement(newReply);
 
-  const lastSent = messages.findLast(item => item.role === 'user')?.id;
-  useEffect(() => {
-    // Sending always returns to the end. A reply never pulls someone away from what they are reading.
-    following.current = true;
+  function moved(top: number, left: number) {
+    following.current = followsEnd(following.current, { from: offset.current, top, left });
+    offset.current = top;
+  }
+  /** The web can report a move after the new size that came with it, or skip it. The list itself always knows. */
+  function look() {
+    if (Platform.OS !== 'web') return;
+    const node = list.current?.getScrollableNode() as unknown as HTMLElement | undefined;
+    if (node?.clientHeight) moved(node.scrollTop, node.scrollHeight - node.scrollTop - node.clientHeight);
+  }
+  function toEnd() {
     list.current?.scrollToEnd({ animated: false });
-  }, [lastSent]);
-  useEffect(() => {
-    if (hidden) return;
-    if (following.current) list.current?.scrollToEnd({ animated: false });
-    else list.current?.scrollTo({ y: offset.current, animated: false });
-  }, [hidden]);
-
+    look();
+  }
   function onScroll({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) {
     if (hidden || !layoutMeasurement.height) return;
-    offset.current = contentOffset.y;
-    following.current = contentSize.height - contentOffset.y - layoutMeasurement.height < nearEnd;
+    moved(contentOffset.y, contentSize.height - contentOffset.y - layoutMeasurement.height);
     if (following.current) setBehind(false);
   }
   function keepPlace() {
-    if (following.current) list.current?.scrollToEnd({ animated: false });
-    else setBehind(true);
+    look();
+    if (following.current) toEnd();
   }
+
+  const lastSent = messages.findLast(item => item.role === 'user')?.id;
+  const onSent = useEffectEvent(() => {
+    // Sending always returns to the end. A reply never pulls someone away from what they are reading.
+    following.current = true;
+    toEnd();
+  });
+  const onShown = useEffectEvent(() => {
+    if (following.current) toEnd();
+    else list.current?.scrollTo({ y: offset.current, animated: false });
+  });
+  useEffect(() => { onSent(); }, [lastSent]);
+  useEffect(() => { if (!hidden) onShown(); }, [hidden]);
 
   return <View style={[styles.area, hidden && styles.hidden]}>
     <ScrollView ref={list} role="log" accessibilityLabel="Chat with Moodi" style={styles.list} contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" scrollEventThrottle={32} onScroll={onScroll}
-      onContentSizeChange={keepPlace} onLayout={() => { if (following.current) list.current?.scrollToEnd({ animated: false }); }}>
+      onContentSizeChange={() => { keepPlace(); if (!following.current) setBehind(true); }} onLayout={keepPlace}>
       {messages.length === 0 && archived ? <MoodiLine>
         <Text style={styles.text}>I archived our last chat. What’s on your mind now?</Text>
       </MoodiLine> : null}

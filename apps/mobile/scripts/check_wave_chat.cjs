@@ -222,6 +222,7 @@ const flows = {
     await button('Try again').click();
     await button('Try again').waitFor({ state: 'detached' });
     assert.equal(await app.chat().getByText(words).count(), 1);
+    assert.equal(app.posts.filter(post => post.message === words).length, 2, 'Sent once, then once more by hand');
     // Until the chat is known to work, an activity on Home opens its guided check-in instead.
     await online;
     await button('Minimize Moodi').click();
@@ -253,21 +254,36 @@ const flows = {
       await app.say(`A long story, part ${index}`);
       await app.chat().getByText(/That sounds like a lot/).nth(index - 1).waitFor();
     }
-    const place = () => app.chat().evaluate(node => ({ top: node.scrollTop, left: node.scrollHeight - node.scrollTop - node.clientHeight }));
-    assert.ok((await place()).left < 4, 'New messages come into view');
+    // The list measures a new message a moment after its words appear.
+    const atEnd = () => page.waitForFunction(() => { const node = document.querySelector('[role=log]'); return node.scrollHeight - node.scrollTop - node.clientHeight < 4; });
+    await atEnd();
+    // Someone scrolls up just after the list moved by itself, and the list changes size again right behind them.
+    const reading = 40;
+    await app.chat().evaluate((node, top) => {
+      node.addEventListener('scroll', function moved() {
+        // A scroll from the message before can still be on its way.
+        if (!node.querySelector('[role=status]')) return;
+        node.removeEventListener('scroll', moved);
+        setTimeout(() => {
+          node.scrollTop = top;
+          node.firstElementChild.style.paddingBottom = '40px';
+        });
+      });
+    }, reading);
+    const place = async () => Math.round(await app.chat().evaluate(node => node.scrollTop));
     await app.say('Tell you slowly');
     await page.getByRole('status', { name: 'Moodi is replying' }).waitFor();
     await app.shot('typing');
-    await app.chat().evaluate(node => { node.scrollTop = 0; });
     await app.chat().getByText('Thanks for telling me. I’m here to listen.').waitFor();
-    assert.ok((await place()).top < 4, 'A reply does not move the page someone is reading');
+    await button('Go to the latest message').waitFor();
+    assert.equal(await place(), reading, 'A reply does not move the page someone is reading');
     await app.shot('behind');
     // The tools leave the reading position alone.
     await button('Open tools').click();
     await button('Close tools').click();
-    assert.ok((await place()).top < 4);
+    assert.equal(await place(), reading);
     await button('Go to the latest message').click();
-    await page.waitForFunction(() => { const node = document.querySelector('[role=log]'); return node.scrollHeight - node.scrollTop - node.clientHeight < 4; });
+    await atEnd();
     // The keyboard takes about half of a small phone.
     await page.setViewportSize({ width: 320, height: 330 });
     await input.fill('This is a longer thought that needs several lines. '.repeat(5) + 'Averyveryverylongwordwithoutanyspacestobreakiton');
@@ -401,6 +417,10 @@ const flows = {
 };
 
 (async () => {
+  // "Tomorrow" has to mean the same day from the first step to the last, so a run never crosses midnight.
+  const [hours, minutes, seconds] = new Date().toLocaleTimeString('en-GB', { timeZone: zone }).split(':').map(Number);
+  const dayLeft = 86_400 - hours * 3600 - minutes * 60 - seconds;
+  if (dayLeft <= 60) await new Promise(done => setTimeout(done, (dayLeft + 1) * 1000));
   const browser = await chromium.launch({ channel: 'chrome', headless: true,
     args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const names = Object.keys(flows).filter(name => !only || only.split(',').includes(name));
