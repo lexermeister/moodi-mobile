@@ -551,6 +551,25 @@ export async function saveRecurringReminder(actionId: string, rule: RecurringRem
   return value;
 }
 
+export async function getPushDevice(id: string, signal?: AbortSignal) {
+  const value = await requestJson(`/reminders/push/devices/${encodeURIComponent(id)}`, { signal });
+  if (!isRecord(value) || typeof value.available !== 'boolean' || typeof value.registered !== 'boolean') {
+    throw new ActionsApiError('Could not load iPhone push settings.');
+  }
+  return { available: value.available, registered: value.registered };
+}
+
+export async function registerPushDevice(id: string, token: string, renewOnly = false) {
+  const suffix = renewOnly ? '/refresh' : '';
+  await requestJson(`/reminders/push/devices/${encodeURIComponent(id)}${suffix}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+  });
+}
+
+export async function unregisterPushDevice(id: string) {
+  await requestJson(`/reminders/push/devices/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 export async function getReminderPreferences(signal?: AbortSignal): Promise<ReminderPreferences> {
   const value = await requestJson('/reminders/preferences', { signal });
   if (!isReminderPreferences(value)) throw new ActionsApiError('Could not load reminder settings.');

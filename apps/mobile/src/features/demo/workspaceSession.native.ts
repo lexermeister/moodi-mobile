@@ -7,6 +7,11 @@ type Account = { userId: string; accessToken: () => Promise<string | undefined>;
 let guest: NativeGuest | undefined;
 let account: Account | undefined;
 let leaving = false;
+let pushInstallation: string | undefined;
+
+export function rememberPushInstallation(id: string | undefined) {
+  pushInstallation = id;
+}
 let opening: Promise<boolean> | undefined;
 const closingListeners = new Set<() => void>();
 
@@ -50,7 +55,28 @@ export async function leaveWorkspace() {
   for (const listener of closingListeners) listener();
   try {
     if (oldAccount) {
-      try { await Promise.race([oldAccount.signOut(), new Promise(resolve => setTimeout(resolve, 2000))]); }
+      try {
+        if (pushInstallation && isWorkspaceId(pushInstallation)) {
+          const installation = pushInstallation;
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 1500);
+          try {
+            await Promise.race([
+              (async () => {
+                const token = await oldAccount.accessToken();
+                if (token && !controller.signal.aborted) {
+                  const root = origin();
+                  await request(root + '/private-api/reminders/push/devices/' + installation,
+                    { method: 'DELETE', signal: controller.signal }, scopedHeaders(root, undefined, token));
+                }
+              })(),
+              new Promise(resolve => controller.signal.addEventListener('abort', resolve, { once: true })),
+            ]);
+          } catch { /* Continue signing out if the network is unavailable. */ }
+          finally { clearTimeout(timer); pushInstallation = undefined; }
+        }
+        await Promise.race([oldAccount.signOut(), new Promise(resolve => setTimeout(resolve, 2000))]);
+      }
       finally {
         const { clearPrivateAudioCache } = await import('../recordings/recordingStorage');
         await clearPrivateAudioCache(oldAccount.userId);

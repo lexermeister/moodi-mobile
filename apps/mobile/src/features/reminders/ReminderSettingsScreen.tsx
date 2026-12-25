@@ -10,6 +10,7 @@ import { isMoodActionEditable } from '../actions/moodSchedule';
 import { todoTitle } from '../actions/todoTypes';
 import { useFocusedActionData } from '../actions/useFocusedActionData';
 import { practiceTitle } from '../actions/practiceFlowDomain';
+import { IosPushSettings } from './IosPushSettings';
 import { RecurringReminderEditor } from './RecurringReminderEditor';
 import { SessionReminderEditor } from './SessionReminderEditor';
 import { TodoReminderEditor } from './TodoReminderEditor';
@@ -76,6 +77,7 @@ export function ReminderSettingsScreen() {
   return <Page title="Reminders" back={{ label: 'Back to Me', onPress: () => router.dismissTo('/me'),
     icon: <SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }}
       size={18} tintColor={theme.colors.accent} fallback={<Text style={typography.body}>←</Text>} /> }}>
+    <IosPushSettings />
     {failedUpdate ? <Button label="Retry" variant="tertiary"
       accessibilityLabel={`Retry ${labels[failedUpdate.category]} reminder setting`}
       onPress={() => void update(failedUpdate.category, failedUpdate.value)} /> : null}

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type PropsWithChildren } from 'react';
+import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type PropsWithChildren } from 'react';
 import { usePathname, useRouter } from 'expo-router';
 import { ActionsApiError, listReminders, openRecurringReminder, openSessionReminder, openTodoReminder, type SessionReminderCard } from '../actions/actionsApi';
 import { getActionResetVersion, subscribeToActionReset } from '../actions/actionReadCache';
@@ -10,6 +10,7 @@ import { useMoodiPanel } from '../shell/MoodiPanel';
 import { loadReminderCheckIn } from './loadReminderCheckIn';
 import { currentReminders, dismissalLifetime, nextReminder, type Dismissals, type ReminderFeed } from './inAppReminderDomain';
 
+import { watchPushReminder } from './pushEnvironment';
 import type { ActionReminder } from './reminderTypes';
 import { loadReminderDismissals, reminderKey, saveReminderDismissal, subscribeToReminderDismissals, watchReminderForeground } from './reminderEnvironment';
 
@@ -40,6 +41,7 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
   const [testingReset, setTestingReset] = useState<number>();
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pushTap, setPushTap] = useState<{ id: string; reset: number }>();
   const [refresh, setRefresh] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const busy = panel.open || panel.finishing || panel.moodOpening || Boolean(panel.moodSession || panel.activityActionId ||
@@ -47,6 +49,19 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
   const busyRef = useRef(busy);
   const openingRef = useRef(false);
   useEffect(() => { busyRef.current = busy; }, [busy]);
+  useEffect(() => watchPushReminder(id => setPushTap({ id, reset })), [reset]);
+  const openPush = useEffectEvent((id: string) => {
+    setPushTap(undefined);
+    void open(id);
+  });
+  useEffect(() => {
+    if (!busy && !opening && pushTap?.reset === reset) {
+      // Wait until the tabs are mounted and navigation is ready on cold launch.
+      const timer = setTimeout(() => openPush(pushTap.id), 0);
+      return () => clearTimeout(timer);
+    }
+  }, [busy, opening, pushTap, reset]);
+
 
   useEffect(() => {
     let controller: AbortController | undefined;
@@ -146,51 +161,80 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
     setError(null);
   }
 
-  async function open() {
-    if (openingRef.current || busyRef.current || (!session && !action && !selected && !preview)) return;
+  async function open(pushId?: string) {
+    if (openingRef.current || busyRef.current || (!pushId && !session && !action && !selected && !preview)) return;
     openingRef.current = true;
     setOpening(true);
     setError(null);
+    let targetSession = session;
+    let targetAction = action;
+    let targetCheckIn = selected;
+    const isCurrent = () => reset === getActionResetVersion() && !busyRef.current;
+    async function dismissOpened(id: string) {
+      const key = current?.keys[id] ?? await reminderKey(scope, id);
+      if (reset === getActionResetVersion()) markDismissed(key);
+    }
+
     try {
-      if (session) {
-        await openSessionReminder(session);
-        if (reset !== getActionResetVersion() || busyRef.current) return;
-        markDismissed(current?.keys[session.id]);
+      if (pushId) {
+        const latest = await listReminders();
+        if (!isCurrent()) return;
+        targetSession = latest.session?.id === pushId ? latest.session : undefined;
+        targetAction = latest.actions.find(item => item.card.id === pushId);
+        targetCheckIn = currentReminders(latest.feed).find(item => item.id === pushId);
+        if (!targetSession && !targetAction && !targetCheckIn) return;
+      }
+
+      if (targetSession) {
+        await openSessionReminder(targetSession);
+        if (!isCurrent()) return;
+        void dismissOpened(targetSession.id);
         router.navigate('/journey/pre-session-insights');
         return;
       }
-      if (action?.kind === 'todo') {
-        const todo = await openTodoReminder(action.card);
-        if (reset !== getActionResetVersion() || busyRef.current) return;
+      if (targetAction?.kind === 'todo') {
+        const todo = await openTodoReminder(targetAction.card);
+        if (!isCurrent()) return;
+        if (pushId) router.navigate('/moodi');
         panel.openTodoAction(todo);
-        markDismissed(current?.keys[action.card.id]);
+        void dismissOpened(targetAction.card.id);
         return;
       }
-      if (action) {
-        const card = await openRecurringReminder(action);
-        if (reset !== getActionResetVersion() || busyRef.current) return;
+      if (targetAction) {
+        const card = await openRecurringReminder(targetAction);
+        if (!isCurrent()) return;
+        if (pushId) router.navigate('/moodi');
         const day = { local_date: card.local_date, time_zone: card.time_zone };
-        if (action.kind === 'activity') panel.openActivityCheckIn(card.action_id, day);
+        if (targetAction.kind === 'activity') panel.openActivityCheckIn(card.action_id, day);
         else panel.openPracticeCheckIn(card.action_id, undefined, day);
-        markDismissed(current?.keys[card.id]);
+        void dismissOpened(card.id);
         return;
       }
-      const checkIn = await loadReminderCheckIn(selected, preview);
-      const key = checkIn?.reminder ? await reminderKey(scope, checkIn.reminder.id) : undefined;
-      if (reset !== getActionResetVersion() || busyRef.current) return;
+      const checkIn = await loadReminderCheckIn(targetCheckIn, !pushId && preview);
+      if (!isCurrent()) return;
       if (checkIn) {
+        if (pushId) router.navigate('/moodi');
         if (await panel.openMoodCheckIn(checkIn)) {
-          markDismissed(key);
+          if (checkIn.reminder) void dismissOpened(checkIn.reminder.id);
           setPreviewReset(undefined);
         }
         return;
       }
-
-      dismiss();
-      router.navigate('/moodi');
+      if (!pushId) {
+        dismiss();
+        router.navigate('/moodi');
+      }
     } catch (cause) {
-      if ((session || action) && cause instanceof ActionsApiError && cause.status === 410) dismiss();
-      else setError(session ? 'Could not open the summary. Please try again.' : action ? 'Could not open the action. Please try again.' : 'Could not open the check-in. Please try again.');
+      if (pushId) {
+        if (!(cause instanceof ActionsApiError) || cause.status !== 410) {
+          setError('Could not open the reminder. Please try again.');
+        }
+      } else if ((targetSession || targetAction) && cause instanceof ActionsApiError && cause.status === 410) {
+        dismiss();
+      } else {
+        setError(targetSession ? 'Could not open the summary. Please try again.' :
+          targetAction ? 'Could not open the action. Please try again.' : 'Could not open the check-in. Please try again.');
+      }
     } finally {
       openingRef.current = false;
       setOpening(false);
@@ -210,7 +254,7 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
     }, 2000);
   }
 
-  return <ReminderContext.Provider value={{ feed: current?.feed, banner, opening, testing, error, dismiss, open, test }}>
+  return <ReminderContext.Provider value={{ feed: current?.feed, banner, opening, testing, error, dismiss, open: () => open(), test }}>
     {children}
   </ReminderContext.Provider>;
 }
