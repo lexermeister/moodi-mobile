@@ -3,10 +3,11 @@ import test from 'node:test';
 import { readSnapshot, timeline } from '../src/features/agent/timeline.ts';
 
 function trace(...items) {
+  let turn = 0;
   return {
     run_id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', revision: items.length, status: 'running',
     events: items.map((item, index) => ({
-      id: index + 1, turn: 1, state: 'succeeded', outcome: null, choice: null, previous: null, ...item,
+      id: index + 1, turn: (item.kind === 'decision' || item.kind === 'replan' ? ++turn : turn), state: 'succeeded', outcome: null, choice: null, previous: null, ...item,
     })),
   };
 }
@@ -34,7 +35,8 @@ test('replans preserve the decision, triggering observation, and new tool', () =
   const rows = timeline(snap);
   assert.equal(rows[0].result, 'Review changed');
   assert.equal(rows[0].state, 'abandoned');
-  assert.equal(rows[1].previous, rows[0].title);
+  assert.equal(rows[1].decision, 'Replan');
+  assert.equal(rows[1].turn, 2);
   assert.equal(rows[1].tool, 'read_review_state');
   assert.equal(rows[1].state, 'running');
 });
@@ -45,22 +47,25 @@ test('a stale decision before dispatch has no tool details or success tick', () 
   assert.equal(row.state, 'abandoned');
 });
 
-test('finish and verification display the saved result only once', () => {
+test('finish preserves the decision alongside explicit verification', () => {
   const rows = timeline(trace({ kind: 'decision', choice: 'read_review_state' },
     { kind: 'tool_call', choice: 'read_review_state' },
     { kind: 'observation', outcome: 'rejected' }, { kind: 'decision', choice: 'finish' },
     { kind: 'verification', outcome: 'rejected' }));
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 3);
   assert.equal(rows[0].result, 'Skipped');
-  assert.equal(rows[1].title, 'Review saved');
-  assert.equal(rows[1].result, undefined);
+  assert.equal(rows[1].title, 'Finish review');
+  assert.equal(rows[1].decision, 'Decide');
+  assert.equal(rows[2].label, 'Verify');
+  assert.equal(rows[2].title, 'Review saved');
 });
 
 test('only a saved disposition replaces a pending review', () => {
   const snap = trace({ kind: 'decision', choice: 'review_setup' },
     { kind: 'verification', outcome: 'actions_pending' });
+  snap.status = 'waiting_for_user';
   assert.equal(timeline(snap).at(-1).state, 'waiting');
-  snap.events.push({ id: 3, kind: 'verification', outcome: 'rejected' });
+  snap.events.push({ id: 3, turn: 1, kind: 'verification', outcome: 'rejected' });
   assert.equal(timeline(snap).length, 2);
   assert.equal(timeline(snap).at(-1).result, 'Skipped');
 });
@@ -71,7 +76,7 @@ test('failed tools and untrusted trace copy cannot get a success tick', () => {
   assert.throws(() => readSnapshot(trace({ ...call, choice: 'secret text' }), null));
 });
 
-test('saved input replaces a pause, and only a confirmed entry reports a saved note', () => {
+test('patient input stays separate from tool observations and verification', () => {
   const snap = trace(
     { kind: 'decision', choice: 'open_today' },
     { kind: 'tool_call', choice: 'open_today', tool: 'prepare_check_in' },
@@ -86,14 +91,16 @@ test('saved input replaces a pause, and only a confirmed entry reports a saved n
   snap.goal = 'record_mood';
   snap.status = 'waiting_for_user';
   const rows = timeline(snap);
-  assert.equal(rows[0].result, 'Rating received');
-  assert.equal(rows[1].tool, 'finish_reflection');
+  assert.equal(rows[0].result, 'Question ready');
+  assert.equal(rows[1].label, 'Input');
+  assert.equal(rows[1].title, 'Rating received');
+  assert.equal(rows[2].tool, 'finish_reflection');
   assert.equal(rows.at(-1).state, 'waiting');
-  assert.equal(rows.length, 3);
-  snap.events.push({id: 10, kind: 'verification', outcome: 'note_saved'});
+  assert.equal(rows.length, 4);
+  snap.events.push({id: 10, turn: 2, kind: 'verification', outcome: 'note_saved'});
   snap.status = 'completed';
   assert.equal(timeline(snap).at(-1).title, 'Check-in and note saved');
-  assert.equal(timeline(snap).length, 3);
+  assert.equal(timeline(snap).length, 4);
 });
 
 test('brief shows real tool names, counts and a change of focus without inventing a failed call', () => {
@@ -112,9 +119,22 @@ test('brief shows real tool names, counts and a change of focus without inventin
   const rows = timeline(readSnapshot(snap, null));
   assert.equal(rows[0].result, '1 saved topic');
   assert.equal(rows[1].state, 'succeeded');
-  assert.equal(rows[2].previous, rows[1].title);
+  assert.equal(rows[2].decision, 'Replan');
+  assert.equal(rows[2].turn, 3);
   assert.equal(rows[2].tool, 'generate_brief');
   assert.equal(rows[2].result, 'Brief ready');
   snap.events[7].tool = 'untrusted';
   assert.throws(() => readSnapshot(snap, null));
+});
+
+
+test('app-triggered calls display a numbered tool execution without a decision', () => {
+  const [row] = timeline(trace(
+    { kind: 'tool_call', turn: 1, choice: 'summarize_entry', tool: 'finish_reflection' },
+    { kind: 'observation', turn: 1, outcome: 'summary_ready' },
+  ));
+  assert.equal(row.turn, 1);
+  assert.equal(row.decision, undefined);
+  assert.equal(row.tool, 'finish_reflection');
+  assert.equal(row.result, 'Summary ready');
 });

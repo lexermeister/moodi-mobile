@@ -20,7 +20,7 @@
     color: #24222b;
     font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
-  .moodi-inspector header, .moodi-inspector summary, .moodi-inspector .agent-line {
+  .moodi-inspector header, .moodi-inspector .agent-line {
     display: flex;
     align-items: flex-start;
     gap: 14px;
@@ -38,14 +38,21 @@
   .moodi-inspector li:not(:last-child)::after {
     content: ''; position: absolute; left: 14px; top: 32px; bottom: 2px; width: 2px; background: #e9e6ef;
   }
-  .moodi-inspector summary { list-style: none; min-height: 44px; cursor: pointer; }
-  .moodi-inspector summary::-webkit-details-marker { display: none; }
-  .moodi-inspector summary::after { content: '›'; color: #666171; margin-left: auto; font-size: 20px; }
-  .moodi-inspector details[open] summary::after { transform: rotate(90deg); }
-  .moodi-inspector code { display: block; color: #6045b7; margin: 6px 0 0 44px; font-size: 13px; overflow-wrap: anywhere; }
+  .moodi-inspector .agent-step { flex: 1; min-width: 0; }
+  .moodi-inspector h3 {
+    margin: 0 0 6px; color: #666171; font-size: 12px;
+    font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+  }
+  .moodi-inspector .agent-event {
+    display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 8px;
+    font-size: 14px; padding: 2px 0;
+  }
+  .moodi-inspector .agent-event > span:first-child { color: #666171; font-size: 12px; padding-top: 2px; }
+  .moodi-inspector code { color: #6045b7; font-size: 13px; overflow-wrap: anywhere; }
+  .moodi-inspector code small { color: #666171; white-space: nowrap; }
   .moodi-inspector strong { font-weight: 600; }
   .moodi-inspector .agent-result { display: block; font-size: 14px; color: #666171; }
-  .moodi-inspector .agent-turn { color: #6045b7; font-weight: bold; }
+  .moodi-inspector .agent-event > .agent-turn:first-child { color: #6045b7; font-weight: bold; }
   .moodi-inspector s { color: #666171; font-weight: 500; }
   .moodi-inspector .agent-mark {
     display: grid; place-items: center; flex: 0 0 30px; height: 30px; font-weight: bold;

@@ -69,10 +69,12 @@ export type Snapshot = {
 
 export type Row = {
   id: number;
+  turn?: number;
+  decision?: 'Decide' | 'Replan';
   title: string;
+  label?: 'Wait' | 'Input' | 'Verify' | 'Stop';
   state: TraceEvent['state'] | 'waiting';
   result?: string;
-  previous?: string;
   tool?: string;
   duration?: number | null;
 };
@@ -81,7 +83,7 @@ export function readSnapshot(data: Snapshot, last: Snapshot | null) {
   if (!data || !/^[a-f0-9-]{36}$/.test(data.run_id) || !Number.isSafeInteger(data.revision) ||
     !['running', 'waiting_for_user', 'completed', 'stopped'].includes(data.status) ||
     (data.goal !== undefined && !['review_session', 'record_mood', 'prepare_session'].includes(data.goal)) ||
-    !Array.isArray(data.events) || data.events.some((e, i) => e.id !== i + 1 ||
+    !Array.isArray(data.events) || data.events.some((e, i) => e.id !== i + 1 || !Number.isSafeInteger(e.turn) || e.turn < 0 ||
       (e.tool != null && !['finish_reflection', 'generate_brief', 'prepare_check_in'].includes(e.tool)) ||
       (e.count != null && (!Number.isSafeInteger(e.count) || e.count < 0)) ||
       (e.choice !== null && !Object.hasOwn(decisions, e.choice)) ||
@@ -93,57 +95,55 @@ export function readSnapshot(data: Snapshot, last: Snapshot | null) {
   return data;
 }
 
+function observation(event: TraceEvent, tool?: string) {
+  const outcome = event.outcome;
+  if (!outcome) return undefined;
+  if (tool === 'read_review_state' && outcome.endsWith('_pending')) return 'Review still open';
+  if (outcome === 'limited_ratings') return event.count === 1 ? 'Only one rated day' : 'Too few days to compare';
+  const result = outcomes[outcome];
+  if (event.count && ['history_found', 'topics_found', 'progress_found', 'comparable_ratings'].includes(outcome)) {
+    const noun = result.toLowerCase();
+    return `${event.count} ${event.count === 1 ? noun.slice(0, -1) : noun}`;
+  }
+  return result;
+}
+
 export function timeline(snapshot: Snapshot): Row[] {
   const rows: Row[] = [];
+  let step: Row | undefined;
+
   for (const event of snapshot.events) {
-    let row = rows.at(-1);
-    if (event.kind === 'input' && event.outcome && row?.state === 'succeeded') {
-      row.result = outcomes[event.outcome];
-    } else if ((event.kind === 'decision' || event.kind === 'replan') && event.choice) {
-      rows.push({ id: event.id, title: decisions[event.choice], state: 'running',
-        previous: event.previous ? decisions[event.previous] : undefined });
-    } else if (event.kind === 'tool_call' && event.choice) {
-      // A screen can request a summary directly without a planner decision.
-      if (!row || row.state !== 'running' || row.tool) {
-        row = { id: event.id, title: decisions[event.choice], state: event.state };
-        rows.push(row);
+    const { id, turn, choice, outcome } = event;
+    if ((event.kind === 'decision' || event.kind === 'replan') && choice) {
+      step = { id, turn, title: decisions[choice], state: event.state,
+        decision: event.kind === 'replan' ? 'Replan' : 'Decide' };
+      rows.push(step);
+    } else if (event.kind === 'tool_call' && choice) {
+      if (!step || step.turn !== turn || step.tool) {
+        step = { id, turn, title: decisions[choice], state: event.state };
+        rows.push(step);
       }
-      row.tool = event.tool ?? event.choice;
-      row.duration = event.elapsed_ms;
-      row.state = event.state;
-    } else if (event.kind === 'observation' && row && event.outcome) {
-      row.state = event.outcome === 'review_changed' ? 'abandoned' : 'succeeded';
-      row.result = row.tool === 'read_review_state' && event.outcome.endsWith('_pending')
-        ? 'Review still open' : outcomes[event.outcome];
-      if (event.count && ['history_found', 'topics_found', 'progress_found', 'comparable_ratings'].includes(event.outcome)) {
-        const noun = row.result.toLowerCase();
-        row.result = `${event.count} ${event.count === 1 ? noun.slice(0, -1) : noun}`;
-      }
-      if (event.outcome === 'limited_ratings') row.result = event.count === 1 ? 'Only one rated day' : 'Too few days to compare';
-      if (['question_ready', 'reflection_done', 'summary_ready'].includes(event.outcome)) row.result = undefined;
-    } else if (event.kind === 'verification' && event.outcome) {
-      if (snapshot.goal === 'record_mood') {
-        if (event.outcome.endsWith('_pending') && (event !== snapshot.events.at(-1) || snapshot.status !== 'waiting_for_user')) continue;
-        rows.push({ id: event.id, title: outcomes[event.outcome],
-          state: event.outcome.endsWith('_pending') ? 'waiting' : 'succeeded' });
-        continue;
-      }
-      const waiting = event.outcome.endsWith('_pending');
-      if (!waiting && row?.title === decisions.finish && row.state === 'running') {
-        row.title = 'Review saved';
-        row.state = 'succeeded';
-        if (rows.at(-2)?.result !== outcomes[event.outcome]) row.result = outcomes[event.outcome];
-        continue;
-      }
-      if (row?.state === 'waiting') rows.pop();
-      else if (row?.state === 'running') row.state = 'succeeded';
-      rows.push({ id: event.id, title: waiting ? 'Your decision' : 'Review saved',
-        result: outcomes[event.outcome], state: waiting ? 'waiting' : 'succeeded' });
-    } else if (event.kind === 'stop' && event.outcome) {
-      if (row?.state === 'running' || row?.state === 'failed') {
-        row.state = 'failed';
-        row.result = outcomes[event.outcome];
-      } else rows.push({ id: event.id, title: outcomes[event.outcome], state: 'failed' });
+      step.tool = event.tool ?? choice;
+      step.duration = event.elapsed_ms;
+      step.state = event.state;
+    } else if (event.kind === 'observation' && step?.turn === turn && outcome) {
+      step.state = outcome === 'review_changed' ? 'abandoned' : event.state;
+      step.result = observation(event, step.tool);
+    } else if (event.kind === 'input' && outcome) {
+      rows.push({ id, title: outcomes[outcome], label: 'Input', state: event.state });
+    } else if (event.kind === 'verification' && outcome) {
+      const waiting = outcome.endsWith('_pending');
+      if (waiting && (event !== snapshot.events.at(-1) || snapshot.status !== 'waiting_for_user')) continue;
+      if (step?.turn === turn && step.state === 'running') step.state = 'succeeded';
+      const review = snapshot.goal === 'review_session' || snapshot.goal === undefined;
+      rows.push({
+        id, title: review && !waiting ? 'Review saved' : outcomes[outcome],
+        label: waiting ? 'Wait' : 'Verify', state: waiting ? 'waiting' : 'succeeded',
+        result: review && !waiting && step?.result !== outcomes[outcome] ? outcomes[outcome] : undefined,
+      });
+    } else if (event.kind === 'stop' && outcome) {
+      if (step?.state === 'running') step.state = 'failed';
+      rows.push({ id, title: outcomes[outcome], label: 'Stop', state: 'failed' });
     }
   }
   return rows;

@@ -34,7 +34,10 @@ async function check(browser, scenario = 'ordinary') {
       await trace.getByText('Review changed', { exact: true }).waitFor();
       await trace.getByText('Check saved decision').waitFor();
       await trace.getByText('Review saved').waitFor();
-      assert.equal(await trace.locator('[data-state="abandoned"] details').count(), 0);
+      const staleStep = trace.locator('[data-state="abandoned"]');
+      await staleStep.getByText('Observe', { exact: true }).waitFor();
+      assert.equal(await staleStep.getByText('Execute', { exact: true }).count(), 0);
+      await trace.getByText('Replan', { exact: true }).waitFor();
       assert.equal(await trace.locator('[data-state="waiting"]').count(), 0);
       assert.deepEqual(errors, []);
       if (process.env.MOODI_REVIEW_SCREENSHOTS) {
@@ -54,6 +57,8 @@ async function check(browser, scenario = 'ordinary') {
       await page.getByText('Moodi', {exact: true}).first().click();
       await page.getByText('Record mood', {exact: true}).first().click();
       await inspector.getByText('Waiting for a rating').waitFor();
+      await inspector.getByText(/prepare_check_in\(\)/).waitFor();
+      await inspector.getByText('Step 1', { exact: true }).waitFor();
       await page.locator('input[type=range]').first().press('ArrowLeft');
       await button('Continue').click();
       await inspector.getByText('Waiting for a reply').waitFor();
@@ -72,14 +77,20 @@ async function check(browser, scenario = 'ordinary') {
       await button('Edit summary').waitFor();
       await inspector.getByText('Brief ready').waitFor();
       await inspector.getByText('Only one rated day').waitFor();
-      await inspector.getByText('Focus on experiences').click();
+      const replan = inspector.getByRole('listitem').filter({ hasText: 'Focus on experiences' });
+      await replan.getByText('Replan', { exact: true }).waitFor();
+      await replan.getByText('Observe', { exact: true }).waitFor();
+      await inspector.getByText('Goal completed').waitFor();
       await inspector.getByText(/generate_brief\(\)/).waitFor();
       assert.equal(await inspector.locator('.agent-turn').count(), 1);
       assert.deepEqual(errors, []);
       console.log('PASS live check-in, skip, confirmation and single-day brief replan');
       return;
     }
-    await inspector.getByText('Check for duplicates').click();
+    const step = inspector.getByRole('listitem').filter({ hasText: 'Check for duplicates' });
+    for (const label of ['Step 1', 'Decide', 'Execute', 'Observe']) {
+      await step.getByText(label, { exact: true }).waitFor();
+    }
     await inspector.getByText(/resolve_actions\(\)/).waitFor();
     for (const width of [320, 390, 795, 1023, 1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 810 });

@@ -13,19 +13,26 @@ const states = { running: 'Working', waiting_for_user: 'Paused', stopped: 'Stopp
 const markers = { running: '', waiting: 'Ⅱ', succeeded: '✓', failed: '!', abandoned: '–' };
 
 function Step({ row }: { row: Row }) {
-  const content = <>
-    <span className="agent-mark" aria-hidden="true">{markers[row.state]}</span>
-    <span>
-      {row.previous && <span className="agent-turn" aria-label="Replanned">↳ </span>}
-      <strong>{row.state === 'abandoned' ? <s>{row.title}</s> : row.title}</strong>
-      {row.result && <span className="agent-result">{row.result}</span>}
-    </span>
-  </>;
-  return <li data-state={row.state}>
-    {row.tool ? <details>
-      <summary>{content}</summary>
-      <code>{row.tool}(){row.duration != null && ' · ' + row.duration + ' ms'}</code>
-    </details> : <div className="agent-line">{content}</div>}
+  return <li data-state={row.state} className="agent-line">
+    <span className="agent-mark" role="img" aria-label={row.state}>{markers[row.state]}</span>
+    <div className="agent-step">
+      {row.turn != null && <h3>Step {row.turn}</h3>}
+      {row.decision && <div className="agent-event">
+        <span className={row.decision === 'Replan' ? 'agent-turn' : undefined}>{row.decision}</span>
+        <strong>{row.state === 'abandoned' ? <s>{row.title}</s> : row.title}</strong>
+      </div>}
+      {row.tool && <div className="agent-event">
+        <span>Execute</span>
+        <code>{row.tool}(){row.duration != null && <small> · {row.duration} ms</small>}</code>
+      </div>}
+      {row.turn != null && row.result && <div className="agent-event">
+        <span>Observe</span><span>{row.result}</span>
+      </div>}
+      {row.turn == null && <div className={row.label ? 'agent-event' : undefined}>
+        {row.label && <span>{row.label}</span>}
+        <div><strong>{row.title}</strong>{row.result && <div className="agent-result">{row.result}</div>}</div>
+      </div>}
+    </div>
   </li>;
 }
 
@@ -55,7 +62,9 @@ function Run({ target }: { target: string }) {
         follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
       }}>
         {rows.map(row => <Step key={row.id} row={row} />)}
-        {snapshot?.status === 'running' && rows.at(-1)?.state !== 'running' &&
+        {snapshot.status === 'completed' &&
+          <Step row={{ id: 0, title: 'Goal completed', state: 'succeeded' }} />}
+        {snapshot.status === 'running' && rows.at(-1)?.state !== 'running' &&
           <Step row={{ id: 0, title: 'Choosing next step…', state: 'running' }} />}
       </ol>
     </>}
