@@ -19,7 +19,6 @@ import { recordingRecovery } from '../recordings/recordingRecovery';
 import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
 import { offersCheckIns } from './launcherChoice';
 import { useMoodiPanel } from './MoodiPanel';
-import { showAgentSample } from '../agent/inspectSession';
 import { getRatingAction, invalidateActionReads, listActions } from '../actions/actionsApi';
 import { isTodoAction } from '../actions/todoTypes';
 import { WaveChat } from './WaveChat';
@@ -90,9 +89,10 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
     !(finishedRecording.demoCase && recordingHandoffState(finishedRecording) === 'processing');
   const startAnother = () => { setRecordingRequested(true); setNewRecordingForId(finishedRecordingId); };
   const checkInOpen = Boolean(practiceSession || moodSession || activityActionId || todoAction || moodOpening);
-  const showWave = showAgentSample() && (activityConversation || (!active && !showHandoff)) && !moodOpening && !moodOpenError;
-  const showCheckIns = !recordingRequested && !checkInOpen && !active && !showHandoff && (pending.loading || pending.count > 0);
+  const showWave = waveConversation.available && !active && !showHandoff && !moodOpening && !moodOpenError;
+  const showCheckIns = !activityConversation && !recordingRequested && !checkInOpen && !active && !showHandoff && (pending.loading || pending.count > 0);
   function openMoodi() {
+    void waveConversation.refreshAvailability();
     if (active) { openRecordingPrompt(); return; }
     setRecordingRequested(!offersCheckIns({
       waiting: pending.count, loading: pending.loading,
@@ -205,7 +205,7 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
                 <Text accessibilityRole="header" style={styles.question}>What would you like to do?</Text>
                 {pending.loading ? <GuidedActionLoading label="Loading your check-ins" /> :
                   <View style={styles.checkIns}><PendingCheckIns agent pending={pending} /></View>}
-              </> : !moodOpening ? <RecordingConsentPrompt
+              </> : !moodOpening && !activityConversation ? <RecordingConsentPrompt
                 onDismiss={pending.count ? () => setRecordingRequested(false) : undefined} /> : null}
               {canStartAnother ? <Pressable accessibilityRole="button" onPress={startAnother} style={styles.newRecording}>
                 <Text style={styles.link}>{finishedRecording.demoCase ? 'New session' : 'New recording'}</Text>

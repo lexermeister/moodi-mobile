@@ -7,7 +7,6 @@ import type { MoodReminder } from '../actions/moodReminderDomain';
 import type { PracticeFlowStep } from '../actions/PracticeActionFlow';
 import type { TodoAction } from '../actions/todoTypes';
 import type { ScheduledReminderDay } from '../reminders/reminderTypes';
-import { showAgentSample } from '../agent/inspectSession';
 import { useWaveConversation } from './useWaveConversation';
 
 type MoodSession = { action: RatingAction; draft?: RatingEntry; reminder?: MoodReminder };
@@ -114,7 +113,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     });
   };
   const openActivityConversation = (actionId: string, reminderDay?: ScheduledReminderDay) => {
-    if (!showAgentSample()) {
+    if (!waveConversation.available) {
       openActivityCheckIn(actionId, reminderDay);
       return;
     }
@@ -123,7 +122,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
       setRecordingRequested(false);
       setActivityConversation(true);
       setOpen(true);
-      void waveConversation.send('Open an activity check-in', false, actionId);
+      void waveConversation.send('Open an activity check-in', false, actionId, reminderDay?.time_zone);
     });
   };
   const openPracticeCheckIn = (actionId: string, attemptId?: string, reminderDay?: ScheduledReminderDay) => {
