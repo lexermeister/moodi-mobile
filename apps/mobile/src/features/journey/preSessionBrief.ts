@@ -1,10 +1,11 @@
+import { isIntervalFacts, type IntervalFacts } from './preSessionFacts.ts';
 import { isCalendarDate } from './upcomingSessionDateTime.ts';
 
 export const briefHeadings = {
   last_session: 'Where we left off',
-  since_last_session: 'What happened since',
-  mood: 'Mood between sessions',
-  carry_forward: 'To carry into this session',
+  since_last_session: 'What I did',
+  mood: 'How I felt',
+  carry_forward: 'What to discuss',
 } as const;
 const sectionKeys = Object.keys(briefHeadings);
 type BriefSectionKey = keyof typeof briefHeadings;
@@ -17,6 +18,7 @@ export type PreSessionBrief = {
   period_start: string;
   period_end: string;
   has_interval_records: boolean;
+  facts?: IntervalFacts;
   sections: BriefSection[];
   brief_id?: string;
   revision?: number;
@@ -41,7 +43,8 @@ export function isPreSessionBrief(value: unknown): value is PreSessionBrief {
   if (!value || typeof value !== 'object') return false;
   const item = value as Partial<PreSessionBrief>;
   return (item.session_date === null || isCalendarDate(item.session_date)) &&
-    isCalendarDate(item.period_start) && isCalendarDate(item.period_end) &&
+    isCalendarDate(item.period_start) && isCalendarDate(item.period_end) && item.period_start <= item.period_end &&
+    (item.facts === undefined || isIntervalFacts(item.facts, item.period_start, item.period_end)) &&
     typeof item.has_interval_records === 'boolean' &&
     (item.brief_id === undefined || (typeof item.brief_id === 'string' && /^[a-f0-9]{64}$/.test(item.brief_id))) &&
     (item.revision === undefined || (Number.isInteger(item.revision) && item.revision >= 1)) &&

@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { isIntervalFacts, outcomeSummary, plotRatings, ratingDetails } from '../src/features/journey/preSessionFacts.ts';
+
+const start = '2026-12-19';
+const end = '2026-12-25';
+const ratings = [
+  { day: start, value: 0 },
+  { day: '2026-12-20', value: 7 },
+  { day: '2026-12-23', value: 3 },
+];
+const facts = {
+  time_zone: 'UTC', eligible_days: 7, partial_first_day: false, actions: [],
+  metrics: [{ metric: 'mood', number: 1, ratings, rated_days: 3, low: 0, high: 7 }],
+};
+
+test('plot uses calendar spacing and connects only adjacent days with a confirmed rating', () => {
+  const plot = plotRatings(ratings, start, end);
+  assert.equal(plot[0].x, 0);
+  assert.equal(plot[0].y, 1);
+  assert.equal(plot[1].x, 1 / 6);
+  assert.deepEqual(plot.map(point => point.connected), [false, true, false]);
+  assert.equal(plot[2].x, 4 / 6);
+  assert.deepEqual(ratingDetails(ratings, start, end).map(row => row.value), [0, 7, null, 3, null]);
+  assert.deepEqual(plotRatings([{ day: start, value: 0 }], start, start), [{ x: 0.5, y: 1, connected: false }]);
+});
+
+test('facts decoder rejects duplicate days, out-of-period values and fabricated coverage', () => {
+  assert.ok(isIntervalFacts(facts, start, end));
+  const bad = structuredClone(facts);
+  bad.metrics[0].ratings[2].day = '2026-12-20';
+  assert.equal(isIntervalFacts(bad, start, end), false);
+  bad.metrics[0].ratings[2].day = '2026-12-27';
+  assert.equal(isIntervalFacts(bad, start, end), false);
+  bad.metrics[0].ratings[2].day = '2026-12-23';
+  bad.eligible_days = 6;
+  assert.equal(isIntervalFacts(bad, start, end), false);
+});
+
+test('missing and started drafts are separate from recorded outcomes', () => {
+  const action = { kind: 'todo', title: 'Fictional to-do', schedule: 'unknown', in_progress: false, records: [] };
+  assert.equal(outcomeSummary(action), 'Not recorded');
+  assert.equal(outcomeSummary({ ...action, in_progress: true }), 'In progress');
+  assert.equal(outcomeSummary({ ...action, in_progress: true, records: [
+    { day: start, outcome: 'completed', reported_date_only: false },
+    { day: end, outcome: 'skipped', reported_date_only: false },
+  ] }), 'Completed 1 · Skipped 1 · In progress');
+});

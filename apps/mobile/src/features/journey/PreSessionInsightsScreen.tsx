@@ -7,7 +7,10 @@ import { fieldStyles } from '@/ui/fields';
 import { theme } from '@/ui/theme';
 import { generatePreSessionBrief, loadPreSessionBrief, MoodiApiError, savePreSessionReview } from '../recordings/recordingApi';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
-import { briefHeadings, briefSectionPoints, type PreSessionBrief } from './preSessionBrief';
+import type { PreSessionBrief } from './preSessionBrief';
+import { PreSessionReportSections } from './PreSessionReportSections';
+import { PreSessionSamplePreview } from './PreSessionSamplePreview';
+import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
 import { PreSessionInsightsEditor } from './PreSessionInsightsEditor';
 import { loadPreSessionNote, savePreSessionNote } from './preSessionNoteStorage';
 import { sortedSessions } from './sessionPresentation';
@@ -15,17 +18,8 @@ import { UpcomingSessionEditor } from './UpcomingSession';
 import { appointmentDateLabel, isUpcomingSessionSchedule, localCalendarDate, sessionTimeLabel,
   type UpcomingSessionSchedule } from './upcomingSessionDateTime';
 import { useUpcomingSessionSchedule } from './useUpcomingSessionSchedule';
+import { briefPeriodLabel } from './preSessionPeriod';
 
-function briefPeriodLabel(start: string, end: string, raisedOrdinal = false) {
-  const startDay = localCalendarDate(start);
-  const endDay = localCalendarDate(end);
-  const endLabel = appointmentDateLabel(endDay, { raisedOrdinal });
-  if (start === end) return endLabel;
-  const startLabel = appointmentDateLabel(startDay, {
-    includeYear: startDay.getFullYear() !== endDay.getFullYear(), raisedOrdinal,
-  });
-  return `${startLabel} – ${endLabel}`;
-}
 const appointmentWeekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' });
 
 export function PreSessionInsightsScreen() {
@@ -33,8 +27,11 @@ export function PreSessionInsightsScreen() {
   const { recordings, isLoading } = useSharedRecordingLibrary();
   const { schedule, setSchedule, loadError, retry } = useUpcomingSessionSchedule();
   const [editing, setEditing] = useState(false);
+  const [viewingSample, setViewingSample] = useState(false);
   const scheduled = !loadError && isUpcomingSessionSchedule(schedule);
   const latest = sortedSessions(recordings)[0];
+  const sampleRecordingId = !isPrivateSession() && workspacesEnabled() && latest?.demoCase
+    ? latest.backendRecordingId : undefined;
   return <Page>
     <View style={styles.header}>
       <Pressable accessibilityRole="button" accessibilityLabel="Back to Journey"
@@ -54,9 +51,13 @@ export function PreSessionInsightsScreen() {
     </Card> : schedule === undefined || isLoading
       ? <ActivityIndicator accessibilityLabel="Loading sessions" color={theme.colors.accent} />
       : scheduled ? <>
-        <NextSessionDate schedule={schedule} onEdit={() => setEditing(true)} />
-        <BriefContent key={`${latest?.id ?? 'new'}:${latest?.backendRecordingId ?? ''}`} noteKey={latest?.id ?? 'new'}
-          recordingId={latest?.backendRecordingId ?? null} startedAt={latest?.createdAt ?? null} />
+        {!viewingSample || !sampleRecordingId ? <>
+          <NextSessionDate schedule={schedule} onEdit={() => setEditing(true)} />
+          <BriefContent key={`${latest?.id ?? 'new'}:${latest?.backendRecordingId ?? ''}`} noteKey={latest?.id ?? 'new'}
+            recordingId={latest?.backendRecordingId ?? null} startedAt={latest?.createdAt ?? null} />
+        </> : null}
+        {sampleRecordingId ? <PreSessionSamplePreview key={sampleRecordingId} recordingId={sampleRecordingId}
+          open={viewingSample} onOpenChange={setViewingSample} /> : null}
       </> : <Text style={typography.body}>Set your next session’s date and time in Journey to open the brief.</Text>}
     {editing && scheduled ? <UpcomingSessionEditor schedule={schedule} onClose={() => setEditing(false)}
       onSave={value => { setSchedule(value); setEditing(false); }} /> : null}
@@ -200,22 +201,8 @@ function BriefContent({ noteKey, recordingId, startedAt }: {
           </View>
           {briefId && revision ? <Button variant="tertiary" label="Edit summary" onPress={() => setEditingBrief(true)} /> : null}
         </View>
-        {brief.sections.map(section => {
-          const points = briefSectionPoints(brief, section);
-          if (!points.length) return null;
-          return <View key={section.key} style={[styles.section, section.key === 'carry_forward' && styles.followUp]}>
-            <Text accessibilityRole="header" style={typography.card}>{briefHeadings[section.key]}</Text>
-            {points.length > 1 || !!section.bullets?.length
-              ? <View role="list" style={styles.recapList}>
-                {points.map((point, index) => <View key={index} role="listitem" style={styles.recapItem}>
-                  <Text aria-hidden style={styles.bullet}>•</Text>
-                  <Text style={[typography.body, styles.recapText]}>{point}</Text>
-                </View>)}
-              </View>
-              : <Text style={typography.body}>{points[0]}</Text>}
-          </View>;
-        })}
       </Card>
+      <PreSessionReportSections brief={brief} />
       {editingBrief && briefId && revision ? <PreSessionInsightsEditor brief={brief} periodLabel={briefPeriodLabel(brief.period_start, brief.period_end)}
         onCancel={() => {
           setEditingBrief(false);
@@ -249,7 +236,7 @@ function BriefContent({ noteKey, recordingId, startedAt }: {
           disabled={saving || draft.trim() === note} onPress={() => void saveNote()} />
         <Button secondary label="Cancel" disabled={saving} onPress={() => { setDraft(null); setNoteError(null); }} />
       </Card> : note ? <Card>
-        <Text accessibilityRole="header" style={typography.heading}>Your addition</Text>
+        <Text accessibilityRole="header" style={typography.heading}>Personal note</Text>
         <Text style={typography.body}>{note}</Text>
         <Button secondary label="Edit note" onPress={() => setDraft(note)} />
       </Card> : <Button secondary label="Add something of your own" onPress={() => setDraft('')} />}
@@ -272,12 +259,6 @@ const styles = StyleSheet.create({
   appointmentTime: typography.secondary,
   briefHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small },
   briefTitle: { flexGrow: 1, flexShrink: 1, flexBasis: 148, gap: theme.spacing.tiny },
-  section: { borderTopWidth: 1, borderColor: theme.colors.line, paddingTop: theme.spacing.compact, gap: theme.spacing.tiny },
-  followUp: { borderTopWidth: 0, borderRadius: theme.radius.button, padding: theme.spacing.compact, backgroundColor: theme.colors.soft },
-  recapList: { gap: theme.spacing.tiny },
-  recapItem: { flexDirection: 'row', gap: theme.spacing.small },
-  bullet: { ...theme.type.body, color: theme.colors.accent },
-  recapText: { flex: 1 },
   loading: { flexDirection: 'row', gap: theme.spacing.small, alignItems: 'center' },
   input: { ...fieldStyles.control, minHeight: 100, textAlignVertical: 'top' },
 });
