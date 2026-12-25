@@ -20,12 +20,13 @@ async function check(browser, scenario = 'ordinary') {
     await inspector.waitFor();
     if (scenario === 'wave') {
       await button('Ask Moodi').click();
-      await page.getByPlaceholder('Tell me what you’ve been up to').waitFor();
-      await button(/Use a sample transcript/).waitFor();
+      await page.getByPlaceholder('Ask Moodi').waitFor();
+      await button('Open tools').click();
+      await button(/Use a sample session/).click();
     } else {
       await page.getByText('Start with Moodi', { exact: true }).click();
     }
-    await button(/Use a sample transcript/).click();
+    if (scenario !== 'wave') await button(/Use a sample transcript/).click();
     await button(/Daily mood check-in/).click();
     await button('Review summary draft').click();
     if (scenario === 'interrupt') {

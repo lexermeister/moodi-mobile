@@ -6,7 +6,7 @@ export const theme = {
     selected: '#ECE6FF', success: '#23613A', successSurface: '#E5F4ED', error: '#A33747', errorSurface: '#FFF3F5',
     scrim: 'rgba(30, 24, 47, 0.23)', panel: '#24222B', panelSurface: '#302D39', panelLine: '#514D5A', panelText: '#FFFFFF',
     panelMuted: '#D4D0DD', panelAccent: '#C9B7FF', panelInk: '#282038', panelError: '#FFB4BB',
-    panelSelected: '#403954', panelSuccess: '#BFE8CB', demo: '#FFDA87',
+    panelSelected: '#403954', panelSuccess: '#BFE8CB', panelSuccessSurface: '#2B3D34', demo: '#FFDA87',
     activity: '#7B4D73', activitySurface: '#F6E9F1', practice: '#2F7382', practiceSurface: '#E3F4F7',
   },
   type: {
