@@ -44,7 +44,7 @@ export function JourneyScreen() {
   const hasHistory = sessions.length > 0 || beforeFirst.length > 0;
   const shortDate = (index: number) => sessionDate(sessions[index]).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   function selectAction(item: JourneyActionEntry) {
-    if (item.kind === 'todo') openTodoAction(item.action);
+    if (item.kind === 'todo') openTodoAction(item.action, item.occurrenceDate);
     else setSelected(item);
   }
   return <Page title="Journey">

@@ -70,13 +70,13 @@ function agreedFrequency(value?: string | null): MoodCadence | null {
   return null;
 }
 
-export function initialSchedule(kind: ScheduleKind, candidate: { timing: string | null; frequency?: string | null },
+export function initialSchedule(_kind: ScheduleKind, candidate: { timing: string | null; frequency?: string | null },
   dates?: { sessionDate?: string | null; fictional?: boolean }) {
   const timing = candidate.timing;
   const time = suggestedExactTime(timing);
   const datePhrase = timing?.replace(/(?:,?\s+at\s+|\s+)(?:(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(?:am|pm)|(?:[01]\d|2[0-3]):[0-5]\d)(?:\s+[A-Za-z]+\/[A-Za-z_]+)?[.!]?$/i, '');
   const date = suggestedTodoDueDate(datePhrase ?? null, dates);
-  const repeat = kind === 'todo' || !date ? null : agreedFrequency(candidate.frequency);
+  const repeat = !date ? null : agreedFrequency(candidate.frequency);
   const explicitZone = suggestedScheduleTimeZone(timing);
   return { ...newSchedule(), date, time: time || null,
     ...(explicitZone && validReminderZone(explicitZone) ? { time_zone: explicitZone } : {}),

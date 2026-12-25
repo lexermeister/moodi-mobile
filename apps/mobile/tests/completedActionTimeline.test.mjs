@@ -97,3 +97,17 @@ test('a session imported later keeps what followed its own day above it', () => 
   assert.deepEqual(completedActionTimeline([recorded], rows, []).map(group => group.map(row => row.id)),
     [['mood:day-after', 'mood:same-day'], []]);
 });
+
+
+test('each repeating To-do occurrence gets its own Journey entry and keeps its relevant day', () => {
+  const records = [
+    { local_date: '2027-01-04', completed_at: '2027-01-03T21:30:00Z' },
+    { local_date: '2027-01-05', completed_at: '2027-01-05T12:30:00Z' },
+  ];
+  const action = { id: 'repeat', completed_at: null, occurrence_completions: records };
+  const rows = completedActionTimeline([], [], [], [], [action])[0];
+  assert.deepEqual(rows.map(row => row.id), ['todo:repeat:2027-01-05', 'todo:repeat:2027-01-04']);
+  assert.equal(rows[1].occurrenceDate, '2027-01-04');
+  // Converting to one-off on an already-completed date must not duplicate the log.
+  assert.equal(completedActionTimeline([], [], [], [], [{ ...action, completed_at: records[1].completed_at }])[0].length, 2);
+});

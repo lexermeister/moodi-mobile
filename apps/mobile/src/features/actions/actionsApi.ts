@@ -148,9 +148,12 @@ export async function reviewTodoCandidate({ recordingId, candidateId, draftId, s
   throw new ActionsApiError('The Moodi backend returned an invalid To-do review.');
 }
 
-export async function completeTodo(actionId: string): Promise<TodoAction> {
-  const payload = await requestJson(`/actions/${encodeURIComponent(actionId)}/completion`, { method: 'PUT' });
-  if (!isTodoAction(payload) || !payload.completed_at) {
+export async function completeTodo(actionId: string, occurrenceDate?: string | null): Promise<TodoAction> {
+  const suffix = occurrenceDate ? '/' + encodeURIComponent(occurrenceDate) : '';
+  const payload = await requestJson(`/actions/${encodeURIComponent(actionId)}/completion${suffix}`, { method: 'PUT' });
+  if (!isTodoAction(payload) || (occurrenceDate
+    ? !payload.occurrence_completions?.some(entry => entry.local_date === occurrenceDate)
+    : !payload.completed_at)) {
     throw new ActionsApiError('The Moodi backend returned an invalid To-do completion.');
   }
   return payload;

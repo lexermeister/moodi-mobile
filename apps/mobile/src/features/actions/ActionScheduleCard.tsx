@@ -76,7 +76,7 @@ export function ActionScheduleCard({ value, kind, disabled = false, alertsAvaila
       dateEditor('Scheduled date', value.date, date => change({ date })))}
     {row('time', 'Time', value.time ? formatClockTime(value.time) : 'Optional',
       timeEditor('Scheduled time', value.time, time => change({ time })))}
-    {kind !== 'todo' ? <>
+    {<>
       <View style={[styles.divider, styles.repeat]}>
         <ReminderToggle label="Repeat" value={value.repeat !== null} disabled={disabled}
           onValueChange={repeat => change({ repeat: repeat ? 'daily' : null, end_date: null })} />
@@ -90,7 +90,7 @@ export function ActionScheduleCard({ value, kind, disabled = false, alertsAvaila
         {row('end', 'End repeat', value.end_date ? scheduleDateLabel(value.end_date) : 'Never',
           dateEditor('End date', value.end_date, end_date => change({ end_date })))}
       </> : null}
-    </> : null}
+    </>}
     {row('alert', 'Remind me', alertDetail, <>
       <View style={styles.choices}>
         {alertOptions(kind, value, Boolean(legacyDetail)).map(alert => <Choice key={alert}

@@ -2,31 +2,33 @@ import { StyleSheet, Text, View } from 'react-native';
 import { typography } from '@/ui/components';
 import { TodoRow } from '@/ui/TodoRow';
 import { theme } from '@/ui/theme';
-import { todoScheduleLabel, todoStatus } from './todoDates';
+import { todoOccurrenceDate, todoScheduleLabel, todoStatus } from './todoDates';
 import { todoTitle, type TodoAction } from './todoTypes';
 import { useLocalDay } from './useLocalDay';
 
 type Props = {
   actions: TodoAction[];
-  onOpen: (action: TodoAction) => void;
+  onOpen: (action: TodoAction, occurrenceDate?: string | null) => void;
   embedded?: boolean;
   agent?: boolean;
 };
 
 export function TodoActionsSections({ actions, onOpen, embedded = false, agent = false }: Props) {
   const day = useLocalDay();
-  const groups: Record<ReturnType<typeof todoStatus>, TodoAction[]> = { open: [], overdue: [], completed: [] };
+  const groups: Record<ReturnType<typeof todoStatus>, TodoAction[]> = { open: [], overdue: [], completed: [], scheduled: [] };
   for (const action of actions) groups[todoStatus(action, day)].push(action);
 
   const sections = [
     { title: embedded ? null : 'To do', items: groups.open },
     { title: 'Overdue', items: groups.overdue },
-    ...(!embedded ? [{ title: 'Completed', items: groups.completed }] : []),
+    ...(!embedded ? [{ title: 'Scheduled', items: groups.scheduled }, { title: 'Completed', items: groups.completed }] : []),
   ];
 
   function renderRow(action: TodoAction) {
+    const status = todoStatus(action, day);
+    const occurrence = todoOccurrenceDate(action);
     return <TodoRow key={action.id} agent={agent} kind="todo" title={todoTitle(action.title, action.settings.exact_task)}
-      subtitle={action.completed_at ? 'Completed' : todoScheduleLabel(action)} onPress={() => onOpen(action)} />;
+      subtitle={status === 'completed' ? (action.schedule?.repeat ? 'Completed today' : 'Completed') : todoScheduleLabel(action, occurrence)} onPress={() => onOpen(action, occurrence)} />;
   }
 
   return <>
