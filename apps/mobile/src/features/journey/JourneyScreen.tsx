@@ -8,7 +8,7 @@ import { Button, Card, Page, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { useState } from 'react';
 import { useFocusedActionData } from '../actions/useFocusedActionData';
-import { MoodEntryDetail } from '../actions/MoodEntriesSection';
+import { MoodEntryDetail } from '../actions/MoodEntryDetail';
 import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import type { RecordingMetadata } from '../recordings/recordingStorage';

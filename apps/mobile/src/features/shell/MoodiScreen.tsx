@@ -6,8 +6,8 @@ import { useMoodiPanel } from './MoodiPanel';
 import { RecentMoodChart } from './RecentMoodChart';
 import { TodayMoodActions, useTodayMoodActions } from '../actions/TodayMoodActions';
 import { TodayActivityActions, useTodayActivityActions } from '../actions/TodayActivityActions';
-import { MoodEntriesSection } from '../actions/MoodEntriesSection';
 import { sortedSessions } from '../journey/sessionPresentation';
+import { sessionStage } from '../journey/sessionStage';
 import { useSessionReviewStatus } from '../journey/useSessionReviewStatus';
 import { ReviewSessionTodo } from './ReviewSessionTodo';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
@@ -33,7 +33,9 @@ export function MoodiScreen() {
   const firstSession = !recordingActive && recordingsReady && library.recordings.length === 0 &&
     !actions.error && actions.data?.length === 0;
   const actionsReady = [actions, mood, activities, practices].every(result => result.settled && !result.error);
-  const caughtUp = recordingsReady && !recordingActive && !firstSession && actionsReady &&
+  const stage = recording && sessionStage(recording).label;
+  const sessionSettled = stage !== 'Processing' && stage !== 'Needs retry';
+  const caughtUp = recordingsReady && !recordingActive && !firstSession && sessionSettled && actionsReady &&
     !review.error && review.needsReview === false && mood.data?.items.length === 0 &&
     activities.data?.length === 0 && practices.data?.length === 0 &&
     todos.length === 0;
@@ -53,7 +55,6 @@ export function MoodiScreen() {
       {todos.length ? <TodoActionsSections actions={todos} onOpen={openTodoAction} embedded /> : null}
     </View>
     <RecentMoodChart refreshKey={entryVersion} />
-    <MoodEntriesSection refreshKey={entryVersion} />
   </Page>;
 }
 

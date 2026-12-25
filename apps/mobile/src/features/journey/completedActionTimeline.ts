@@ -23,6 +23,16 @@ export function activityAttemptTime(attempt: Pick<ActivityAttempt, 'history' | '
   return firstConfirmed?.saved_at ?? attempt.updated_at;
 }
 
+/**
+ * When a session splits the rail. A session imported later still belongs to its own day,
+ * so what followed that day is not filed as earlier activity.
+ */
+function sessionBoundary({ createdAt, sessionDate }: RecordingMetadata) {
+  const saved = Date.parse(createdAt);
+  const dayEnd = sessionDate ? Date.parse(`${sessionDate}T23:59:59.999`) : NaN;
+  return Number.isNaN(dayEnd) ? saved : Math.min(saved, dayEnd);
+}
+
 export function completedActionTimeline(sessions: RecordingMetadata[], moodEntries: RatingEntry[],
   activityAttempts: ActivityAttempt[], practiceAttempts: PracticeAttempt[] = [], todos: TodoAction[] = []): JourneyActionEntry[][] {
   const groups: JourneyActionEntry[][] = Array.from({ length: sessions.length + 1 }, () => []);
@@ -42,7 +52,7 @@ export function completedActionTimeline(sessions: RecordingMetadata[], moodEntri
     Date.parse(right.occurredAt) - Date.parse(left.occurredAt) || right.id.localeCompare(left.id));
   for (const entry of confirmed) {
     const instant = Date.parse(entry.occurredAt);
-    const index = sessions.findIndex(session => instant >= Date.parse(session.createdAt));
+    const index = sessions.findIndex(session => instant >= sessionBoundary(session));
     groups[index < 0 ? sessions.length : index].push(entry);
   }
   return groups;
