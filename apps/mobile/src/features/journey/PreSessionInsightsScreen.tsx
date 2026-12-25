@@ -3,6 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, Card, Page, typography } from '@/ui/components';
+import { fieldStyles } from '@/ui/fields';
 import { theme } from '@/ui/theme';
 import { generatePreSessionBrief, loadPreSessionBrief, MoodiApiError, savePreSessionReview } from '../recordings/recordingApi';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
@@ -45,16 +46,15 @@ export function PreSessionInsightsScreen() {
           size={16} tintColor={theme.colors.accent} fallback={<Text style={styles.backText}>←</Text>} />
         <Text style={styles.backText}>Back to Journey</Text>
       </Pressable>
-      {scheduled ? <Button variant="tertiary" label="Edit date & time" onPress={() => setEditing(true)} /> : null}
+      <Text accessibilityRole="header" style={styles.title}>Pre-session insights</Text>
     </View>
-    <Text accessibilityRole="header" style={styles.title}>Pre-session insights</Text>
     {loadError ? <Card>
       <Text accessibilityRole="alert" style={typography.error}>Could not load your next session.</Text>
       <Button secondary label="Try again" onPress={retry} />
     </Card> : schedule === undefined || isLoading
       ? <ActivityIndicator accessibilityLabel="Loading sessions" color={theme.colors.accent} />
       : scheduled ? <>
-        <NextSessionDate schedule={schedule} />
+        <NextSessionDate schedule={schedule} onEdit={() => setEditing(true)} />
         <BriefContent key={`${latest?.id ?? 'new'}:${latest?.backendRecordingId ?? ''}`} noteKey={latest?.id ?? 'new'}
           recordingId={latest?.backendRecordingId ?? null} startedAt={latest?.createdAt ?? null} />
       </> : <Text style={typography.body}>Set your next session’s date and time in Journey to open the brief.</Text>}
@@ -63,7 +63,7 @@ export function PreSessionInsightsScreen() {
   </Page>;
 }
 
-function NextSessionDate({ schedule }: { schedule: UpcomingSessionSchedule }) {
+function NextSessionDate({ schedule, onEdit }: { schedule: UpcomingSessionSchedule; onEdit: () => void }) {
   const day = localCalendarDate(schedule.date);
   return <View style={styles.appointment}>
     <View style={styles.appointmentIcon} aria-hidden>
@@ -77,6 +77,7 @@ function NextSessionDate({ schedule }: { schedule: UpcomingSessionSchedule }) {
       </Text>
       <Text style={styles.appointmentTime}>{appointmentWeekday.format(day)} · {sessionTimeLabel(schedule.time)}</Text>
     </View>
+    <Button variant="tertiary" label="Edit" accessibilityLabel="Edit date & time" onPress={onEdit} />
   </View>;
 }
 
@@ -189,28 +190,33 @@ function BriefContent({ noteKey, recordingId, startedAt }: {
       <ActivityIndicator color={theme.colors.accent} />
       <Text style={typography.body}>Preparing your brief…</Text>
     </View> : !brief ? <Button label="Generate insights" onPress={() => void generateBrief()} /> : <>
-      <Text style={typography.body} accessibilityLabel={`Brief covers ${briefPeriodLabel(brief.period_start, brief.period_end)}`}>
-        Brief covers · {briefPeriodLabel(brief.period_start, brief.period_end, true)}
-      </Text>
-      {briefId && revision ? <View style={styles.editBrief}>
-        <Button secondary label="Edit summary" onPress={() => setEditingBrief(true)} />
-      </View> : null}
-      {brief.sections.map(section => {
-        const points = briefSectionPoints(brief, section);
-        if (!points.length) return null;
-        return <View key={section.key} style={[styles.section, section.key === 'carry_forward' && styles.followUp]}>
-          <Text accessibilityRole="header" style={typography.heading}>{briefHeadings[section.key]}</Text>
-          {points.length > 1 || !!section.bullets?.length
-            ? <View role="list" style={styles.recapList}>
-              {points.map((point, index) => <View key={index} role="listitem" style={styles.recapItem}>
-                <Text aria-hidden style={styles.bullet}>•</Text>
-                <Text style={[styles.prose, styles.recapText]}>{point}</Text>
-              </View>)}
-            </View>
-            : <Text style={styles.prose}>{points[0]}</Text>}
-        </View>;
-      })}
-      {editingBrief && briefId && revision ? <PreSessionInsightsEditor brief={brief}
+      <Card>
+        <View style={styles.briefHeader}>
+          <View style={styles.briefTitle}>
+            <Text accessibilityRole="header" style={typography.heading}>Session brief</Text>
+            <Text style={typography.secondary} accessibilityLabel={`Brief covers ${briefPeriodLabel(brief.period_start, brief.period_end)}`}>
+              {briefPeriodLabel(brief.period_start, brief.period_end, true)}
+            </Text>
+          </View>
+          {briefId && revision ? <Button variant="tertiary" label="Edit summary" onPress={() => setEditingBrief(true)} /> : null}
+        </View>
+        {brief.sections.map(section => {
+          const points = briefSectionPoints(brief, section);
+          if (!points.length) return null;
+          return <View key={section.key} style={[styles.section, section.key === 'carry_forward' && styles.followUp]}>
+            <Text accessibilityRole="header" style={typography.card}>{briefHeadings[section.key]}</Text>
+            {points.length > 1 || !!section.bullets?.length
+              ? <View role="list" style={styles.recapList}>
+                {points.map((point, index) => <View key={index} role="listitem" style={styles.recapItem}>
+                  <Text aria-hidden style={styles.bullet}>•</Text>
+                  <Text style={[typography.body, styles.recapText]}>{point}</Text>
+                </View>)}
+              </View>
+              : <Text style={typography.body}>{points[0]}</Text>}
+          </View>;
+        })}
+      </Card>
+      {editingBrief && briefId && revision ? <PreSessionInsightsEditor brief={brief} periodLabel={briefPeriodLabel(brief.period_start, brief.period_end)}
         onCancel={() => {
           setEditingBrief(false);
           if (briefConflict) { setBriefConflict(false); reloadBrief(); }
@@ -244,36 +250,34 @@ function BriefContent({ noteKey, recordingId, startedAt }: {
         <Button secondary label="Cancel" disabled={saving} onPress={() => { setDraft(null); setNoteError(null); }} />
       </Card> : note ? <Card>
         <Text accessibilityRole="header" style={typography.heading}>Your addition</Text>
-        <Text style={styles.prose}>{note}</Text>
+        <Text style={typography.body}>{note}</Text>
         <Button secondary label="Edit note" onPress={() => setDraft(note)} />
       </Card> : <Button secondary label="Add something of your own" onPress={() => setDraft('')} />}
   </>;
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  back: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 4 },
-  backText: { fontSize: 14, fontWeight: '600', color: theme.colors.accent },
+  header: { alignItems: 'flex-start', gap: theme.spacing.compact },
+  back: { minHeight: theme.control.target, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, paddingRight: theme.spacing.tiny },
+  backText: { ...theme.type.label, color: theme.colors.accent },
   pressed: { opacity: 0.6 },
-  title: typography.detail,
-  appointment: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14,
-    borderWidth: 1, borderColor: theme.colors.lavender, borderRadius: theme.radius.card,
-    backgroundColor: theme.colors.soft },
-  appointmentIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center',
+  title: typography.title,
+  appointment: { flexDirection: 'row', alignItems: 'center', padding: theme.spacing.medium, gap: theme.spacing.compact,
+    borderWidth: 1, borderColor: theme.colors.lavender, borderRadius: theme.radius.card, backgroundColor: theme.colors.soft },
+  appointmentIcon: { width: 38, height: 38, borderRadius: theme.radius.small, alignItems: 'center',
     justifyContent: 'center', backgroundColor: theme.colors.lavender },
-  appointmentCopy: { flex: 1, gap: 2 },
-  appointmentLabel: { fontSize: 13, fontWeight: '600', color: theme.colors.accent },
+  appointmentCopy: { flex: 1, gap: theme.spacing.tiny },
+  appointmentLabel: { ...theme.type.caption, fontWeight: '600', color: theme.colors.accent },
   appointmentDate: typography.heading,
-  appointmentTime: { fontSize: 14, color: theme.colors.muted },
-  editBrief: { alignSelf: 'flex-start' },
-  section: { borderTopWidth: 1, borderColor: theme.colors.line, paddingTop: 16, gap: 8 },
-  followUp: { borderTopWidth: 0, borderRadius: theme.radius.card, padding: 16, backgroundColor: theme.colors.soft },
-  prose: typography.body,
-  recapList: { gap: 8 },
-  recapItem: { flexDirection: 'row', gap: 10 },
-  bullet: { color: theme.colors.accent, fontSize: 16, lineHeight: 25 },
+  appointmentTime: typography.secondary,
+  briefHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small },
+  briefTitle: { flexGrow: 1, flexShrink: 1, flexBasis: 148, gap: theme.spacing.tiny },
+  section: { borderTopWidth: 1, borderColor: theme.colors.line, paddingTop: theme.spacing.compact, gap: theme.spacing.tiny },
+  followUp: { borderTopWidth: 0, borderRadius: theme.radius.button, padding: theme.spacing.compact, backgroundColor: theme.colors.soft },
+  recapList: { gap: theme.spacing.tiny },
+  recapItem: { flexDirection: 'row', gap: theme.spacing.small },
+  bullet: { ...theme.type.body, color: theme.colors.accent },
   recapText: { flex: 1 },
-  loading: { flexDirection: 'row', gap: 10, alignItems: 'center' },
-  input: { minHeight: 100, padding: 12, fontSize: 16, borderWidth: 1, borderRadius: 12,
-    textAlignVertical: 'top', borderColor: theme.colors.line, color: theme.colors.ink },
+  loading: { flexDirection: 'row', gap: theme.spacing.small, alignItems: 'center' },
+  input: { ...fieldStyles.control, minHeight: 100, textAlignVertical: 'top' },
 });

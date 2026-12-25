@@ -48,6 +48,13 @@ import { Button, Card, Page, typography } from '@/ui/components';
 - **Journal** — use one continuous rail. Each completed item gets one row with time, a single-line saved preview if available and an affordance when it opens. The detail keeps the original note. Session waypoints carry the review state. Scheduling and preparation remain distinct.
 - **Review** — keep the transcript, editor and original text accessible. `SummaryPoints` shows short summaries in full and expands the first section of longer summaries. Keep coverage warnings visible. Summary review and each action decision are independent. Reuse `ActionReviewButtons` for explicit add and skip decisions.
 
+## Guided actions and fields
+
+- Use `GuidedActionNavigation` and `GuidedActionFooter` for the fixed controls of the agent's check-ins. Place content in a scroll view using `guidedStyles.content`. Keep an inline submit beside a reply or an activity idea when the field and action are one exchange.
+- Show step progress when the flow has a known sequence. Mood progress follows the current steps. Reflection replies, optional timers, and branching activity paths use contextual headings. A single confirmation needs no progress indicator.
+- Use `FieldRow` for compact label/value rows and `fieldStyles` or `webFieldControl` for the control. Label each actual input or picker trigger. Preserve native picker behavior, the web session calendar and its keyboard navigation, and the browser’s segmented date and time fields. Calendar day cells use a narrower width so seven columns fit on a small phone.
+- Use the interval and sections returned by the brief service. The public brief contains prose and reviewed edits. Its underlying series and counts stay server-side.
+
 ## Exceptions and checks
 
 A running timer, score, chart tick, icon or calendar cell can require its own geometry. Keep ordinary text and controls on the scale. Document the constraint beside an exception and check it on a narrow screen. A new role belongs in the theme when several screens need the same thing.

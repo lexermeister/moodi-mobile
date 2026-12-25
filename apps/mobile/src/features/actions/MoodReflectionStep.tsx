@@ -1,3 +1,4 @@
+import { GuidedActionFooter, guidedStyles } from './GuidedActionUI';
 import { Button } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
@@ -135,7 +136,7 @@ export function MoodReflectionStep({
       scrollEventThrottle={100}
       onContentSizeChange={() => { if (followReply.current) scroll.current?.scrollToEnd({ animated: false }); }}>
       <MoodOpeningCard preparation={preparation} timeZone={timeZone} compact />
-      <Text style={styles.question}>{ratingPrompt}</Text>
+      <Text accessibilityRole="header" style={guidedStyles.title}>{ratingPrompt}</Text>
       <View style={styles.ratings}>
         {ratings.map(([label, score]) => score == null ? null :
           <View key={label} style={styles.rating}><Text style={styles.ratingText}>{label} <Text style={styles.ratingScore}>{score}</Text></Text></View>)}
@@ -170,7 +171,7 @@ export function MoodReflectionStep({
             accessibilityLabel={question ? 'Your reply' : 'Optional note'} value={values.reflection_draft ?? ''}
             onChangeText={text => update({ reflection_draft: text })} editable={!locked}
             placeholder={question ? 'Write a reply…' : 'Add a note…'} placeholderTextColor="#AAA5B5"
-            multiline maxLength={750} style={styles.input}
+            multiline maxLength={750} style={[styles.input, styles.reply]}
           />
           {question ? <Pressable accessibilityRole="button" accessibilityLabel="Send reply"
             disabled={locked || !values.reflection_draft?.trim()} onPress={send}
@@ -201,14 +202,14 @@ export function MoodReflectionStep({
       </Pressable> : null}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     </ScrollView>
-    <View style={styles.footer}>
+    <GuidedActionFooter>
       <Button agent variant={question ? 'tertiary' : 'primary'} disabled={locked} label={reviewLabel} onPress={review} />
-    </View>
+    </GuidedActionFooter>
   </>;
 }
 
 const styles = StyleSheet.create({
-  content: { padding: theme.spacing.medium, paddingTop: theme.spacing.tiny, gap: theme.spacing.compact },
+  content: guidedStyles.content,
   link: { alignSelf: 'flex-start', minHeight: theme.control.target, justifyContent: 'center' },
   linkText: { color: theme.colors.panelAccent, ...theme.type.secondary, fontWeight: '600' },
   ratings: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -223,8 +224,8 @@ const styles = StyleSheet.create({
   turn: { gap: 8 },
   question: { ...theme.type.body, color: theme.colors.panelText },
   inputRow: { flexDirection: 'row', alignItems: 'stretch', gap: theme.spacing.small },
-  input: { flex: 1, color: theme.colors.panelText, fontSize: theme.type.body.fontSize, minHeight: 50, maxHeight: 146, padding: 12,
-    textAlignVertical: 'top', borderRadius: 12, borderWidth: 1, borderColor: theme.colors.panelLine },
+  input: { ...guidedStyles.input, maxHeight: 146, textAlignVertical: 'top' },
+  reply: { flex: 1, minWidth: 0 },
   send: { minWidth: 62, minHeight: theme.control.target, paddingHorizontal: 10, borderRadius: 11, backgroundColor: theme.colors.panelAccent, alignItems: 'center', justifyContent: 'center' },
   sendText: { color: theme.colors.panelInk, ...theme.type.label },
   closing: { color: theme.colors.panelText, ...theme.type.body },
@@ -234,7 +235,6 @@ const styles = StyleSheet.create({
   mark: { flexDirection: 'row', alignItems: 'center', gap: 9, alignSelf: 'flex-start', minHeight: 44 },
   markLabel: { flexShrink: 1 },
   check: { color: theme.colors.panelAccent, fontSize: 19 },
-  footer: { borderTopWidth: 1, borderColor: theme.colors.panelLine, padding: 12 },
   disabled: { opacity: 0.45 },
-  error: { color: theme.colors.panelError, fontSize: 13 },
+  error: guidedStyles.error,
 });

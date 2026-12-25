@@ -18,6 +18,7 @@ export type SessionDateTimeFieldsProps = {
   disabled: boolean;
   dateOnly?: boolean;
   compactDate?: boolean;
+  dark?: boolean;
   dateOptional?: boolean;
   dateLabel?: string;
   maximumDate?: Date;

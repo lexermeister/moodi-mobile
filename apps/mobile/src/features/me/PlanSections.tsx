@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Card, typography } from '@/ui/components';
 import { TodoRow } from '@/ui/TodoRow';
 import { theme } from '@/ui/theme';
 import type { RecordedActions } from '../actions/loadRecordedActions';
@@ -37,22 +38,23 @@ export function PlanSections({ history, loading }: { history?: RecordedActions; 
         <Text style={[styles.tabLabel, selected === label && styles.selectedLabel]}>{label}</Text>
       </Pressable>)}
     </View>
+    {selected === 'Goals' && <Card><Text style={typography.secondary}>No goals added yet.</Text></Card>}
     {selected === 'Tools' && <Tools />}
     {selected === 'Skills' && (loading ?
       <ActivityIndicator accessibilityLabel="Loading skills" style={styles.message} /> : history ?
-        <SkillRows actions={history.actions} /> : <Text style={styles.message}>Your skills could not be loaded.</Text>)}
+        <SkillRows actions={history.actions} /> : <Card><Text accessibilityRole="alert" style={typography.error}>Your skills could not be loaded.</Text></Card>)}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  sections: { gap: 10 },
-  tabs: { flexDirection: 'row', backgroundColor: '#EEEAF4', borderColor: '#E4DFEF',
-    borderWidth: 1, borderRadius: 12, padding: 3 },
-  tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center',
-    borderRadius: 9, borderWidth: 1, borderColor: 'transparent' },
-  selectedTab: { backgroundColor: theme.colors.surface, borderColor: '#E6DFEF' },
-  tabLabel: { fontSize: 14, fontWeight: '700', color: theme.colors.muted },
+  sections: { gap: theme.spacing.compact },
+  tabs: { flexDirection: 'row', backgroundColor: theme.colors.soft, borderColor: theme.colors.line,
+    borderWidth: 1, borderRadius: theme.radius.button, padding: theme.spacing.tiny },
+  tab: { flex: 1, minHeight: theme.control.target, alignItems: 'center', justifyContent: 'center',
+    borderRadius: theme.radius.small, padding: theme.spacing.tiny },
+  selectedTab: { backgroundColor: theme.colors.surface },
+  tabLabel: { ...theme.type.label, color: theme.colors.muted, textAlign: 'center' },
   selectedLabel: { color: theme.colors.accent },
-  message: { padding: 14, color: theme.colors.muted, fontSize: 14, lineHeight: 21 },
-  tools: { gap: 8 },
+  message: { padding: theme.spacing.compact },
+  tools: { gap: theme.spacing.small },
 });

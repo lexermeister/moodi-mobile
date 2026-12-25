@@ -1,6 +1,7 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { fieldStyles } from '@/ui/fields';
 import { theme } from '@/ui/theme';
 import {
   appointmentDateLabel, calendarDateValue, clockTimeValue, localCalendarDate, localClockTime, sessionTimeLabel,
@@ -10,7 +11,7 @@ import {
 type PickerMode = 'date' | 'time';
 
 export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, dateLabel = 'Date',
-  dateOptional, maximumDate }: SessionDateTimeFieldsProps) {
+  dateOptional, compactDate, dark, maximumDate }: SessionDateTimeFieldsProps) {
   const [picker, setPicker] = useState<{ mode: PickerMode; initialValue: Date } | null>(null);
   const selectedDate = schedule.date ? localCalendarDate(schedule.date) : null;
   const selectedTime = schedule.time ? localClockTime(schedule.time) : null;
@@ -43,17 +44,17 @@ export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, 
     return <View>
       <Pressable accessibilityRole="button" disabled={disabled} accessibilityState={{ disabled, expanded: !!activePicker }}
         accessibilityLabel={mode === 'date' && value && !dateOnly ? `${label}, ${appointmentDateLabel(value)}` : undefined}
-        onPress={() => togglePicker(mode, value)} style={styles.field}>
-        <Text style={[styles.fieldText, styles.label]}>{label}</Text>
-        <Text style={[styles.fieldText, styles.value, styles.fieldValue]}>{displayValue}</Text>
+        onPress={() => togglePicker(mode, value)} style={[fieldStyles.control, styles.field, compactDate && fieldStyles.compact, dark && fieldStyles.dark]}>
+        <Text style={[fieldStyles.label, dark && styles.darkLabel]}>{label}</Text>
+        <Text style={[styles.value, styles.fieldValue, dark && styles.darkValue]}>{displayValue}</Text>
       </Pressable>
       {pickerValue ? <View style={styles.picker}>
         <DateTimePicker accessibilityLabel={dateOptional && mode === 'date' ? dateLabel : `Session ${mode}`} mode={mode} display="spinner"
           maximumDate={mode === 'date' ? maximumDate : undefined}
-          disabled={disabled} themeVariant="light" value={pickerValue} onValueChange={(_, picked) => update(mode, picked)} />
+          disabled={disabled} themeVariant={dark ? 'dark' : 'light'} value={pickerValue} onValueChange={(_, picked) => update(mode, picked)} />
         {dateOnly ? <Pressable accessibilityRole="button" disabled={disabled} style={styles.confirm}
           onPress={() => { if (!value) update(mode, pickerValue); setPicker(null); }}>
-          <Text style={styles.value}>Done</Text>
+          <Text style={[styles.value, dark && styles.darkValue]}>Done</Text>
         </Pressable> : null}
       </View> : null}
     </View>;
@@ -66,14 +67,12 @@ export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, 
 }
 
 const styles = StyleSheet.create({
-  fields: { gap: 8 },
-  field: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    columnGap: 8, minHeight: 48, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12,
-    borderWidth: 1, borderColor: theme.colors.line, backgroundColor: theme.colors.background },
-  fieldText: { lineHeight: 20, includeFontPadding: false, textAlignVertical: 'center' },
+  fields: { gap: theme.spacing.small },
+  field: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.small },
   fieldValue: { flexShrink: 1, textAlign: 'right' },
-  picker: { alignItems: 'center', marginHorizontal: -12 },
-  confirm: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-end', paddingHorizontal: 12 },
-  label: { color: theme.colors.ink, fontSize: 15, fontWeight: '600' },
-  value: { color: theme.colors.accent, fontSize: 15, fontWeight: '600' },
+  picker: { alignItems: 'center', marginHorizontal: -theme.spacing.compact },
+  confirm: { minHeight: theme.control.target, justifyContent: 'center', alignSelf: 'flex-end', paddingHorizontal: theme.spacing.compact },
+  value: { ...theme.type.label, color: theme.colors.accent },
+  darkLabel: { color: theme.colors.panelText },
+  darkValue: { color: theme.colors.panelAccent },
 });

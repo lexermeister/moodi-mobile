@@ -1,13 +1,14 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
+import { fieldStyles } from '@/ui/fields';
 import { theme } from '@/ui/theme';
 import { clockTimeValue, localClockTime } from '../journey/upcomingSessionDateTime';
 import { formatClockTime } from './scheduleFormatting';
 
-export type MoodTimeFieldProps = { value: string; onChange: (time: string) => void; disabled?: boolean; dark?: boolean; label?: string };
+export type MoodTimeFieldProps = { value: string; onChange: (time: string) => void; disabled?: boolean; dark?: boolean; compact?: boolean; label?: string };
 
-export function MoodTimeField({ value, onChange, disabled, dark, label = 'Check-in time' }: MoodTimeFieldProps) {
+export function MoodTimeField({ value, onChange, disabled, dark, compact, label = 'Check-in time' }: MoodTimeFieldProps) {
   const [open, setOpen] = useState(false);
   const selected = localClockTime(value || '20:00');
   function select() {
@@ -18,8 +19,7 @@ export function MoodTimeField({ value, onChange, disabled, dark, label = 'Check-
   }
   return <View>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open, disabled }}
-      disabled={disabled} onPress={select} style={{ minHeight: theme.control.button, justifyContent: 'center', paddingHorizontal: theme.spacing.compact,
-        borderRadius: theme.radius.button, borderWidth: 1, borderColor: dark ? theme.colors.panelLine : theme.colors.line }}>
+      disabled={disabled} onPress={select} style={[fieldStyles.control, compact && fieldStyles.compact, dark && fieldStyles.dark, { justifyContent: 'center' }]}>
       <Text style={{ color: dark ? theme.colors.panelText : theme.colors.ink, ...theme.type.label }}>{value ? formatClockTime(value) : 'Choose time'}</Text>
     </Pressable>
     {open && Platform.OS === 'ios' ? <DateTimePicker accessibilityLabel={label} mode="time" display="spinner"
