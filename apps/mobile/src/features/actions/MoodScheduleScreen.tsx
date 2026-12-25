@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { Button, Card, Page, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { getActionResetVersion, subscribeToActionReset } from './actionReadCache';
@@ -8,15 +8,18 @@ import { getMoodSchedule, updateMoodSchedule } from './actionsApi';
 import type { MoodSchedulePreview } from './actionTypes';
 import { MoodScheduleFields } from './MoodScheduleFields';
 import { moodScheduleFields, scheduleFromSettings, validMoodSchedule, type MoodSchedule } from './moodSetup';
-import { formatNextReminder } from './scheduleFormatting';
+import { ReminderToggle, reminderStyles } from '../reminders/ReminderControls';
+import { formatActionCadence, formatNextReminder } from './scheduleFormatting';
 import { isMoodActionEditable } from './moodSchedule';
 
-export function MoodScheduleScreen({ actionId, embedded = false }: { actionId: string; embedded?: boolean }) {
+export function MoodScheduleScreen({ actionId, embedded = false, onSummaryChange }: { actionId: string; embedded?: boolean; onSummaryChange?: (summary: string) => void }) {
   const identity = useSyncExternalStore(subscribeToActionReset, getActionResetVersion, getActionResetVersion);
-  return <ScheduleEditor key={`${actionId}:${identity}`} actionId={actionId} identity={identity} embedded={embedded} />;
+  return <ScheduleEditor key={`${actionId}:${identity}`} actionId={actionId} identity={identity} embedded={embedded} onSummaryChange={onSummaryChange} />;
 }
 
-function ScheduleEditor({ actionId, identity, embedded }: { actionId: string; identity: number; embedded: boolean }) {
+function ScheduleEditor({ actionId, identity, embedded, onSummaryChange }: {
+  actionId: string; identity: number; embedded: boolean; onSummaryChange?: (summary: string) => void;
+}) {
   const router = useRouter();
   const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const [preview, setPreview] = useState<MoodSchedulePreview>();
@@ -74,28 +77,31 @@ function ScheduleEditor({ actionId, identity, embedded }: { actionId: string; id
     return () => clearTimeout(timer);
   }, [edited, embedded, save, schedule]);
 
+  useEffect(() => {
+    if (!preview) return;
+    onSummaryChange?.(preview.action.reminders_enabled ? formatActionCadence(preview.action.settings) : 'Reminders off');
+  }, [onSummaryChange, preview]);
+
   const editable = preview ? isMoodActionEditable(preview.action) : false;
   const supported = preview?.action.settings.configuration.input_kind === 'numeric_0_10';
   const canEnable = Boolean(preview?.reminder_service_available && supported && editable);
   const disabled = busy || loading || !editable;
-  const content = <>
-    {loading ? <ActivityIndicator accessibilityLabel="Loading schedule" /> : null}
-    {preview && schedule ? <Card>
-      <View style={styles.row}>
-        <Text style={styles.label}>Reminders</Text>
-        <Switch accessibilityLabel="Reminders" value={enabled} disabled={disabled || (!canEnable && !enabled)}
-          onValueChange={value => { setEnabled(value); setSaved(false); setEdited(true); }} />
-      </View>
-      {!embedded ? <Text style={typography.body}>Next reminder · {formatNextReminder(preview)}</Text> : null}
+  const fields = preview && schedule ? <>
+      <ReminderToggle label="Reminders" value={enabled} disabled={disabled || (!canEnable && !enabled)}
+        detail={enabled ? formatNextReminder(preview) : undefined}
+        onValueChange={value => { setEnabled(value); setSaved(false); setEdited(true); }} />
       {!editable ? <Text style={typography.body}>This action is no longer active.</Text> : null}
-      <MoodScheduleFields schedule={schedule} deviceZone={deviceZone} disabled={disabled}
+      <MoodScheduleFields compact={embedded} schedule={schedule} deviceZone={deviceZone} disabled={disabled}
         onChange={value => { setSchedule(value); setSaved(false); setEdited(true); }} />
       {!canEnable ? <Text style={typography.body}>{supported ? 'Reminders are currently unavailable.' : 'Reminders are unavailable for this mood scale.'}</Text> : null}
-      {!embedded && message && <Text accessibilityRole="alert" style={typography.error}>{message}</Text>}
-      {!embedded && saved && <Text accessibilityLiveRegion="polite" style={typography.body}>Schedule saved.</Text>}
+      {!embedded && saved ? <Text accessibilityLiveRegion="polite" style={typography.body}>Schedule saved.</Text> : null}
       {!embedded ? <Button label={busy ? 'Saving…' : 'Save schedule'}
         disabled={disabled || !validMoodSchedule(schedule)} onPress={() => void save()} /> : null}
-    </Card> : !embedded && message ? <Text accessibilityRole="alert" style={typography.error}>{message}</Text> : null}
+  </> : null;
+  const content = <>
+    {loading ? <ActivityIndicator accessibilityLabel="Loading schedule" color={theme.colors.accent} /> : null}
+    {fields ? embedded ? <View style={reminderStyles.editor}>{fields}</View> : <Card>{fields}</Card> : null}
+    {message ? <Text accessibilityRole="alert" style={typography.error}>{message}</Text> : null}
     {message ? <Button label="Reload saved schedule" secondary onPress={reload} disabled={busy || loading} /> : null}
   </>;
   if (embedded) return content;
@@ -105,6 +111,3 @@ function ScheduleEditor({ actionId, identity, embedded }: { actionId: string; id
     <Button label={saved ? 'Done' : 'Cancel'} secondary disabled={busy} onPress={back} />
   </Page>;
 }
-
-const styles = StyleSheet.create({ row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  label: { ...theme.type.label, color: theme.colors.ink } });

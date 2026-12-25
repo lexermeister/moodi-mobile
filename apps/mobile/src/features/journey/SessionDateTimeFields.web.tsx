@@ -3,7 +3,7 @@ import { theme } from '@/ui/theme';
 import { SessionDatePicker } from './SessionDatePicker.web';
 import { calendarDateValue, parseSessionTime, type SessionDateTimeFieldsProps } from './upcomingSessionDateTime';
 
-export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateOnly, dateOptional, dateLabel = 'Date',
+export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateOnly, dateOptional, compactDate, dateLabel = 'Date',
   maximumDate }: SessionDateTimeFieldsProps) {
   const dateInput = useRef<HTMLInputElement>(null);
   const timeInput = useRef<HTMLInputElement>(null);
@@ -38,9 +38,9 @@ export function SessionDateTimeFields({ ref, schedule, onChange, disabled, dateO
   }
 
   return <div style={fields}>
-    {dateOnly ? <label style={field}>
-      <span>{dateLabel}</span>
-      <input ref={dateInput} type="date" style={input} required={!dateOptional}
+    {dateOnly ? <label style={compactDate ? compactField : field}>
+      <span style={compactDate ? compactLabel : undefined}>{dateLabel}</span>
+      <input ref={dateInput} type="date" style={compactDate ? compactInput : input} required={!dateOptional}
         max={maximumDate ? calendarDateValue(maximumDate) : '9999-12-31'}
         value={schedule.date} disabled={disabled} onInput={reportChange} onChange={reportChange} />
     </label> : <SessionDatePicker label={dateLabel} value={schedule.date} disabled={disabled} fieldStyle={field}
@@ -63,4 +63,18 @@ const field: CSSProperties = {
 const input: CSSProperties = {
   minHeight: theme.control.target, maxWidth: '100%', paddingBlock: 0, boxSizing: 'border-box', border: 0, background: 'transparent',
   color: theme.colors.accent, font: 'inherit', textAlign: 'right',
+};
+
+const compactField: CSSProperties = {
+  display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
+  columnGap: theme.spacing.compact, rowGap: theme.spacing.tiny,
+  color: theme.colors.ink, fontFamily: 'system-ui, sans-serif', fontSize: theme.type.label.fontSize,
+  fontWeight: theme.type.label.fontWeight, lineHeight: `${theme.type.label.lineHeight}px`,
+};
+const compactLabel: CSSProperties = { flex: '1 1 40%' };
+const compactInput: CSSProperties = {
+  flex: '1 1 52%', minWidth: 132, minHeight: theme.control.target, boxSizing: 'border-box',
+  color: theme.colors.ink, font: 'inherit', fontSize: theme.type.secondary.fontSize, fontWeight: 'normal',
+  paddingInline: theme.spacing.compact, borderRadius: theme.radius.button,
+  border: `1px solid ${theme.colors.line}`, backgroundColor: theme.colors.surface,
 };

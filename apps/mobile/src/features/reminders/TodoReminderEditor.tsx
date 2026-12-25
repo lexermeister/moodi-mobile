@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { Button, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { ActionsApiError, getTodoReminder, saveTodoReminder } from '../actions/actionsApi';
@@ -7,6 +7,8 @@ import { isCalendarDate } from '../journey/upcomingSessionDateTime';
 import { reminderDeviceZone, validReminderZone } from './actionReminderRules';
 import { TodoReminderFields } from './TodoReminderFields';
 import type { TodoReminderRule, TodoReminderSettings } from './reminderTypes';
+import { ReminderToggle, reminderStyles } from './ReminderControls';
+import { reminderScheduleLabel } from './reminderPresentation';
 
 function initialRule(result: TodoReminderSettings, dueDate: string | null): TodoReminderRule {
   const reminder = result.reminder;
@@ -18,8 +20,8 @@ function initialRule(result: TodoReminderSettings, dueDate: string | null): Todo
   };
 }
 
-export function TodoReminderEditor({ id, dueDate, categoryEnabled, onSaved }: {
-  id: string; dueDate: string | null; categoryEnabled?: boolean; onSaved?: (revision: number) => void;
+export function TodoReminderEditor({ id, dueDate, categoryEnabled, visible = true, onSummaryChange, onSaved }: {
+  id: string; dueDate: string | null; categoryEnabled?: boolean; visible?: boolean; onSummaryChange?: (summary: string) => void; onSaved?: (revision: number) => void;
 }) {
   const [settings, setSettings] = useState<TodoReminderSettings>();
   const [rule, setRule] = useState<TodoReminderRule>();
@@ -34,12 +36,13 @@ export function TodoReminderEditor({ id, dueDate, categoryEnabled, onSaved }: {
     void getTodoReminder(id, controller.signal).then(result => {
       if (controller.signal.aborted) return;
       setSettings(result);
+      onSummaryChange?.(reminderScheduleLabel(result.reminder));
       setRule(initialRule(result, dueDate));
     }).catch(() => {
       if (!controller.signal.aborted) setError('Could not load the reminder.');
     });
     return () => controller.abort();
-  }, [dueDate, id, reload]);
+  }, [dueDate, id, onSummaryChange, reload]);
 
   const save = useCallback(async () => {
     if (!settings?.confirmed || !rule || saving.current || (!settings.available && !settings.reminder)) return;
@@ -58,6 +61,7 @@ export function TodoReminderEditor({ id, dueDate, categoryEnabled, onSaved }: {
     try {
       const result = await saveTodoReminder(id, updated, settings.revision);
       setSettings(result);
+      onSummaryChange?.(reminderScheduleLabel(result.reminder));
       setRule(initialRule(result, dueDate));
       onSaved?.(result.revision);
     } catch (cause) {
@@ -69,7 +73,7 @@ export function TodoReminderEditor({ id, dueDate, categoryEnabled, onSaved }: {
       saving.current = false;
       setBusy(false);
     }
-  }, [dueDate, id, onSaved, rule, settings]);
+  }, [dueDate, id, onSaved, onSummaryChange, rule, settings]);
 
   useEffect(() => {
     if (!edited || !rule || !isCalendarDate(rule.date) || !rule.time) return;
@@ -84,7 +88,9 @@ export function TodoReminderEditor({ id, dueDate, categoryEnabled, onSaved }: {
   }
 
   const saved = settings?.reminder;
-  return <View style={styles.editor}>
+  if (!visible) return null;
+
+  return <View style={reminderStyles.editor}>
     {error ? <Text accessibilityRole="alert" style={typography.error}>{error}</Text> : null}
     {error && settings && !edited ? <Button label="Retry" variant="tertiary" onPress={() => void save()} /> : null}
     {!settings || !rule ? error ?
@@ -92,22 +98,13 @@ export function TodoReminderEditor({ id, dueDate, categoryEnabled, onSaved }: {
       <ActivityIndicator accessibilityLabel="Loading reminder" color={theme.colors.accent} /> :
       <>
         {!settings.confirmed ? <Text style={typography.caption}>Confirm the session’s actions to manage this reminder.</Text> : null}
-        {!(categoryEnabled ?? settings.category_enabled) ? <Text style={typography.caption}>The Actions category is off.</Text> : null}
-        {saved ? <View style={styles.toggle}>
-          <Text style={typography.body}>Reminder on</Text>
-          <Switch accessibilityLabel="To-do reminder on" value={rule.state === 'enabled'}
-            disabled={busy || !settings.confirmed}
-            onValueChange={enabled => edit({ state: enabled ? 'enabled' : 'disabled' })} />
-        </View> : null}
+        {!(categoryEnabled ?? settings.category_enabled) ? <Text style={typography.caption}>Action reminders are paused in Settings.</Text> : null}
+        {saved ? <ReminderToggle label="Reminder on" accessibilityLabel="To-do reminder on"
+          value={rule.state === 'enabled'} disabled={busy || !settings.confirmed}
+          onValueChange={enabled => edit({ state: enabled ? 'enabled' : 'disabled' })} /> : null}
         {!settings.available ? <Text style={typography.caption}>Reminder delivery is currently unavailable.</Text> : null}
         {(saved || settings.confirmed) ? <TodoReminderFields rule={rule}
           disabled={busy || !settings.confirmed || (!settings.available && !saved)} onChange={edit} /> : null}
       </>}
   </View>;
 }
-
-const styles = StyleSheet.create({
-  editor: { backgroundColor: theme.colors.soft, borderRadius: theme.radius.card,
-    padding: theme.spacing.compact, marginBottom: theme.spacing.compact, gap: theme.spacing.small },
-  toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.small },
-});

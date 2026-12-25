@@ -19,6 +19,7 @@ async function openContext(browser, reviewer = false) {
     locale: 'en-US',
     viewport: { width: 390, height: 844 },
     serviceWorkers: 'block',
+    ...(reviewer ? {} : { permissions: ['clipboard-read', 'clipboard-write'] }),
   });
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
@@ -34,6 +35,10 @@ async function openContext(browser, reviewer = false) {
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    // Expected fixture 404/503 responses are asserted directly below.
+    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) errors.push(message.text());
+  });
   return page;
 }
 
@@ -43,15 +48,34 @@ async function snapshot(target, name, options = {}) {
   });
 }
 
-async function readLink(page, previous) {
-  const field = page.getByLabel('Fictional review link', { exact: true });
-  const link = previous ? field.filter({ hasNotText: previous }) : field;
-  await link.waitFor();
-  const url = new URL(await link.textContent());
+async function snapshotWidths(page, name, area) {
+  const original = page.viewportSize();
+  for (const width of [320, 400, 768, 1120]) {
+    await page.setViewportSize({ width, height: 900 });
+    await assertNoOverflow(area);
+    await area.evaluate(node => {
+      // Return an in-app scrolling detail to its top before documenting the header.
+      const scroller = node.parentElement.parentElement;
+      if (node.querySelector('[role="heading"]')) scroller.scrollTop = 0;
+    });
+    await snapshot(page, `${name}-${width}.png`);
+  }
+  await page.setViewportSize(original);
+}
+
+async function readLink(page) {
+  await button(page, 'Copy review link').click();
+  await exact(page, 'Review link copied.').waitFor();
+  const url = new URL(await page.evaluate(() => navigator.clipboard.readText()));
   assert.equal(url.origin, origin);
   assert.equal(url.pathname, '/therapist-review');
-  assert.match(url.hash, /^#[A-Za-z0-9_-]{43}$/);
+  assert.ok(/^#[A-Za-z0-9_-]{43}$/.test(url.hash), 'review link has a valid fragment');
   return url.href;
+}
+
+async function confirmLinkChange(page, trigger, accept = true) {
+  page.once('dialog', dialog => accept ? dialog.accept() : dialog.dismiss());
+  await trigger.click();
 }
 
 const color = hex => 'rgb(' + hex.slice(1).match(/../g).map(pair => parseInt(pair, 16)).join(', ') + ')';
@@ -214,10 +238,11 @@ async function addPastSessions(page) {
           const [{ metadata: source }] = request.result;
           const id = crypto.randomUUID();
           store.add({ metadata: {
-            ...source, id, backendRecordingId: id, fileName: id + '.demo-session',
-            createdAt: '2025-10-15T12:00:00Z', sessionDate: '2025-10-15',
+            ...source, id, fileName: id + '.wav', sizeBytes: 1,
+            demoCase: undefined, backendRecordingId: id, createdAt: '2025-10-15T12:00:00Z', sessionDate: '2025-10-15',
+            sessionInsights: { ...source.sessionInsights, result: { ...source.sessionInsights.result, action_candidates: [] } },
             sessionInsightsReview: { ...source.sessionInsightsReview, recording_id: id },
-          }, audio: null });
+          }, audio: new Blob([new Uint8Array([0])], { type: 'audio/wav' }) });
           const oldId = crypto.randomUUID();
           store.add({ metadata: {
             id: oldId, fileName: oldId + '.wav', createdAt: '2025-10-01T12:00:00Z',
@@ -231,11 +256,49 @@ async function addPastSessions(page) {
   });
 }
 
+async function checkShortLink(browser, patient) {
+  const reviewer = await openContext(browser, true);
+  const share = button(patient, 'Share with therapist');
+  const create = button(patient, 'Create review link');
+  const close = button(patient, 'Close review link');
+  await share.click();
+  await create.click();
+  await stage(patient, 'Awaiting review').waitFor();
+  const expiring = await readLink(patient);
+  await close.click();
+  await reviewer.goto(expiring);
+  await exact(reviewer, 'Pending review').waitFor();
+  await stage(patient, 'Review link expired').waitFor({ timeout: 16_000 });
+  await reviewer.reload();
+  await assertUnavailable(reviewer);
+  await snapshotWidths(patient, 'expired', sessionHeader(patient));
+
+  await share.click();
+  await create.click();
+  await stage(patient, 'Awaiting review').waitFor();
+  const revoked = await readLink(patient);
+  await button(patient, 'Link options').click();
+  await confirmLinkChange(patient, button(patient, 'Revoke link'));
+  await stage(patient, 'Review link revoked').waitFor();
+  await close.click();
+  await reviewer.goto(revoked);
+  await assertUnavailable(reviewer);
+  await snapshotWidths(patient, 'revoked', sessionHeader(patient));
+  await patient.goto(origin + '/journey');
+  await button(patient, /^Last session, .*Review link revoked, 2 active actions$/).waitFor();
+  assert.deepEqual(errors, []);
+  console.log('PASS real short-lived link expiry and pending-link revocation');
+}
+
 async function run(browser) {
   const patient = await openContext(browser);
   await patient.addInitScript(() => {
     const nativeShare = sessionStorage.getItem('test-native-share') === '1';
     window.reviewShares = [];
+    const copy = navigator.clipboard.writeText.bind(navigator.clipboard);
+    Object.defineProperty(navigator.clipboard, 'writeText', {
+      value: value => window.denyCopy ? Promise.reject(new Error('Clipboard unavailable')) : copy(value),
+    });
     Object.defineProperty(navigator, 'share', {
       configurable: true,
       value: nativeShare ? async data => {
@@ -249,7 +312,30 @@ async function run(browser) {
   await button(patient, 'Try the demo').click();
   await exact(patient, 'Start with Moodi').click();
   await button(patient, /Use a sample transcript/).click();
+  step = 'Check actual generation, reduced motion and retry';
+  let releaseGeneration;
+  const pausedGeneration = new Promise(resolve => { releaseGeneration = resolve; });
+  const failFirstGeneration = async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await pausedGeneration;
+    return route.fulfill({ status: 503, json: { detail: 'Temporary fixture failure.' } });
+  };
+  const insightsUrl = '**/api/recordings/*/insights?*';
+  await patient.route(insightsUrl, failFirstGeneration);
   await button(patient, /Low mood/).click();
+  const progress = patient.getByRole('heading', { name: 'Generating summary…', exact: true });
+  await progress.waitFor();
+  const wave = patient.getByTestId('summary-wave');
+  await patient.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-testid="summary-wave"]')).opacity) < 0.8);
+  assert.equal(await button(patient, 'New session').count(), 0);
+  await patient.emulateMedia({ reducedMotion: 'reduce' });
+  await patient.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="summary-wave"]')).opacity === '1');
+  await snapshotWidths(patient, 'generating', progress.locator('..'));
+  assert.equal(await wave.evaluate(node => getComputedStyle(node).opacity), '1');
+  releaseGeneration();
+  await button(patient, 'Retry processing').waitFor();
+  await patient.unroute(insightsUrl, failFirstGeneration);
+  await button(patient, 'Retry processing').click();
   await button(patient, 'Review summary draft').click();
 
   step = 'Complete both patient reviews';
@@ -269,59 +355,75 @@ async function run(browser) {
   await button(patient, 'Review Record mood').click();
   await button(patient, 'Skip action').click();
 
+  if (process.env.MOODI_REVIEW_SHORT_LINK === '1') {
+    step = 'Check actual expiry and pending-link revocation';
+    await checkShortLink(browser, patient);
+    return;
+  }
+
   step = 'Share the reviewed version';
   const patientPanel = patient.getByRole('region', { name: 'Therapist sharing' });
-  const share = button(patientPanel, 'Share with therapist');
+  const share = button(patient, 'Share with therapist');
+  const done = button(patient, 'Done');
   const options = button(patientPanel, 'Link options');
-  const refresh = button(patientPanel, 'Refresh review status');
-  await stage(patient, 'Actions ready').waitFor();
-  await assertControl(share, 'secondary', true);
-  assert.equal(await refresh.count(), 0);
-  if (screenshots) {
-    for (const width of [400, 1120]) {
-      await patient.setViewportSize({ width, height: 960 });
-      await patientPanel.scrollIntoViewIfNeeded();
-      await snapshot(patient, `sharing-ready-${width}.png`);
-    }
-    await patient.setViewportSize({ width: 400, height: 844 });
-  }
-  await share.click();
-  await stage(patient, 'Awaiting demo therapist').waitFor();
-  assert.equal(await button(patient, /Download.*PDF/).count(), 0);
-  const firstLink = await readLink(patient);
+  const refresh = button(patient, 'Refresh review status');
   const copy = button(patientPanel, 'Copy review link');
   const revoke = button(patientPanel, 'Revoke link');
+  const replace = button(patientPanel, 'Replace review link');
+  const close = button(patient, 'Close review link');
+  await stage(patient, 'Actions ready').waitFor();
+  await assertControl(share, 'secondary', true);
+  await assertControl(done, 'primary', true);
+  assert.ok(await share.evaluate(node =>
+    node.parentElement.parentElement.contains(document.querySelector('[aria-label="Done"]'))), 'sharing sits beside Done');
+  assert.equal(await refresh.count(), 0);
+  await snapshotWidths(patient, 'ready', sessionHeader(patient));
+  await share.focus();
+  await patient.keyboard.press('Enter');
+  await button(patientPanel, 'Create review link').click();
+  await stage(patient, 'Awaiting review').waitFor();
+  const firstLink = await readLink(patient);
+  assert.equal(await patient.getByLabel('Fictional review link').count(), 0);
   assert.equal(await button(patientPanel, 'Share review link').count(), 0);
   await assertControl(copy, 'primary', true);
-  await assertControl(button(patientPanel, 'Replace review link'), 'secondary', true);
-  await assertControl(revoke, 'destructive', true);
-  await assertControl(refresh, 'tertiary', true);
-  await assertTypography(patientPanel.getByText(/^Link expires /), 'caption');
-  assert.equal(await options.getAttribute('aria-expanded'), 'true');
-  await options.focus();
+  await assertTypography(patientPanel.getByText(/^Expires /), 'caption');
+  assert.equal(await options.getAttribute('aria-expanded'), 'false');
+  await copy.focus();
   await patient.keyboard.press('Tab');
-  await assertFocus(copy);
-  await patient.keyboard.press('Shift+Tab');
   await assertFocus(options);
-
-  for (const width of [320, 400, 1120]) {
-    await patient.setViewportSize({ width, height: 844 });
-    await assertNoOverflow(sessionHeader(patient));
-    await assertNoOverflow(patientPanel);
-    await assertNoOverflow(patientPanel.getByLabel('Fictional review link'));
-    if (width !== 320) await snapshot(patientPanel,
-      width === 400 ? 'patient-share-mobile.png' : 'patient-share-desktop.png',
-      { mask: [patientPanel.getByLabel('Fictional review link')], maskColor: theme.colors.soft }
-    );
-  }
+  await patient.keyboard.press('Enter');
+  await assertControl(replace, 'tertiary', true);
+  await assertControl(revoke, 'destructive', true);
+  await snapshotWidths(patient, 'link-options', patientPanel);
+  await confirmLinkChange(patient, replace, false);
+  assert.ok(await readLink(patient) === firstLink, 'cancel preserves the existing link');
+  await options.click();
+  await patient.evaluate(() => { window.denyCopy = true; });
+  await copy.click();
+  const fallback = patient.getByLabel('Fictional review link', { exact: true });
+  await fallback.waitFor();
+  assert.ok(await fallback.textContent() === firstLink, 'manual copy reveals only the current link');
+  await assertNoOverflow(patientPanel);
+  await patient.evaluate(() => { window.denyCopy = false; });
+  await patient.keyboard.press('Escape');
+  await patientPanel.waitFor({ state: 'hidden' });
+  await button(patient, 'Review link').click();
+  assert.equal(await fallback.count(), 0);
+  await snapshotWidths(patient, 'pending', patientPanel);
   await patient.setViewportSize({ width: 640, height: 1000 });
   await patient.evaluate(() => { document.body.style.zoom = '2'; });
   await assertNoOverflow(patientPanel);
-  assert.ok(await refresh.evaluate(node => node.getBoundingClientRect().height) >= 2 * theme.control.target);
-  await assertReachable(refresh);
+  await assertReachable(close);
   await patient.evaluate(() => { document.body.style.zoom = ''; });
   await patient.setViewportSize({ width: 400, height: 844 });
+  await close.click();
   const patientUrl = patient.url();
+  await patient.reload();
+  await stage(patient, 'Awaiting review').waitFor();
+  await button(patient, 'Review link').click();
+  await patientPanel.getByText(/The existing link still works/).waitFor();
+  assert.equal(await copy.count(), 0);
+  await close.click();
 
   step = 'Open and reject in a separate browser context';
   const reviewer = await openContext(browser, true);
@@ -356,7 +458,7 @@ async function run(browser) {
   assert.equal((await reviewer.request.get(origin + '/api/actions')).status(), 401);
   step = 'Check therapist typography, controls, and responsive layout';
   await assertReviewerDesign(reviewer, patientView, decision);
-  for (const width of [320, 400, 1120]) {
+  for (const width of [320, 400, 768, 1120]) {
     await reviewer.setViewportSize({ width, height: 900 });
     await assertNoOverflow(patientView);
     await assertNoOverflow(decision);
@@ -376,29 +478,37 @@ async function run(browser) {
   await reviewer.evaluate(() => { document.documentElement.style.fontSize = ''; });
   await decide(reviewer, 'Reject', { enlarged: true });
   await patient.bringToFront();
-  await button(patient, 'Refresh review status').click();
-  await stage(patient, 'Demo therapist rejected').waitFor();
+  await stage(patient, 'Therapist rejected').waitFor();
+  assert.equal(await share.count(), 0);
+  await snapshotWidths(patient, 'rejected', sessionHeader(patient));
+  await patient.goto(origin + '/journey');
+  await button(patient, /^Last session, .*Therapist rejected, 2 active actions$/).waitFor();
+  await patient.goto(patientUrl);
   await patient.evaluate(() => sessionStorage.setItem('test-native-share', '1'));
   await patient.reload();
-  await stage(patient, 'Demo therapist rejected').waitFor();
-  assert.equal(await options.getAttribute('aria-expanded'), 'false');
+  await stage(patient, 'Therapist rejected').waitFor();
 
   step = 'Revise on the patient side and invalidate the first link';
   await button(patient, 'Edit summary').click();
   await button(patient, /^Remove /).first().click();
   await button(patient, 'Save changes').click();
   await stage(patient, 'Summary draft').waitFor();
-  assert.equal(await stage(patient, 'Demo therapist rejected').count(), 0);
+  assert.equal(await stage(patient, 'Therapist rejected').count(), 0);
   await button(patient, 'Mark summary reviewed').click();
   await stage(patient, 'New review needed').waitFor();
+  await snapshotWidths(patient, 'revised', sessionHeader(patient));
+  await patient.goto(origin + '/journey');
+  await button(patient, /^Last session, .*New review needed, 2 active actions$/).waitFor();
+  await patient.goto(patientUrl);
   await reviewer.reload();
   await assertUnavailable(reviewer);
 
   step = 'Open the device share sheet and retry when activation expires';
-  await button(patient, 'Share with therapist').click();
-  const revisedLink = await readLink(patient);
-  assert.notEqual(revisedLink, firstLink);
+  await share.click();
+  await button(patientPanel, 'Create review link').click();
   await exact(patient, 'Tap Share review link again or copy the link.').waitFor();
+  const revisedLink = await readLink(patient);
+  assert.ok(revisedLink !== firstLink, 'revision uses a fresh link');
   assert.ok(await patient.evaluate(url => {
     const [share] = window.reviewShares;
     return window.reviewShares.length === 1 && share.url === url &&
@@ -411,51 +521,49 @@ async function run(browser) {
     revisedLink);
 
   step = 'Replace a link, cancel sharing, then approve the revised snapshot';
-  await button(patient, 'Replace review link').click();
-  const finalLink = await readLink(patient, revisedLink);
-  assert.notEqual(finalLink, revisedLink);
-  await patient.waitForFunction(url => window.reviewShares.length === 3 && window.reviewShares[2].url === url,
-    finalLink);
-  await button(patientPanel, 'Share review link').waitFor();
+  await options.click();
+  await confirmLinkChange(patient, replace);
+  await patient.waitForFunction(() => window.reviewShares.length === 3);
   assert.equal(await exact(patient, 'Tap Share review link again or copy the link.').count(), 0);
+  const finalLink = await readLink(patient);
+  assert.ok(finalLink !== revisedLink, 'replacement uses a fresh link');
+  assert.ok(await patient.evaluate(url => window.reviewShares[2].url === url, finalLink));
+  await close.click();
   await reviewer.goto(revisedLink);
   await assertUnavailable(reviewer);
   await reviewer.goto(finalLink);
   await reviewer.getByText('You want to find out whether you can start before you feel ready.').waitFor();
   assert.equal(await reviewer.getByText('Wearing shoes made it easier to go downstairs.').count(), 0);
   await decide(reviewer, 'Approve');
+  // Polling should find the cross-context decision without a refresh button or navigation.
+  await stage(patient, 'Therapist approved').waitFor();
+  assert.equal(await share.count(), 0);
+  assert.equal(await button(patient, 'Review link').count(), 0);
+  assert.equal(await stage(patient, 'Therapist approved').evaluate(node => getComputedStyle(node).color),
+    color(theme.colors.success));
+  await snapshotWidths(patient, 'approved', sessionHeader(patient));
   await patient.goto(patientUrl);
-  await stage(patient, 'Demo therapist approved').waitFor();
-  assert.equal(await exact(patientPanel, 'Demo therapist approved').count(), 0);
-  assert.equal(await revoke.count(), 0);
-  await snapshot(patientPanel, 'patient-share-approved.png');
-  if (screenshots) {
-    for (const width of [400, 1120]) {
-      await patient.setViewportSize({ width, height: 960 });
-      await sessionHeader(patient).scrollIntoViewIfNeeded();
-      await snapshot(patient, `session-header-${width}.png`);
-      await patientPanel.scrollIntoViewIfNeeded();
-      await snapshot(patient, `session-sharing-${width}.png`);
-    }
-  }
+  await stage(patient, 'Therapist approved').waitFor();
 
   step = 'Revoke a completed link and preserve the saved decision';
+  await button(patient, 'Session options').click();
+  await button(patient, 'Manage review link').click();
   await options.click();
-  await button(patient, 'Revoke link').click();
-  await button(patient, 'Revoke link').waitFor({ state: 'hidden' });
+  await confirmLinkChange(patient, revoke);
+  await revoke.waitFor({ state: 'hidden' });
+  await close.click();
   await reviewer.reload();
   await assertUnavailable(reviewer);
   await patient.reload();
-  await stage(patient, 'Demo therapist approved').waitFor();
+  await stage(patient, 'Therapist approved').waitFor();
 
   step = 'Retry after a patient status request fails';
   await patient.route('**/api/recordings/*/therapist-review', route => route.fulfill({ status: 503 }), { times: 1 });
-  await options.click();
-  await refresh.click();
+  await patient.evaluate(() => window.dispatchEvent(new Event('focus')));
   await patient.getByRole('alert').filter({ hasText: 'Couldn’t check the fictional review.' }).waitFor();
-  assert.equal(await stage(patient, 'Demo therapist approved').isVisible(), false);
+  assert.equal(await stage(patient, 'Therapist approved').isVisible(), false);
   await refresh.click();
-  await stage(patient, 'Demo therapist approved').waitFor();
+  await stage(patient, 'Therapist approved').waitFor();
 
   step = 'Show Journey statuses and active counts with a bounded review request';
   await addPastSessions(patient);
@@ -466,18 +574,24 @@ async function run(browser) {
     if (pathname === '/api/actions') assert.equal(new URL(request.url()).searchParams.has('recording_id'), false);
   });
   await patient.goto(origin + '/journey');
-  const last = button(patient, /^Last session, .*Summary reviewed, Demo therapist approved, 2 active actions$/);
+  const last = button(patient, /^Last session, .*Therapist approved, 2 active actions$/);
   await last.waitFor();
-  await button(patient, /^Past session, .*Summary reviewed$/).waitFor();
+  await button(patient, /^Past session, .*Actions ready$/).waitFor();
   await button(patient, /^Past session, .*Saved$/).waitFor();
   assert.equal(reviewPaths.size, 1);
-  for (const width of [320, 400, 1120]) {
+  for (const width of [320, 400, 768, 1120]) {
     await patient.setViewportSize({ width, height: 960 });
     await assertNoOverflow(last);
-    if (width !== 320) await snapshot(patient, `journey-${width}.png`);
+    await snapshot(patient, `journey-${width}.png`);
   }
+  assert.equal(await last.getByText('Therapist approved', { exact: true }).evaluate(node => getComputedStyle(node).color),
+    color(theme.colors.success));
+  await last.click();
+  await stage(patient, 'Therapist approved').waitFor();
+  await button(patient, 'Timeline').click();
+  await last.waitFor();
   assert.deepEqual(errors, []);
-  console.log('PASS /moodi and Journey statuses, compact sharing, exact snapshot, 320/400/1120 layouts, zoom, reduced motion, keyboard decisions, revision, revocation and device-share fallback');
+  console.log('PASS /moodi and Journey statuses, compact sharing, exact snapshot, 320/400/768/1120 layouts, zoom, reduced motion, keyboard decisions, revision, revocation and device-share fallback');
 }
 
 (async () => {

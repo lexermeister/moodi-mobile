@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { Button, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { ActionsApiError, getRecurringReminder, saveRecurringReminder } from '../actions/actionsApi';
@@ -9,6 +9,8 @@ import { suggestedCadence, validMoodSchedule, type MoodSchedule } from '../actio
 import type { PracticeAction } from '../actions/practiceTypes';
 import { recurringRule, reminderDeviceZone, scheduleFromRule, validReminderZone } from './actionReminderRules';
 import type { RecurringReminderSettings } from './reminderTypes';
+import { ReminderToggle, reminderStyles } from './ReminderControls';
+import { reminderScheduleLabel } from './reminderPresentation';
 
 function scheduleFrom(result: RecurringReminderSettings, action: ActivityAction | PracticeAction, zone: string): MoodSchedule {
   const saved = result.reminder;
@@ -20,8 +22,8 @@ function scheduleFrom(result: RecurringReminderSettings, action: ActivityAction 
   };
 }
 
-export function RecurringReminderEditor({ action, categoryEnabled }: {
-  action: ActivityAction | PracticeAction; categoryEnabled?: boolean;
+export function RecurringReminderEditor({ action, categoryEnabled, visible = true, onSummaryChange }: {
+  action: ActivityAction | PracticeAction; categoryEnabled?: boolean; visible?: boolean; onSummaryChange?: (summary: string) => void;
 }) {
   const [settings, setSettings] = useState<RecurringReminderSettings>();
   const [schedule, setSchedule] = useState<MoodSchedule>();
@@ -39,13 +41,14 @@ export function RecurringReminderEditor({ action, categoryEnabled }: {
     void getRecurringReminder(action.id, controller.signal).then(result => {
       if (controller.signal.aborted) return;
       setSettings(result);
+      onSummaryChange?.(reminderScheduleLabel(result.reminder));
       setSchedule(scheduleFrom(result, action, deviceZone));
       setEnabled(!result.reminder || result.reminder.state === 'enabled');
     }).catch(() => {
       if (!controller.signal.aborted) setError('Could not load the reminder.');
     });
     return () => controller.abort();
-  }, [action, deviceZone, retry]);
+  }, [action, deviceZone, onSummaryChange, retry]);
 
   const save = useCallback(async () => {
     if (!settings || !schedule || !canEdit || saving.current) return;
@@ -62,6 +65,7 @@ export function RecurringReminderEditor({ action, categoryEnabled }: {
     try {
       const result = await saveRecurringReminder(action.id, rule, settings.revision);
       setSettings(result);
+      onSummaryChange?.(reminderScheduleLabel(result.reminder));
       setSchedule(scheduleFrom(result, action, deviceZone));
     } catch (cause) {
       setError(cause instanceof ActionsApiError ? cause.message : 'Could not save the reminder.');
@@ -72,7 +76,7 @@ export function RecurringReminderEditor({ action, categoryEnabled }: {
       saving.current = false;
       setBusy(false);
     }
-  }, [action, canEdit, deviceZone, enabled, schedule, settings]);
+  }, [action, canEdit, deviceZone, enabled, onSummaryChange, schedule, settings]);
 
   useEffect(() => {
     if (!edited || !schedule || !validMoodSchedule(schedule)) return;
@@ -85,20 +89,19 @@ export function RecurringReminderEditor({ action, categoryEnabled }: {
     setEdited(true);
   }
 
-  return <View style={styles.editor}>
+  if (!visible) return null;
+
+  return <View style={reminderStyles.editor}>
     {error ? <Text accessibilityRole="alert" style={typography.error}>{error}</Text> : null}
     {error && settings && !edited ? <Button label="Retry" variant="tertiary" onPress={() => void save()} /> : null}
     {settings && schedule ? <>
       {!(categoryEnabled ?? settings.category_enabled) ?
-        <Text style={typography.caption}>The Actions category is off.</Text> : null}
+        <Text style={typography.caption}>Action reminders are paused in Settings.</Text> : null}
       {settings.confirmed === false ? <Text style={typography.caption}>Confirm the session’s actions to manage this reminder.</Text> :
         !settings.available ? <Text style={typography.caption}>Reminder delivery is currently unavailable.</Text> : null}
-      {settings.reminder ? <View style={styles.toggle}>
-        <Text style={typography.body}>Reminder on</Text>
-        <Switch accessibilityLabel="Recurring reminder on" value={enabled}
-          disabled={busy || !canEdit} onValueChange={value => { setEnabled(value); markEdited(); }} />
-      </View> : null}
-      {settings.reminder || settings.confirmed !== false ? <MoodScheduleFields schedule={schedule}
+      {settings.reminder ? <ReminderToggle label="Reminder on" accessibilityLabel="Recurring reminder on" value={enabled}
+        disabled={busy || !canEdit} onValueChange={value => { setEnabled(value); markEdited(); }} /> : null}
+      {settings.reminder || settings.confirmed !== false ? <MoodScheduleFields compact schedule={schedule}
         onChange={value => { setSchedule(value); markEdited(); }} deviceZone={deviceZone}
         timeLabel="Reminder time" frequencyLabel="Reminder frequency" editableZone disabled={busy || !canEdit} /> : null}
     </> : error ? <Button label="Retry" variant="secondary" onPress={() => {
@@ -106,9 +109,3 @@ export function RecurringReminderEditor({ action, categoryEnabled }: {
     }} /> : <ActivityIndicator accessibilityLabel="Loading reminder" color={theme.colors.accent} />}
   </View>;
 }
-
-const styles = StyleSheet.create({
-  editor: { backgroundColor: theme.colors.soft, borderRadius: theme.radius.card,
-    padding: theme.spacing.compact, marginBottom: theme.spacing.compact, gap: theme.spacing.small },
-  toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.small },
-});

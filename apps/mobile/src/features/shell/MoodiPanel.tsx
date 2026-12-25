@@ -17,7 +17,7 @@ import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvide
 import { RecordingConsentPrompt } from '../recordings/RecordingConsentPrompt';
 import { recordingRecovery } from '../recordings/recordingRecovery';
 import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
-import { formatDuration } from '../journey/sessionPresentation';
+import { formatDuration, recordingHandoffState } from '../journey/sessionPresentation';
 import { RecordingHandoff } from './RecordingHandoff';
 import { RecordingWaveform } from './RecordingWaveform';
 import type { MoodiDockMotion } from './useMoodiDockMotion';
@@ -174,7 +174,8 @@ export function MoodiPanel({ motion }: { motion: MoodiDockMotion }) {
   const showRecordingControls = library.hasActiveSession && !library.isStarting;
   const finishedRecording = library.recordings.find(recording => recording.id === finishedRecordingId);
   const showHandoff = library.isStopping || (!active && Boolean(finishedRecording) && newRecordingForId !== finishedRecordingId);
-  const canStartAnother = showHandoff && !active && finishedRecording && recordingRecovery(finishedRecording)?.action !== 'record';
+  const canStartAnother = showHandoff && !active && finishedRecording && recordingRecovery(finishedRecording)?.action !== 'record' &&
+    !(finishedRecording.demoCase && recordingHandoffState(finishedRecording) === 'processing');
   const startAnother = () => setNewRecordingForId(finishedRecordingId);
   const recordingStatus = library.isStopping ? 'Saving your recording…'
     : library.isTransitioning ? (library.isPaused ? 'Resuming recording…' : 'Pausing recording…')
@@ -266,7 +267,7 @@ export function MoodiPanel({ motion }: { motion: MoodiDockMotion }) {
               {moodOpening ? <Text accessibilityLiveRegion="polite" style={styles.copy}>Opening your check-in…</Text> : null}
               {moodOpenError ? <Text accessibilityRole="alert" style={styles.copy}>{moodOpenError}</Text> : null}
               {recordingSaveFailed ? errorMessage : null}
-              {showHandoff ? <RecordingHandoff recording={finishedRecording} onRecordAgain={startAnother} /> : showRecordingControls ? <>
+              {showHandoff ? <RecordingHandoff recording={finishedRecording} onRecordAgain={startAnother} reduceMotion={motion.reduceMotion} /> : showRecordingControls ? <>
                 <Text accessibilityRole="header" aria-live="polite" style={styles.recordingStatus}>{recordingStatus}</Text>
                 <View style={styles.callCard}>
                   <RecordingWaveform progress={waveformProgress} animating={library.isRecording && !motion.reduceMotion} />
