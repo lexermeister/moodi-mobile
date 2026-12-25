@@ -113,6 +113,14 @@ export function recordingHandoffState(recording: RecordingMetadata) {
     ? 'ready' : 'limited';
 }
 
+// About 200 words, or a minute of reading. Summaries saved before the short layout are longer.
+const openSummaryLength = 1400;
+
+export function summaryFolds(sections: { bullets: string[] }[]) {
+  const length = sections.reduce((total, section) => total + section.bullets.join('').length, 0);
+  return sections.length > 2 && length > openSummaryLength;
+}
+
 export function hasSessionTranscript(recording: RecordingMetadata) {
   return Boolean(recording.transcriptTurns?.length || recording.transcript?.trim());
 }

@@ -33,7 +33,7 @@ import { matchesReviewedSnapshot, sessionStage } from './sessionStage';
 import { useTherapistReview } from './useTherapistReview';
 import { SummaryPoints } from './SummaryPoints';
 import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
-import { formatDuration, hasSessionTranscript, isProcessing, sessionDate, sessionProcessingMessage } from './sessionPresentation';
+import { formatDuration, hasSessionTranscript, isProcessing, sessionDate, sessionProcessingMessage, summaryFolds } from './sessionPresentation';
 import { actionReviewComplete, activityCandidates, isActionResolved, reviewableActionCandidates, summaryReviewRequest } from './sessionReviewDomain';
 
 type Candidate = ReturnType<typeof reviewableActionCandidates>[number];
@@ -418,7 +418,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
           {insights.result.coverage_note ? <Text style={[styles.meta, styles.coverage]}>{insights.result.coverage_note}</Text> : null}
           {limited ? <Text style={typography.body}>There wasn’t enough recorded information for a reliable summary.</Text> :
             visibleSections.map((section, index) => <SummaryPoints key={`${revision}:${section.key}`}
-              first={index === 0} collapsible={visibleSections.length > 2} heading={section.heading} bullets={section.bullets} />)}
+              first={index === 0} collapsible={summaryFolds(visibleSections)} heading={section.heading} bullets={section.bullets} />)}
           {!limited && !visibleSections.length ? <Text style={typography.body}>No summary points are available.</Text> : null}
         </View>
         {summaryAvailable && !processing && !failed ? <View style={styles.summaryControls}>
