@@ -10,14 +10,18 @@ import { getPracticeAction, listPracticeAttempts, savePracticeAttempt } from './
 import { formatElapsed, newActivityAttemptId, outcomeLabels } from './activityFlowDomain';
 import type { ActivityOutcome } from './activityTypes';
 import { MoodScale } from './MoodScale';
-import { newPracticeData, PracticeAttemptWriter, parsePracticeMinutes, practiceEntryTitle, practiceTitle, timerSeconds, practiceLogTime } from './practiceFlowDomain';
+import { breathingRounds, skipsHolds, type BreathResult } from './boxBreathing';
+import type { BreathingGuide } from './BreatheWithMoodi';
+import { isBreathing, newPracticeData, PracticeAttemptWriter, parsePracticeMinutes, practiceDraftLabel, practiceEntryTitle, practiceTitle, timerSeconds, practiceLogTime } from './practiceFlowDomain';
 import type { PracticeAction, PracticeAttempt, PracticeAttemptData, PracticeStep } from './practiceTypes';
 import { PracticeAttemptDetail } from '../journey/PracticeAttemptDetail';
 
 export type PracticeFlowStep = 'agreement' | PracticeStep;
-export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, onClose, onSaved, onStepChange }: {
+export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, onClose, onSaved, onStepChange, onBreathe }: {
   actionId: string; initialAttemptId?: string; reminderDay?: ScheduledReminderDay; onClose: () => void; onSaved: () => void;
   onStepChange: (step: PracticeFlowStep) => void;
+  /** Shows the breathing guide over the whole app, or takes it away. */
+  onBreathe: (guide: BreathingGuide | null) => void;
 }) {
   const [action, setAction] = useState<PracticeAction | null>(null);
   const [history, setHistory] = useState<PracticeAttempt[]>([]);
@@ -43,6 +47,7 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
   const current = useRef({ data, startedAt, step });
   useEffect(() => { current.current = { data, startedAt, step }; }, [data, startedAt, step]);
   useEffect(() => { onStepChange(step); }, [onStepChange, step]);
+  useEffect(() => () => onBreathe(null), [onBreathe]);
   useEffect(() => {
     let active = true;
     void Promise.all([getPracticeAction(actionId), listPracticeAttempts(actionId)]).then(([loaded, attempts]) => {
@@ -124,10 +129,25 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
     setAttempt(item); setAttemptId(item.id); setData(item); setMinutesInput(item.actual_minutes?.toString() ?? '');
     setStartedAt(null); setStep('outcome'); setError(null);
   }
+  const breathing = action ? isBreathing(action.settings) : false;
+  const draftStep = attempt?.status === 'draft' && !(breathing && ['choice', 'timer'].includes(data.current_step)) ? data.current_step : null;
+  function breathe() {
+    if (!action) return;
+    const { duration_minutes: agreedMinutes } = action.settings;
+    onBreathe({ rounds: breathingRounds(agreedMinutes), agreedMinutes, gentle: skipsHolds(action.settings),
+      onFinish: logBreathing, onClose: () => onBreathe(null) });
+  }
+  function logBreathing({ outcome, minutes, seconds }: BreathResult) {
+    const next: PracticeAttemptData = { ...current.current.data, outcome, actual_minutes: minutes, timer_used: true,
+      timer_elapsed_seconds: seconds, timer_pause_count: 0, current_step: 'outcome' };
+    // Show the result first. If saving the draft fails, it stays on screen with the error and Continue tries again.
+    setData(next); setMinutesInput(String(minutes)); setStep('outcome');
+    void persistRef.current(next);
+  }
   async function back() {
     if (busy) return;
     const previous: Record<PracticeStep, PracticeStep | 'agreement'> = {
-      choice: 'agreement', timer: 'choice', outcome: 'choice', tension: 'outcome', notes: 'tension', review: 'notes',
+      choice: 'agreement', timer: 'choice', outcome: breathing ? 'agreement' : 'choice', tension: 'outcome', notes: 'tension', review: 'notes',
     };
     if (step === 'agreement') return;
     const target = previous[step];
@@ -148,11 +168,14 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
     : step === 'outcome' ? 'How did it go?' : step === 'tension' ? 'Tension before and after'
     : step === 'notes' ? 'Anything you noticed?' : 'Did I get that right?';
   const footer = !action ? null :
-    step === 'agreement' ?
-      <Button agent label={attempt?.status === 'draft' ? 'Resume practice'
-        : practiceTitle(action.settings) === 'Practice breathing' ? 'Log breathing practice' : 'Log relaxation practice'}
-        disabled={busy || action.state !== 'active'}
-        onPress={() => void go(attempt?.status === 'draft' ? data.current_step : 'choice')} /> :
+    step === 'agreement' ? <>
+      {draftStep || !breathing ? <Button agent label={draftStep ? practiceDraftLabel(action.settings) : 'Log relaxation practice'}
+        disabled={busy || action.state !== 'active'} onPress={() => void go(draftStep ?? 'choice')} /> : null}
+      {breathing ? <Button agent secondary={Boolean(draftStep)} label="Breathe with Moodi"
+        disabled={busy || action.state !== 'active'} onPress={breathe} /> : null}
+      {breathing && !draftStep ? <Button agent variant="tertiary" label="I already did it"
+        disabled={busy || action.state !== 'active'} onPress={() => void go('outcome')} /> : null}
+    </> :
     step === 'choice' ? <>
       <Button agent label="Start timer" disabled={busy} onPress={() => void startTimer()} />
       <Button agent label="Log how it went" secondary disabled={busy} onPress={() => void go('outcome')} />
@@ -168,6 +191,10 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
       <Button agent label={busy ? 'Saving…' : 'Save outcome'} disabled={busy} onPress={() => {
         void persist({ ...data, current_step: 'review' }, true).then(saved => { if (saved) onClose(); });
       }} />;
+  const resource = action?.settings.resource_url ? <Pressable accessibilityRole="link" onPress={() => {
+    const url = action.settings.resource_url!;
+    if (/^https?:\/\//i.test(url)) void Linking.openURL(url).catch(() => setError('Could not open the original resource.'));
+  }}><Text style={practiceStyles.link}>Original resource ↗</Text></Pressable> : null;
   return <View style={guidedStyles.sheet}>
     <GuidedActionNavigation
       back={step !== 'agreement' ? { label: '‹ Back', accessibilityLabel: 'Back', disabled: busy,
@@ -180,15 +207,15 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
         <Text accessibilityRole="header" style={practiceStyles.title}>{title}</Text>
         {step === 'agreement' ? <>
           {action.state !== 'active' ? <Text style={practiceStyles.body}>This action is paused.</Text> : null}
-          {/* How to do it. When it was agreed for is on the row that opened this. */}
-          <GuidedAgreement task={action.settings.exact_task} details={practiceDetails({ ...action.settings, frequency: null, timing: null })} excerpt={action.source_excerpt}>
-            {action.settings.resource_url ? <Pressable accessibilityRole="link" onPress={() => {
-              const url = action.settings.resource_url!;
-              if (/^https?:\/\//i.test(url)) void Linking.openURL(url).catch(() => setError('Could not open the original resource.'));
-            }}><Text style={practiceStyles.link}>Original resource ↗</Text></Pressable> :
-              <Text style={practiceStyles.hint}>Your therapist’s recording is not attached. You can log a practice you did on your own.</Text>}
-          </GuidedAgreement>
-          {history.some(item => item.status === 'confirmed') ? <View style={practiceStyles.historySection}>
+          {/* Breathing needs only the step and its length: Moodi guides the rest, and the full agreement is in the session review. */}
+          {breathing ? <View style={practiceStyles.highlight}>
+            <Text style={practiceStyles.highlightText}>{action.settings.exact_task}</Text>
+            {action.settings.duration_minutes !== null ? <Text style={practiceStyles.periodBadge}>{action.settings.duration_minutes} min</Text> : null}
+            {resource}
+          </View> : <GuidedAgreement task={action.settings.exact_task} details={practiceDetails({ ...action.settings, frequency: null, timing: null })} excerpt={action.source_excerpt}>
+            {resource ?? <Text style={practiceStyles.hint}>Your therapist’s recording is not attached. You can log a practice you did on your own.</Text>}
+          </GuidedAgreement>}
+          {!breathing && history.some(item => item.status === 'confirmed') ? <View style={practiceStyles.historySection}>
             <Text accessibilityRole="header" style={practiceStyles.historyTitle}>Past entries</Text>
             <View style={practiceStyles.history}>
             {history.filter(item => item.status === 'confirmed').map((item, index) => {

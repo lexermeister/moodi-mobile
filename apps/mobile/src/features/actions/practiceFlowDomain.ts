@@ -8,6 +8,13 @@ export function practiceSettings(candidate: PracticeCandidate): PracticeSettings
 export function practiceTitle(settings: Pick<PracticeSettings, 'exact_task' | 'technique'>): string {
   return /breath/i.test(`${settings.exact_task} ${settings.technique ?? ''}`) ? 'Practice breathing' : 'Practice relaxation';
 }
+export function isBreathing(settings: Pick<PracticeSettings, 'exact_task' | 'technique'>): boolean {
+  return practiceTitle(settings) === 'Practice breathing';
+}
+/** An open breathing draft always follows the exercise, so what is left is the check-in. */
+export function practiceDraftLabel(settings: Pick<PracticeSettings, 'exact_task' | 'technique'>): string {
+  return isBreathing(settings) ? 'Finish check-in' : 'Resume practice';
+}
 /** The same practice as something that happened, for Journey. */
 export function practiceEntryTitle(settings?: Pick<PracticeSettings, 'exact_task' | 'technique'>): string {
   if (!settings) return 'Relaxation or breathing practice';

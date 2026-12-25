@@ -5,6 +5,7 @@ import { theme } from '@/ui/theme';
 import { Button } from '@/ui/components';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { ActivityActionFlow } from '../actions/ActivityActionFlow';
+import { BreatheWithMoodi, type BreathingGuide } from '../actions/BreatheWithMoodi';
 import { GuidedActionLoading } from '../actions/GuidedActionUI';
 import { MoodEntryWizard } from '../actions/MoodEntryWizard';
 import { PendingCheckIns, usePendingCheckIns } from '../actions/PendingCheckIns';
@@ -35,6 +36,8 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   const { dock, insets, present, progress } = motion;
   const [laneWidth, setLaneWidth] = useState<number>(theme.control.launcher);
   const [newRecordingForId, setNewRecordingForId] = useState<string | null>(null);
+  const [breathingGuide, setBreathingGuide] = useState<BreathingGuide | null>(null);
+  const guide = open ? breathingGuide : null;
   // Defer teardown until the reverse motion ends. A save can also resolve while minimized.
   useEffect(() => {
     if (!present && (finishing || todoAction || checkInUntouched || moodOpenError)) clearPanelFlow();
@@ -78,6 +81,11 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   const launcher = useRef<ComponentRef<typeof Pressable>>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const overlay = useRef<ComponentRef<typeof View>>(null);
+  const layer = useRef<ComponentRef<typeof View>>(null);
+  useLayoutEffect(() => {
+    // The breathing guide covers the sheet, so keep Tab and screen readers out of what is behind it.
+    if (Platform.OS === 'web' && layer.current) (layer.current as unknown as HTMLElement).inert = Boolean(guide);
+  }, [guide]);
   useLayoutEffect(() => {
     if (Platform.OS !== 'web') return;
     if (open) {
@@ -95,16 +103,20 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   useEffect(() => {
     // A chosen row leaves with the list. Keep keyboard focus on the sheet instead of dropping it to the page.
     if (Platform.OS === 'web' && open && document.activeElement === document.body) launcher.current?.focus();
-  }, [checkInOpen, open, showCheckIns]);
+  }, [checkInOpen, guide, open, showCheckIns]);
   const closePanel = useCallback(() => {
     Keyboard.dismiss();
     setOpen(false);
     if (Platform.OS === 'web') launcher.current?.focus();
   }, [setOpen]);
+  // Escape and Android Back leave the breathing guide first, then the sheet.
+  const dismiss = useCallback(() => {
+    if (guide) guide.onClose(); else closePanel();
+  }, [closePanel, guide]);
   useFocusEffect(useCallback(() => {
     if (!open) return;
     if (Platform.OS === 'android') {
-      const back = BackHandler.addEventListener('hardwareBackPress', () => { closePanel(); return true; });
+      const back = BackHandler.addEventListener('hardwareBackPress', () => { dismiss(); return true; });
       return () => back.remove();
     }
     if (Platform.OS !== 'web') return;
@@ -114,11 +126,11 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
       const root = overlay.current as unknown as HTMLElement | null;
       if (event.target instanceof Node && event.target !== document.body && !root?.contains(event.target)) return;
       event.preventDefault();
-      closePanel();
+      dismiss();
     }
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [closePanel, open]));
+  }, [dismiss, open]));
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', event => setKeyboardHeight(event.endCoordinates.height));
     const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
@@ -135,7 +147,8 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
     {present ? <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}>
       <Pressable accessible={false} tabIndex={-1} onPress={closePanel} style={StyleSheet.absoluteFill} />
     </Animated.View> : null}
-    <View pointerEvents="box-none" onLayout={event => setLaneWidth(event.nativeEvent.layout.width)}
+    <View ref={layer} pointerEvents="box-none" accessibilityElementsHidden={Boolean(guide)}
+      importantForAccessibility={guide ? 'no-hide-descendants' : 'auto'} onLayout={event => setLaneWidth(event.nativeEvent.layout.width)}
       style={[styles.layer, {
         left: dock.inset + insets.left, right: dock.inset + insets.right, top: insets.top + theme.spacing.small,
         bottom: Math.max(dock.launcherBottom, keyboardHeight + theme.spacing.small),
@@ -144,7 +157,7 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
         {practiceSession ? <View style={styles.guidedPanel}>
           <PracticeActionFlow key={`${practiceSession.actionId}:${practiceSession.attemptId ?? practiceSession.reminderDay?.local_date ?? 'new'}`}
             actionId={practiceSession.actionId} initialAttemptId={practiceSession.attemptId} reminderDay={practiceSession.reminderDay}
-            onClose={finishCheckIn} onSaved={practiceSaved} onStepChange={setPracticeStep} />
+            onClose={finishCheckIn} onSaved={practiceSaved} onStepChange={setPracticeStep} onBreathe={setBreathingGuide} />
         </View> : moodSession ? <View style={styles.guidedPanel}>
           <MoodEntryWizard key={moodSession.draft?.id ?? moodSession.action.id} action={moodSession.action} draft={moodSession.draft!} onClose={finishCheckIn} />
         </View> : activityActionId ? <View style={styles.guidedPanel}>
@@ -203,6 +216,7 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
         </Pressable>
       </Animated.View>
     </View>
+    {guide ? <BreatheWithMoodi {...guide} reduceMotion={motion.reduceMotion} /> : null}
   </View>;
 }
 const styles = StyleSheet.create({
