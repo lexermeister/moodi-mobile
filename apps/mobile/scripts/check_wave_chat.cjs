@@ -59,7 +59,14 @@ async function open(browser, name, { seed, width = 390, height = 844, unavailabl
     chat: () => page.getByRole('log', { name: 'Chat with Moodi' }),
     workspace: () => workspace,
     async launch() { await button('Ask Moodi').click(); await input.waitFor(); },
-    async say(message) { await input.fill(message); await input.press('Enter'); },
+    // The buttons go as soon as one is tapped. Moodi has answered only when this is gone too.
+    answered: () => page.getByRole('status', { name: 'Moodi is replying' }).waitFor({ state: 'detached' }),
+    // Enter does nothing while Moodi replies, and the words stay in the box. A person sees that Send is off and waits.
+    async say(message) {
+      await input.fill(message);
+      await page.getByRole('button', { name: 'Send', exact: true, disabled: false }).waitFor();
+      await input.press('Enter');
+    },
     api: async path => {
       const response = await context.request.get(`${origin}/api${path}`, { headers: { 'X-Moodi-Workspace': workspace } });
       assert.ok(response.ok(), `${path} ${response.status()}`);
@@ -153,8 +160,11 @@ const flows = {
     await page.getByText(/leave it unlogged/).waitFor();
     assert.equal((await entries()).length, 0);
     assert.equal(await button('Log mood').count(), 0, 'An answered question loses its buttons');
+    // Someone who said no is heard, not asked again. They can still ask for it themselves.
     await app.say('Actually, I still feel low');
-    await button('Log mood').dblclick();
+    await app.chat().getByText('Thanks for telling me.', { exact: true }).waitFor();
+    assert.deepEqual(await app.replies(), []);
+    await app.say('Please log my mood');
     await page.getByText(/rate your mood/).waitFor();
     assert.equal((await entries()).length, 0);
     await app.say('Four out of ten');
@@ -185,7 +195,7 @@ const flows = {
   // The messages from the live demo: every score is kept, the right action is found, and only Save writes anything.
   async maya(browser) {
     const app = await open(browser, 'maya', { seed: { actions: ['mood_energy', 'request', 'activity'] } });
-    const { page, button, ids } = app;
+    const { page, button, input, ids } = app;
     const entries = async () => (await app.api(`/actions/${ids.mood_energy}/entries`)).entries.filter(item => item.status === 'confirmed');
     const attempts = async () => (await app.api(`/actions/${ids.activity}/activity-attempts`)).attempts;
     const request = async () => (await app.api('/actions?include_todos=true')).actions.find(item => item.id === ids.request);
@@ -223,12 +233,29 @@ const flows = {
     await app.draft('Take a five-minute walk').getByText('2 min', { exact: true }).waitFor();
     assert.deepEqual(await attempts(), []);
     await app.shot('walk-draft');
+    // They say no, change their mind and report it again before Moodi has answered the no.
+    let refused, answer;
+    const asked = new Promise(done => { refused = done; });
+    const held = new Promise(done => { answer = done; });
+    await page.route(/\/wave\/[0-9a-f-]+$/, async route => { refused(); await held; return route.continue(); });
     await button('Don’t save').click();
-    await button('Save').waitFor({ state: 'detached' });
-    assert.deepEqual(await attempts(), []);
+    await asked;
+    const sent = app.posts.length;
+    await input.fill(walk);
+    await input.press('Enter');
+    assert.equal(await input.inputValue(), walk, 'Words typed during a reply stay in the box');
+    setTimeout(answer, 200);
     await app.say(walk);
-    await button('Save').click();
-    await button(/^Take a five-minute walk\. Partly completed · 2 min · Today\. View$/).click();
+    await button('Save').waitFor();
+    await app.chat().getByText('Of course. I’ll leave it unlogged.', { exact: true }).waitFor();
+    assert.equal(app.posts.length, sent + 1, 'The second report is sent once, after the answer');
+    assert.deepEqual(await attempts(), [], 'A new report is a new draft, not a yes to the old one');
+    await button('Save').dblclick();
+    const logged = button(/^Take a five-minute walk\. Partly completed · 2 min · Today\. View$/);
+    await logged.waitFor();
+    assert.equal(app.posts.length, sent + 2);
+    await page.evaluate(() => getSelection().removeAllRanges());
+    await logged.click();
     await page.getByRole('heading', { name: 'Activity check-in' }).waitFor();
     assert.equal((await attempts()).length, 1);
     await button(/^Done viewing/).click();
@@ -243,12 +270,105 @@ const flows = {
     return app;
   },
 
+  // Talking the way people do: no number, just sharing, another subject with something unsaved, a side question and a correction.
+  async natural(browser) {
+    const app = await open(browser, 'natural', { seed: { actions: ['mood_energy', 'activity'] } });
+    const { button, ids } = app;
+    const entries = async () => (await app.api(`/actions/${ids.mood_energy}/entries`)).entries.filter(item => item.status === 'confirmed');
+    const attempts = async () => (await app.api(`/actions/${ids.activity}/activity-attempts`)).attempts;
+    const said = value => app.chat().getByText(value, { exact: typeof value === 'string' });
+    await app.launch();
+    await app.say('I’ve felt pretty low today.');
+    await button('Log mood').waitFor();
+    const asked = app.posts.length;
+    await button('Log mood').dblclick();
+    await said(/rate your mood/).waitFor();
+    assert.equal(app.posts.length, asked + 1);
+    await app.say('I’d rather not give a number');
+    await said(/^That’s okay\. .* I haven’t logged one\.$/).waitFor();
+    assert.deepEqual(await app.replies(), []);
+    await app.say('I just wanted to tell someone I got through the team meeting.');
+    await said('I’m glad you told me.').waitFor();
+    assert.deepEqual(await app.replies(), [], 'Sharing is answered, not turned into a form');
+    await app.fits('sharing'); await app.shot('sharing');
+
+    await app.say('Mood 5 out of 10, energy 3 out of 10. Omar cancelled on me.');
+    await said(/^Thanks for telling me\. Does this look right\?/).waitFor();
+    const mood = app.draft('Mood check-in');
+    await mood.getByText('Omar cancelled on me', { exact: true }).waitFor();
+    await app.say('I did take the walk, and felt lighter.');
+    await said(/^I’ve set your mood check-in aside\. It isn’t saved yet\./).waitFor();
+    const walk = app.draft('Take a five-minute walk');
+    await walk.getByText('felt lighter', { exact: true }).waitFor();
+    assert.deepEqual([await entries(), await attempts()], [[], []]);
+    await app.fits('set aside'); await app.shot('set-aside');
+
+    // Saving the walk saves only the walk. The check-in comes back under the receipt, next to its own buttons.
+    // Its Save appears where the last one was, so a second tap that lands on it the moment it shows does nothing.
+    const early = app.page.evaluate(() => new Promise(done => {
+      const watch = new MutationObserver(() => {
+        const save = [...document.querySelectorAll('[role=button][aria-label="Save"]')].at(-1);
+        if (!save || !document.querySelector('[aria-label^="Take a five-minute walk. Completed"]')) return;
+        watch.disconnect();
+        save.click();
+        done();
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    }));
+    const before = app.posts.length;
+    await button('Save').dblclick();
+    await early;
+    await said(/Your mood check-in is still here, not saved yet\.$/).waitFor();
+    await app.page.waitForTimeout(300);
+    assert.equal(app.posts.length, before + 1, 'One tap saves one thing');
+    const receipt = button(/^Take a five-minute walk\. Completed · Today\. View$/);
+    await receipt.waitFor();
+    assert.deepEqual([(await entries()).length, (await attempts()).length], [0, 1]);
+    assert.deepEqual(await app.replies(), ['Save', 'Change it', 'Don’t save']);
+    const [saved, unsaved] = [await receipt.boundingBox(), await mood.boundingBox()];
+    assert.ok(saved.y + saved.height <= unsaved.y, 'Nothing stands between a draft and the buttons that save it');
+    await app.page.evaluate(() => getSelection().removeAllRanges());
+    await app.fits('back again'); await app.shot('back-again');
+
+    // Questions leave the draft where it is. The app answers from what is stored, and never with the planner's guess.
+    for (const [question, reply] of [
+      ['What does 10 mean again?', 'On your scale, 0 is very low and 10 is very good.'],
+      ['Did it go through?', 'Your mood check-in isn’t saved yet.'],
+      ['Did I do my walk?', 'You last logged “Take a five-minute walk” today, as complete.'],
+      ['Who can see this?', 'That’s not something I can answer, but I’m glad you brought it up.'],
+    ]) {
+      await app.say(question);
+      await said(reply).waitFor();
+      await mood.getByText('5/10', { exact: true }).waitFor();
+      assert.deepEqual(await app.replies(), ['Save', 'Change it', 'Don’t save']);
+    }
+    assert.equal(await app.chat().getByText(/Only you can see|went through/).count(), 0);
+    await app.fits('side question'); await app.shot('side-question');
+    await app.say('Mood was 4, not 5');
+    await mood.getByText('4/10', { exact: true }).waitFor();
+    await mood.getByText('3/10', { exact: true }).waitFor();
+    await app.shot('corrected');
+    await button('Save').dblclick();
+    await button(/^Mood logged\. Mood 4\/10 · Energy 3\/10 · Today\. View$/).waitFor();
+    assert.deepEqual((await entries()).map(item => [item.values.mood_value, item.values.energy_value]), [[4, 3]]);
+    assert.equal((await attempts()).length, 1);
+    await app.fits('all saved'); await app.shot('all-saved');
+    return app;
+  },
+
   // Something that is not in the plan: heard first, kept only on a yes, and theirs to change, bring up or delete.
   async note(browser) {
     const app = await open(browser, 'note', { seed: { actions: ['mood', 'activity'], session: 24 * 60 } });
     const { page, button, input } = app;
     const notes = async () => (await app.api('/journey-notes')).notes;
     await app.launch();
+    // A question for a person, not for an app: no verdict, and a note only if they want one.
+    await app.say('Was my boss unfair');
+    await app.chat().getByText(/^That’s not something I can answer, .* I can keep it as a note for your next session/).waitFor();
+    assert.deepEqual(await app.replies(), ['Make a note', 'Just sharing']);
+    assert.equal(await app.chat().getByText(/cruel/).count(), 0);
+    assert.deepEqual(await notes(), []);
+    await app.fits('question'); await app.shot('question');
     await app.say('I just had a fight with my boyfriend.');
     await app.chat().getByText(/^I’m sorry that happened\. If you’d like, I can help you note/).waitFor();
     assert.deepEqual(await app.replies(), ['Make a note', 'Just sharing']);
@@ -398,7 +518,7 @@ const flows = {
     await app.fits('edited'); await app.shot('edited');
 
     await app.say('Was I too harsh on the way home?');
-    await app.chat().getByText('You wrote: we made up on the way home.').waitFor();
+    await app.chat().getByText('That’s not something I can answer, but I’m glad you brought it up.').waitFor();
     await app.say('Hello there');
     await app.chat().getByText('Thanks for telling me. I’m here to listen.').waitFor();
     assert.doesNotMatch(sent(), /argued|made up/);
@@ -515,6 +635,7 @@ const flows = {
     await app.shot('outcome');
     await button('Don’t log it').click();
     await button('Finished').waitFor({ state: 'detached' });
+    await app.answered();
     assert.deepEqual((await app.api(`/actions/${ids.activity}/activity-attempts`)).attempts, []);
     // The same activity from the tools: its question comes into view, not behind the menu.
     await button('Open tools').click();
@@ -523,6 +644,7 @@ const flows = {
     await button('Open tools').waitFor();
     await button('Don’t log it').click();
     await button('Finished').waitFor({ state: 'detached' });
+    await app.answered();
     await button('Minimize Moodi').click();
     await button(/^Take a five-minute walk/).click();
     await button('Finished').click();
@@ -595,7 +717,7 @@ const flows = {
     const { page, button, input } = app;
     await app.launch();
     for (const index of [1, 2, 3]) {
-      await app.say(`A long story, part ${index}`);
+      await app.say(`A long story, part ${index}. ` + 'It was hard and it went on for quite some time. '.repeat(3).trim());
       await app.chat().getByText(/That sounds like a lot/).nth(index - 1).waitFor();
     }
     // The list measures a new message a moment after its words appear.
