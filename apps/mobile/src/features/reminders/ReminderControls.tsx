@@ -12,7 +12,7 @@ export function ReminderToggle({ label, detail, accessibilityLabel = label, ...p
       {detail ? <Text style={typography.caption}>{detail}</Text> : null}
     </View>
     <Switch {...props} {...Platform.select({ web: { activeThumbColor: theme.colors.surface } })}
-      accessibilityLabel={accessibilityLabel} hitSlop={8}
+      accessibilityLabel={accessibilityLabel} hitSlop={8} style={reminderStyles.switch}
       thumbColor={theme.colors.surface} trackColor={{ false: theme.colors.muted, true: theme.colors.accent }} />
   </View>;
 }
@@ -21,5 +21,7 @@ export const reminderStyles = StyleSheet.create({
   editor: { gap: theme.spacing.small },
   label: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
   controlLabel: { ...theme.type.label, color: theme.colors.ink },
+  // React Native pins the iOS switch to the top of its row unless told otherwise.
+  switch: { alignSelf: 'center' },
   toggleRow: { minHeight: theme.control.target, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact },
 });
