@@ -95,7 +95,14 @@ type Action = RatingAction | ActivityAction | PracticeAction | TodoAction;
 export async function listActions(recordingId?: string, options?: ActionReadOptions): Promise<Action[]> {
   const query = new URLSearchParams({ include_todos: 'true' });
   if (recordingId) query.set('recording_id', recordingId);
-  const path = `/actions?${query}`;
+  return readActions(`/actions?${query}`, options?.reuseRecent ?? true);
+}
+
+export function listConfirmedActions() {
+  return readActions('/actions/confirmed', false);
+}
+
+function readActions(path: string, reuseRecent: boolean): Promise<Action[]> {
   return actionReads.read(path, async () => {
     const payload = await requestJson(path);
     if (
@@ -108,7 +115,7 @@ export async function listActions(recordingId?: string, options?: ActionReadOpti
       throw new ActionsApiError('The Moodi backend returned invalid Actions.');
     }
     return (payload as { actions: Action[] }).actions;
-  }, options?.reuseRecent ?? true);
+  }, reuseRecent);
 }
 
 export async function listRatingActions(recordingId?: string, options: ActionReadOptions = { reuseRecent: false }): Promise<RatingAction[]> {
