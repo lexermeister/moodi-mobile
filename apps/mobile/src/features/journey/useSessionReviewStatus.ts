@@ -16,12 +16,12 @@ function needsReview(recording: RecordingMetadata | undefined, confirmation: Act
   return !actionReviewComplete(insights, confirmation);
 }
 
-export function useSessionReviewStatus(recording: RecordingMetadata | undefined) {
+export function useSessionReviewStatus(recording: RecordingMetadata | undefined, refreshKey?: number) {
   const insights = recording?.sessionInsights;
   const summaryReviewed = hasReviewedSummary(recording);
   const needsConfirmation = Boolean(recording && summaryReviewed && reviewableActionCandidates(insights).length && summaryReviewRequest(insights));
   const recordingId = recording?.backendRecordingId;
-  const key = `${recordingId ?? ''}:${insights?.draft_id ?? ''}:${insights?.source_version ?? ''}`;
+  const key = `${recordingId ?? ''}:${insights?.draft_id ?? ''}:${insights?.source_version ?? ''}:${refreshKey ?? ''}`;
   const [checked, setChecked] = useState<{ key: string; confirmation: ActionReviewConfirmation | null } | null>(null);
   const [retry, setRetry] = useState(0);
   const [failure, setFailure] = useState<{ key: string; retry: number } | null>(null);
@@ -30,11 +30,11 @@ export function useSessionReviewStatus(recording: RecordingMetadata | undefined)
     if (!needsConfirmation || !recordingId) return;
     let active = true;
     setFailure(null);
-    void getActionReviewConfirmation(recordingId, { reuseRecent: true }).then(confirmation => {
+    void getActionReviewConfirmation(recordingId, { reuseRecent: refreshKey === undefined }).then(confirmation => {
       if (active) setChecked({ key, confirmation });
     }).catch(() => { if (active) setFailure({ key, retry }); });
     return () => { active = false; };
-  }, [key, needsConfirmation, recordingId, retry]));
+  }, [key, needsConfirmation, recordingId, refreshKey, retry]));
 
   const error = needsConfirmation && failure?.key === key && failure.retry === retry && checked?.key !== key;
   const confirmation = checked?.key === key && !error ? checked.confirmation : undefined;

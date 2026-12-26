@@ -10,10 +10,13 @@ test('check-ins are read again when the local day changes', () => {
   assert.equal(pending.match(/(?:useFocusedActionData\(listActions, |useToday\w+Actions\()key\)/g).length, 4);
 });
 
-test('Home and Moodi read the same check-ins and open them the same way', () => {
+test('Moodi reads freshly approved check-ins and shares Home’s guided openers', () => {
   assert.match(source('features/shell/MoodiScreen.tsx'), /<PendingCheckIns pending=\{pending\} \/>/);
   const tools = source('features/shell/useWaveTools.ts');
-  assert.match(tools, /usePendingCheckIns\(/);
+  assert.match(tools, /useFocusedActionData\(loadWaveCheckIns, `\$\{day\}:\$\{refreshKey\}`\)/);
+  const loader = source('features/shell/loadWaveCheckIns.ts');
+  assert.match(loader, /await listConfirmedActions\(\)/);
+  assert.match(loader, /loadTodayMoodActions\(\{ reuseRecent: false \}/);
   for (const opener of ['useMoodCheckInOpener', 'useScheduledCheckInOpeners']) {
     assert.match(tools, new RegExp(`${opener}\\(`));
     assert.match(source('features/actions/TodayMoodActions.tsx') + source('features/actions/TodayActivityActions.tsx') +

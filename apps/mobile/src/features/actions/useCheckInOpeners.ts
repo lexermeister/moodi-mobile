@@ -13,7 +13,7 @@ import type { useTodayMoodActions } from './TodayMoodActions';
 import { useMoodReminders } from './useMoodReminders';
 
 /** Today's rows, Moodi's suggestions and the tools menu all open a mood check-in here. */
-export function useMoodCheckInOpener(result: ReturnType<typeof useTodayMoodActions>, refreshKey: number) {
+export function useMoodCheckInOpener(result: Pick<ReturnType<typeof useTodayMoodActions>, 'retry'>, refreshKey: number) {
   const router = useRouter();
   const { openMoodCheckIn, setOpen } = useMoodiPanel();
   const feed = useMoodReminders(refreshKey);
@@ -49,7 +49,7 @@ export function useMoodCheckInOpener(result: ReturnType<typeof useTodayMoodActio
   return { open, reminderFor, error, clearError: () => setError(null) };
 }
 
-function scheduledDay(schedule: ActionSchedule | null | undefined) {
+export function scheduledDay(schedule: ActionSchedule | null | undefined) {
   const zone = schedule?.time_zone;
   return zone ? { local_date: dayInZone(new Date(), zone).key, time_zone: zone } : undefined;
 }
