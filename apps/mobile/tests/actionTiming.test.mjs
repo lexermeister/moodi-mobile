@@ -13,6 +13,7 @@ const plan = { date: '2026-12-28', time: null, time_zone: 'Asia/Dubai', repeat: 
 const day = key => ({ key, weekday: (new Date(`${key}T00:00:00Z`).getUTCDay() + 6) % 7 });
 const dates = schedule => Array.from({ length: 15 }, (_, index) => `${index < 4 ? '2026-12' : '2027-01'}-${
   String(index < 4 ? 28 + index : index - 3).padStart(2, '0')}`).filter(key => occursOn(schedule, day(key)));
+const at = value => new Date(value);
 const suggestion = { date: '2026-12-30', time: '19:15', time_zone: 'Asia/Dubai', duration_days: null };
 
 test('a repeat follows the chosen weekdays or an interval, and older saved repeats still work', () => {
@@ -68,22 +69,22 @@ test('one repeat day always stays on', () => {
 
 test('a suggestion fills the whole schedule', () => {
   assert.deepEqual(suggestedPlan(suggestion, plan), { ...plan, date: '2026-12-30', time: '19:15' });
-  const nightly = suggestedPlan({ ...suggestion, days: WEEK, duration_days: 14 }, plan, '2026-12-28');
+  const nightly = suggestedPlan({ ...suggestion, days: WEEK, duration_days: 14 }, plan, at('2026-12-28T08:00Z'));
   assert.deepEqual([nightly.date, nightly.end_date, nightly.repeat], ['2026-12-30', '2027-01-12', 'daily']);
-  const everyOther = suggestedPlan({ ...suggestion, every_days: 2, time_zone: null }, { ...plan, time_zone: 'Europe/Belgrade' }, '2026-12-28');
+  const everyOther = suggestedPlan({ ...suggestion, every_days: 2, time_zone: null }, { ...plan, time_zone: 'Europe/Belgrade' }, at('2026-12-28T08:00Z'));
   assert.deepEqual([everyOther.every_days, everyOther.time_zone, everyOther.end_date], [2, 'Europe/Belgrade', null]);
 });
 
 test('a rhythm without a known start begins on its next day', () => {
   const undated = { ...suggestion, date: null, days: ['thursday'] };
-  assert.equal(suggestedPlan(undated, plan, '2026-12-28').date, '2026-12-31');
+  assert.equal(suggestedPlan(undated, plan, at('2026-12-28T08:00Z')).date, '2026-12-31');
   // With no date at all, the schedule still opens with the suggested time, and asks for the date.
   assert.deepEqual(suggestedPlan({ ...suggestion, date: null, time_required: true }, plan), { ...plan, date: null, time: '19:15' });
   assert.equal(firstOccurrence('2026-12-28', []), '2026-12-28');
 });
 
 test('a repeat approved late starts on its next day and keeps its agreed length', () => {
-  const late = change => suggestedPlan({ ...suggestion, date: '2026-12-28', ...change }, plan, '2026-12-31');
+  const late = change => suggestedPlan({ ...suggestion, date: '2026-12-28', ...change }, plan, at('2026-12-31T08:00Z'));
   assert.equal(late({ days: ['monday', 'friday'] }).date, '2027-01-01');
   assert.deepEqual([late({ days: WEEK, duration_days: 14 }).date, late({ days: WEEK, duration_days: 14 }).end_date], ['2026-12-31', '2027-01-13']);
   assert.equal(late({ every_days: 2 }).date, '2027-01-01');
@@ -97,6 +98,16 @@ test('mood suggestions from older summaries keep the previous reading of the ses
   assert.equal(isSuggestedSchedule(older), true);
   assert.equal(suggestedPlan(older, plan), null);
   assert.equal(suggestedPlan(null, plan), null);
+});
+
+test('a repeat starts from today in its own timezone, not the phone’s', () => {
+  // Sunday evening in Los Angeles is already Monday in Dubai.
+  const now = at('2026-12-28T01:00Z');
+  const sundays = { ...suggestion, date: null, days: ['sunday'], duration_days: 7 };
+  const dubai = suggestedPlan(sundays, plan, now);
+  assert.deepEqual([dubai.date, dubai.end_date], ['2027-01-03', '2027-01-09']);
+  const losAngeles = suggestedPlan({ ...sundays, time_zone: null }, { ...plan, time_zone: 'America/Los_Angeles' }, now);
+  assert.deepEqual([losAngeles.date, losAngeles.end_date], ['2026-12-27', '2027-01-02']);
 });
 
 test('damaged suggestions are refused with the rest of the summary', () => {

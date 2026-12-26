@@ -1,4 +1,5 @@
 import { calendarDateValue, isCalendarDate, localCalendarDate } from '../journey/upcomingSessionDateTime.ts';
+import { localMoodDate } from './moodPreparationDomain.ts';
 import type { ActionSchedule } from './actionSchedule';
 import type { MoodCadence } from './actionTypes';
 
@@ -95,12 +96,13 @@ export function suggestsSchedule(suggestion: SuggestedSchedule | null | undefine
 
 /** The schedule a new summary suggests, or null when it suggests none. */
 export function suggestedPlan(suggestion: SuggestedSchedule | null | undefined, empty: ActionSchedule,
-  today = calendarDateValue(new Date())): ActionSchedule | null {
+  now = new Date()): ActionSchedule | null {
   if (!suggestsSchedule(suggestion)) return null;
   const { date = null, days = [], every_days: every, time, time_zone: zone, duration_days: length } = suggestion;
   const plan = { ...empty, date, time, time_zone: zone ?? empty.time_zone };
   if (!days.length && !every) return plan;
-  // A repeat can be approved days after the session, so it starts on its next day from today.
+  // A repeat can be approved days after the session, so it starts on its next day from today where it runs.
+  const today = localMoodDate(plan.time_zone, now);
   let first = date && (every || date > today) ? date : today;
   while (every && first < today) first = addDays(first, every);
   const repeating = chooseRepeat({ ...plan, date: first }, every ? { every_days: every } : { days });
