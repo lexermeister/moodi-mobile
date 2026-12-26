@@ -138,3 +138,14 @@ test('app-triggered calls display a numbered tool execution without a decision',
   assert.equal(row.tool, 'finish_reflection');
   assert.equal(row.result, 'Summary ready');
 });
+
+test('a look through saved records shows how many it found and never what they say', () => {
+  const steps = count => timeline(trace({ kind: 'input', outcome: 'wave_message_received' },
+    { kind: 'tool_call', choice: 'read_wave_memory' },
+    { kind: 'observation', outcome: count ? 'wave_memory_found' : 'wave_memory_empty', count },
+    { kind: 'decision', choice: 'show_wave_memory' }));
+  assert.ok(readSnapshot(trace({ kind: 'tool_call', choice: 'read_wave_memory' })));
+  assert.deepEqual([0, 1, 3].map(count => steps(count).find(row => row.tool === 'read_wave_memory').result),
+    ['Nothing saved fits', '1 saved record', '3 saved records']);
+  assert.equal(steps(1).at(-1).title, 'Show saved records');
+});

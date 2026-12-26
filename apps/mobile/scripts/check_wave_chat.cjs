@@ -331,6 +331,42 @@ const flows = {
     return app;
   },
 
+  // A later chat can bring back what was saved, as it reads now, and nothing that was only said or deleted.
+  async recall(browser) {
+    const app = await open(browser, 'recall', { seed: { actions: ['mood', 'activity'] } });
+    const { page, button } = app;
+    const ask = async (question, answer) => {
+      await page.goto(origin + '/moodi'); // A reload starts a new chat with no earlier messages.
+      await app.launch();
+      await app.say(question);
+      await app.chat().getByText(answer).waitFor();
+      assert.deepEqual(app.posts.at(-1).history, []);
+    };
+    const missing = /^I couldn’t find that in what you’ve saved\./;
+    await app.launch();
+    await app.say('I just had a fight with my boyfriend.');
+    await button('Just sharing').click();
+    await app.chat().getByText('Of course. I haven’t saved anything.').waitFor();
+    await app.say('Can you note that we argued about the trip?');
+    await button('Save').click();
+    await button('Note saved. Today. View').waitFor();
+
+    await ask('What did I say about my boyfriend?', missing);
+    await ask('What did I say about the trip?', /^Here’s what I found in what you’ve saved\.\s+Your note · \w+ \d+\s+• we argued about the trip$/);
+    assert.deepEqual(await app.replies().catch(() => []), []);
+    await app.fits('found'); await app.shot('found');
+    await ask('What did we agree about the walk?', /In your plan now\s+• Take a five-minute walk/);
+    await app.fits('plan'); await app.shot('plan');
+
+    const [note] = (await app.api('/journey-notes')).notes;
+    const response = await app.context.request.delete(`${origin}/api/journey-notes/${note.id}`,
+      { headers: { 'X-Moodi-Workspace': app.workspace(), Origin: origin } });
+    assert.equal(response.status(), 204);
+    await ask('What did I say about the trip?', missing);
+    await app.fits('missing'); await app.shot('missing');
+    return app;
+  },
+
   // Activity, To-do and practice reports, with candidates only from real actions.
   async actions(browser) {
     const app = await open(browser, 'actions', { width: 430, height: 932, seed: { actions: ['activity', 'practice', 'todo'] } });
