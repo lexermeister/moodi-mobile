@@ -153,8 +153,11 @@ const flows = {
     await page.getByText(/leave it unlogged/).waitFor();
     assert.equal((await entries()).length, 0);
     assert.equal(await button('Log mood').count(), 0, 'An answered question loses its buttons');
+    // Someone who said no is heard, not asked again. They can still ask for it themselves.
     await app.say('Actually, I still feel low');
-    await button('Log mood').dblclick();
+    await app.chat().getByText('Thanks for telling me.', { exact: true }).waitFor();
+    assert.deepEqual(await app.replies(), []);
+    await app.say('Please log my mood');
     await page.getByText(/rate your mood/).waitFor();
     assert.equal((await entries()).length, 0);
     await app.say('Four out of ten');
@@ -240,6 +243,83 @@ const flows = {
     await button(/^Mood check-in, 5 out of 10/).click();
     await page.getByText('4 / 10', { exact: true }).waitFor();
     await app.shot('mood-detail');
+    return app;
+  },
+
+  // Talking the way people do: no number, just sharing, another subject with something unsaved, a side question and a correction.
+  async natural(browser) {
+    const app = await open(browser, 'natural', { seed: { actions: ['mood_energy', 'activity'] } });
+    const { button, ids } = app;
+    const entries = async () => (await app.api(`/actions/${ids.mood_energy}/entries`)).entries.filter(item => item.status === 'confirmed');
+    const attempts = async () => (await app.api(`/actions/${ids.activity}/activity-attempts`)).attempts;
+    const said = value => app.chat().getByText(value, { exact: typeof value === 'string' });
+    await app.launch();
+    await app.say('I’ve felt pretty low today.');
+    await button('Log mood').waitFor();
+    const asked = app.posts.length;
+    await button('Log mood').dblclick();
+    await said(/rate your mood/).waitFor();
+    assert.equal(app.posts.length, asked + 1);
+    await app.say('I’d rather not give a number');
+    await said(/^That’s okay\. .* I haven’t logged one\.$/).waitFor();
+    assert.deepEqual(await app.replies(), []);
+    await app.say('I just wanted to tell someone I got through the team meeting.');
+    await said('Getting through that meeting is good to hear.').waitFor();
+    assert.deepEqual(await app.replies(), [], 'Sharing is answered, not turned into a form');
+    await app.fits('sharing'); await app.shot('sharing');
+
+    await app.say('Mood 5 out of 10, energy 3 out of 10. Omar cancelled on me.');
+    await said(/^A cancelled plan can change a whole day\. Does this look right\?/).waitFor();
+    const mood = app.draft('Mood check-in');
+    await mood.getByText('Omar cancelled on me', { exact: true }).waitFor();
+    await app.say('I did take the walk, and felt lighter.');
+    await said(/^I’ve set your mood check-in aside\. It isn’t saved yet\./).waitFor();
+    const walk = app.draft('Take a five-minute walk');
+    await walk.getByText('felt lighter', { exact: true }).waitFor();
+    assert.deepEqual([await entries(), await attempts()], [[], []]);
+    await app.fits('set aside'); await app.shot('set-aside');
+
+    // Saving the walk saves only the walk. The check-in comes back under the receipt, next to its own buttons.
+    // Its Save appears where the last one was, so a second tap that lands on it the moment it shows does nothing.
+    const early = app.page.evaluate(() => new Promise(done => {
+      const watch = new MutationObserver(() => {
+        const save = [...document.querySelectorAll('[role=button][aria-label="Save"]')].at(-1);
+        if (!save || !document.querySelector('[aria-label^="Take a five-minute walk. Completed"]')) return;
+        watch.disconnect();
+        save.click();
+        done();
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    }));
+    const before = app.posts.length;
+    await button('Save').dblclick();
+    await early;
+    await said(/Your mood check-in is still here, not saved yet\.$/).waitFor();
+    await app.page.waitForTimeout(300);
+    assert.equal(app.posts.length, before + 1, 'One tap saves one thing');
+    const receipt = button(/^Take a five-minute walk\. Completed · Today\. View$/);
+    await receipt.waitFor();
+    assert.deepEqual([(await entries()).length, (await attempts()).length], [0, 1]);
+    assert.deepEqual(await app.replies(), ['Save', 'Change it', 'Don’t save']);
+    const [saved, unsaved] = [await receipt.boundingBox(), await mood.boundingBox()];
+    assert.ok(saved.y + saved.height <= unsaved.y, 'Nothing stands between a draft and the buttons that save it');
+    await app.page.evaluate(() => getSelection().removeAllRanges());
+    await app.fits('back again'); await app.shot('back-again');
+
+    await app.say('Who can see this?');
+    await said('Only you can see what you save here.').waitFor();
+    await mood.getByText('5/10', { exact: true }).waitFor();
+    assert.deepEqual(await app.replies(), ['Save', 'Change it', 'Don’t save']);
+    await app.fits('side question'); await app.shot('side-question');
+    await app.say('Mood was 4, not 5');
+    await mood.getByText('4/10', { exact: true }).waitFor();
+    await mood.getByText('3/10', { exact: true }).waitFor();
+    await app.shot('corrected');
+    await button('Save').dblclick();
+    await button(/^Mood logged\. Mood 4\/10 · Energy 3\/10 · Today\. View$/).waitFor();
+    assert.deepEqual((await entries()).map(item => [item.values.mood_value, item.values.energy_value]), [[4, 3]]);
+    assert.equal((await attempts()).length, 1);
+    await app.fits('all saved'); await app.shot('all-saved');
     return app;
   },
 
