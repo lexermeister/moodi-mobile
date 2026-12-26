@@ -16,9 +16,9 @@ import { useSessionReviewStatus } from '../journey/useSessionReviewStatus';
 import { useUpcomingSessionSchedule } from '../journey/useUpcomingSessionSchedule';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { useInAppReminders } from '../reminders/InAppReminderProvider';
-import { loadWaveCheckIns } from './loadWaveCheckIns';
+import { loadWaveCheckIns, loadWaveCheckInStatus } from './loadWaveCheckIns';
 import { useMoodiPanel } from './MoodiPanel';
-import { moodCanBeSuggested, todoSuggestion } from './waveCheckInEligibility';
+import { moodCanBeSuggested, todoSuggestion, waveCheckInDay } from './waveCheckInEligibility';
 import type { WaveDestination, WaveReminderRef } from './waveConversation';
 import { receiptSummary, type WaveReceipt } from './waveReceipt';
 import { nextSessionDay, waveSuggestions, type WaveSuggestion } from './waveSuggestions';
@@ -50,17 +50,18 @@ export function useWaveTools(onRecord: () => void) {
   const practices = verified?.practices ?? [];
   const todos = verified?.todos ?? [];
   const now = day === calendarDateValue(opened.now) ? opened.now : new Date();
+  const checkedAt = verified?.checkedAt ?? now;
   const schedule = nextSession.schedule ?? null;
   const suggestions = waveSuggestions({
     now, schedule, needsReview: review.needsReview,
-    mood: moods.filter(({ action, draft }) => moodCanBeSuggested(action, Boolean(draft), now))
+    mood: moods.filter(({ action, draft }) => moodCanBeSuggested(action, Boolean(draft), checkedAt))
       .map(({ action, draft }) => ({ id: action.id, draft: Boolean(draft) })),
     activities: activities.filter(item => item.suggestion).map(({ action, suggestion }) =>
       ({ id: action.id, title: activityTitle(action.settings), draft: suggestion === 'draft' })),
     practices: practices.filter(item => item.suggestion).map(({ action, suggestion }) =>
       ({ id: action.id, breathing: isBreathing(action.settings), draft: suggestion === 'draft' })),
     todos: todos.flatMap(action => {
-      const due = todoSuggestion(action, now);
+      const due = todoSuggestion(action, checkedAt);
       return due ? [{ id: action.id, title: todoTitle(action.title, action.settings.exact_task), overdue: due === 'overdue' }] : [];
     }),
   });
@@ -95,10 +96,12 @@ export function useWaveTools(onRecord: () => void) {
       else prepare();
       return;
     }
-    const activity = activities.find(({ action }) => action.id === target.id);
-    const action = activity?.action ?? [...moods, ...practices].find(item => item.action.id === target.id)?.action ??
-      todos.find(item => item.id === target.id);
-    if (!action || opening.current) return;
+    const attempt = [...activities, ...practices].find(({ action }) => action.id === target.id);
+    const rating = moods.find(({ action }) => action.id === target.id);
+    const todo = todos.find(action => action.id === target.id);
+    const action = attempt?.action ?? rating?.action ?? todo;
+    const shownStatus = attempt?.suggestion ?? (rating ? (rating.draft ? 'draft' : 'due') : todo && todoSuggestion(todo, checkedAt));
+    if (!action || !shownStatus || opening.current) return;
     setOpenError(null);
     const tap = Symbol();
     opening.current = tap;
@@ -107,14 +110,29 @@ export function useWaveTools(onRecord: () => void) {
     try {
       const current = (await listConfirmedActions()).find(item => item.id === action.id);
       if (!stillOpening()) return;
-      if (current?.revision !== action.revision) {
+      if (!current || current.revision !== action.revision || current.type !== action.type) {
         setOpenError('That action has changed.');
         pending.retry();
         return;
       }
-      if (activity?.suggestion === 'draft') openActivityCheckIn(action.id, scheduledDay(action.schedule));
-      else if (activity?.suggestion === 'due') openActivity(activity.action, label);
-      else waiting.find(item => item.key === target.id)?.open();
+      const tappedAt = new Date();
+      const shownDay = waveCheckInDay(action, checkedAt);
+      const status = waveCheckInDay(current, tappedAt) === shownDay ? await loadWaveCheckInStatus(current, tappedAt) : null;
+      if (!stillOpening()) return;
+      if (status !== shownStatus || waveCheckInDay(current, new Date()) !== shownDay) {
+        setOpenError('That check-in is no longer available.');
+        pending.retry();
+        return;
+      }
+      switch (current.type) {
+        case 'do_enjoyable_or_meaningful_activity':
+          if (status === 'draft') openActivityCheckIn(current.id, scheduledDay(current.schedule));
+          else openActivity(current, label);
+          break;
+        case 'practise_relaxation_breathing': openPractice(current); break;
+        case 'record_mood': void mood.open(current); break;
+        case 'todo': openTodoAction(current, todoOccurrenceDate(current, tappedAt)); break;
+      }
     } catch {
       if (stillOpening()) setOpenError('I couldn’t open that. Please try again.');
     } finally {

@@ -6,7 +6,24 @@ import { isAttemptPending } from '../actions/pendingAttempts';
 import { isPracticeAction } from '../actions/practiceTypes';
 import { pendingTodos } from '../actions/todoDates';
 import { isTodoAction } from '../actions/todoTypes';
-import { attemptSuggestion } from './waveCheckInEligibility';
+import { attemptSuggestion, moodCanBeSuggested, todoSuggestion, type WaveCheckInAction } from './waveCheckInEligibility';
+
+/** Recheck only the selected action. The caller has already reread its approval and revision. */
+export async function loadWaveCheckInStatus(action: WaveCheckInAction, now: Date) {
+  switch (action.type) {
+    case 'do_enjoyable_or_meaningful_activity':
+      return attemptSuggestion(action, await listActivityAttempts(action.id), now);
+    case 'practise_relaxation_breathing':
+      return attemptSuggestion(action, await listPracticeAttempts(action.id), now);
+    case 'todo':
+      return todoSuggestion(action, now);
+    case 'record_mood': {
+      const { items: [item] } = await loadTodayMoodActions({ reuseRecent: false }, [action], now);
+      if (!item || item.confirmedToday || !moodCanBeSuggested(action, Boolean(item.draft), now)) return null;
+      return item.draft ? 'draft' : 'due';
+    }
+  }
+}
 
 /** Read fresh approval and progress in the active workspace. A failed read cannot establish that work is due. */
 export async function loadWaveCheckIns() {
@@ -26,6 +43,7 @@ export async function loadWaveCheckIns() {
     })),
   ]);
   return {
+    checkedAt: now,
     moods: mood?.items.filter(item => !item.confirmedToday) ?? [],
     activities: activityResults.flatMap(result =>
       result.status === 'fulfilled' && (result.value.pending || result.value.suggestion) ? [result.value] : []),

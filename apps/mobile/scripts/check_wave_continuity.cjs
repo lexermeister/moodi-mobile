@@ -113,10 +113,91 @@ async function exercise(browser) {
   await other.context.close();
 }
 
+async function staleCompletion(browser, kind) {
+  const app = await guest(browser);
+  const { page, button, request, wavePosts } = app;
+  const { [kind]: id } = await app.seed({ actions: [kind] });
+  const today = new Date().toISOString().slice(0, 10);
+  const path = `/api/actions/${id}`;
+  const schedulePath = `${path}/action-schedule`;
+  const attemptsPath = `${path}/${kind}-attempts`;
+  const beforeSchedule = await request(schedulePath);
+  const { action } = await request(schedulePath, { expected_revision: beforeSchedule.revision,
+    schedule: { date: today, time_zone: 'UTC', repeat: 'daily', alert: 'off' } });
+  const draft = { relevant_date: today, expected_revision: 0, action_revision: action.revision };
+  if (kind === 'practice') {
+    await request(`${attemptsPath}/${randomUUID()}`, { ...draft, status: 'draft', current_step: 'outcome' });
+  }
+
+  await page.reload();
+  await button('Ask Moodi').click();
+  const suggestion = button({ practice: 'Finish my breathing check-in', activity: 'Log my five-minute walk',
+    todo: 'Log “Send the form”' }[kind]);
+  await suggestion.waitFor();
+  // A separate client write does not invalidate the open tab's local read cache.
+  if (kind === 'todo') {
+    await request(`${path}/outcome`, { outcome: 'completed', occurrence_date: today,
+      relevant_date: today, time_zone: 'UTC', expected_revision: action.revision });
+  } else {
+    const selection = kind === 'activity' ? { origin: 'agreed', label: action.settings.agreed_activity,
+      source_ids: action.source_ids } : undefined;
+    await request(`${attemptsPath}/${randomUUID()}`, { ...draft, status: 'confirmed', outcome: 'completed', selection });
+  }
+  assert.equal((await request(path)).revision, action.revision, 'Completing this occurrence leaves the action revision unchanged');
+  const dataPath = kind === 'todo' ? path : attemptsPath;
+  const completed = await request(dataPath);
+  const writes = [];
+  page.on('request', sent => {
+    if (sent.method() !== 'GET' && new URL(sent.url()).pathname.startsWith(path)) writes.push(sent.method());
+  });
+
+  await suggestion.click();
+  const expired = page.getByText('That check-in is no longer available.', { exact: true });
+  const wrongScreen = {
+    practice: button('Finish check-in'),
+    activity: page.getByText('You’ve already logged this activity today.', { exact: true }),
+    todo: button('Log outcome'),
+  }[kind];
+  const observed = await Promise.race([
+    expired.waitFor().then(() => 'expired suggestion'),
+    wrongScreen.waitFor().then(() => 'stale opener'),
+  ]);
+  assert.equal(observed, 'expired suggestion', `Stale ${kind} suggestion should stay in Wave`);
+  await suggestion.waitFor({ state: 'detached' });
+  assert.equal(wavePosts.length, 0, 'A stale suggestion should send no Wave turn');
+  assert.deepEqual(writes, []);
+  assert.deepEqual(await request(dataPath), completed);
+  assert.deepEqual(app.errors, []);
+  await app.context.close();
+}
+
+async function staleDay(browser) {
+  const app = await guest(browser);
+  const { activity } = await app.seed({ actions: ['activity'] });
+  await app.page.reload();
+  await app.button('Ask Moodi').click();
+  const suggestion = app.button('Log my five-minute walk');
+  await suggestion.waitFor();
+  await app.page.clock.setFixedTime(new Date(Date.now() + 86_400_000));
+  await suggestion.click();
+  await app.page.getByText('That check-in is no longer available.').waitFor();
+  await suggestion.waitFor();
+  assert.equal(app.wavePosts.length, 0);
+  assert.deepEqual(await app.request(`/api/actions/${activity}/activity-attempts`), { attempts: [] });
+  assert.deepEqual(app.errors, []);
+  await app.context.close();
+}
+
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
     await exercise(browser);
     console.log('PASS Wave continuity: reminder, draft, refusal and workspace isolation');
+    for (const kind of ['practice', 'activity', 'todo']) {
+      await staleCompletion(browser, kind);
+      console.log(`PASS Wave continuity: ${kind} completed while its suggestion was open`);
+    }
+    await staleDay(browser);
+    console.log('PASS Wave continuity: an overnight suggestion cannot open the next occurrence');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

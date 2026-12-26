@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { attemptSuggestion, moodCanBeSuggested, todoSuggestion } from '../src/features/shell/waveCheckInEligibility.ts';
+import { attemptSuggestion, moodCanBeSuggested, todoSuggestion, waveCheckInDay } from '../src/features/shell/waveCheckInEligibility.ts';
 import { waveSuggestions } from '../src/features/shell/waveSuggestions.ts';
 
 const now = new Date('2026-12-25T16:00:00Z');
@@ -27,6 +27,17 @@ test('a draft is resumable only for the current day and action revision, and a c
   assert.equal(attemptSuggestion(activity, [{ ...draft, action_revision: 1 }], now), null);
   assert.equal(attemptSuggestion({ ...activity, schedule: undefined }, [{ ...draft, relevant_date: '2026-12-24' }], now), null);
   assert.equal(attemptSuggestion({ ...activity, schedule: { ...schedule, date: '2026-12-26' } }, [draft], now), null);
+});
+
+test('the suggestion day changes at midnight in the action zone', () => {
+  const beforeMidnight = new Date('2026-12-26T09:59:59Z');
+  const afterMidnight = new Date('2026-12-26T10:00:00Z');
+  const localAction = { ...activity, schedule: { ...schedule, time_zone: 'Pacific/Honolulu', repeat: 'daily' } };
+  const mood = { type: 'record_mood', settings: { preferred_time_zone: 'Pacific/Honolulu' } };
+  for (const action of [localAction, mood]) {
+    assert.equal(waveCheckInDay(action, beforeMidnight), '2026-12-25');
+    assert.equal(waveCheckInDay(action, afterMidnight), '2026-12-26');
+  }
 });
 
 test('to-dos need a current date and an occurrence with no saved outcome', () => {
