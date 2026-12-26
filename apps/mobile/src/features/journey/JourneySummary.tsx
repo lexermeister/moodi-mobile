@@ -18,8 +18,10 @@ import {
 } from '../actions/actionsApi';
 import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
 import { activityTitle, agreedRhythm } from '../actions/actionPresentation';
+import { initialMoodSchedule, initialSchedule, plannedFor, type ActionSchedule } from '../actions/actionSchedule';
 import { measurementLabels } from '../actions/moodSetup';
 import { practiceTitle } from '../actions/practiceFlowDomain';
+import { suggestsSchedule } from '../actions/repeatSchedule';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { recordingRecovery, retryProcessingLabel } from '../recordings/recordingRecovery';
 import { downloadSessionSummaryPdf, MoodiApiError } from '../recordings/recordingApi';
@@ -43,13 +45,34 @@ const candidateKinds = {
   practise_relaxation_breathing: 'practice', todo: 'todo',
 } as const;
 type ActionState = RecordMoodSessionState;
-type ActionReview = { status: ActionState; approvedTitle?: string };
+type ActionReview = { status: ActionState; approvedTitle?: string; schedule?: ActionSchedule };
 
 function actionTitle(candidate: Candidate) {
   if (candidate.type === 'record_mood') return 'Record mood';
   if (candidate.type === 'practise_relaxation_breathing') return practiceTitle(candidate);
   if (candidate.type === 'todo') return todoTitle(candidate.title, candidate.exact_task);
   return activityTitle(candidate);
+}
+
+async function loadActionReview(recordingId: string, candidate: Candidate): Promise<ActionReview> {
+  const result = await (candidate.type === 'record_mood' ? getRatingCandidateResolution(recordingId, candidate.id) :
+    candidate.type === 'practise_relaxation_breathing' ? getPracticeCandidateResolution(recordingId, candidate.id) :
+    candidate.type === 'todo' ? getTodoCandidateResolution(recordingId, candidate.id) :
+      getActivityCandidateResolution(recordingId, candidate.id));
+  return {
+    status: result.status === 'activated' ? 'active' : result.status === 'rejected' ? 'not_added' : result.status,
+    approvedTitle: result.action?.type === 'todo' ?
+      todoTitle(result.action.title, result.action.settings.exact_task) : undefined,
+    schedule: result.action?.schedule,
+  };
+}
+
+/** The approved schedule, else the suggested one. Older summaries have only the agreed wording. */
+function actionTiming(candidate: Candidate, approved?: ActionSchedule) {
+  const suggested = suggestsSchedule(candidate.suggested_schedule);
+  const schedule = approved ?? (!suggested ? undefined :
+    candidate.type === 'record_mood' ? initialMoodSchedule(candidate) : initialSchedule(candidate));
+  return plannedFor(schedule) ?? (suggested ? null : agreedRhythm({ frequency: candidate.type === 'todo' ? null : candidate.frequency, timing: candidate.timing }));
 }
 
 export function JourneySummary({ navigation, recording, onClose, onRecordAgain, initialTranscriptOpen, initialActivityCandidateId, recordingDetails, transcript }: {
@@ -175,6 +198,10 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
     setSourceId(undefined);
     setSelectedId(undefined);
     setReviewRefresh(value => value + 1);
+    if (!selected || !recordingId) return;
+    // The schedule may have been approved or edited on the page that just closed.
+    void loadActionReview(recordingId, selected).then(({ schedule }) => setStates(previous =>
+      previous[selected.id] ? { ...previous, [selected.id]: { ...previous[selected.id], schedule } } : previous), () => {});
   }
 
   function closeEditor() {
@@ -187,17 +214,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
     let current = true;
     void Promise.all([
       getActionReviewConfirmation(recordingId),
-      Promise.all(candidates.map(async candidate => {
-        const result = await (candidate.type === 'record_mood' ? getRatingCandidateResolution(recordingId, candidate.id) :
-          candidate.type === 'practise_relaxation_breathing' ? getPracticeCandidateResolution(recordingId, candidate.id) :
-          candidate.type === 'todo' ? getTodoCandidateResolution(recordingId, candidate.id) :
-            getActivityCandidateResolution(recordingId, candidate.id));
-        const status: ActionState = result.status === 'activated' ? 'active' :
-          result.status === 'rejected' ? 'not_added' : result.status;
-        const approvedTitle = result.action?.type === 'todo' ?
-          todoTitle(result.action.title, result.action.settings.exact_task) : undefined;
-        return [candidate.id, { status, approvedTitle }] as const;
-      })),
+      Promise.all(candidates.map(async candidate => [candidate.id, await loadActionReview(recordingId, candidate)] as const)),
     ]).then(([confirmation, resolutions]) => {
       if (!current) return;
       setLoadError(null);
@@ -319,7 +336,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
       setStates(previous => {
         const state = previous[selected.id];
         if (state?.status === status && state.approvedTitle === approvedTitle) return previous;
-        return { ...previous, [selected.id]: { status, approvedTitle } };
+        return { ...previous, [selected.id]: { ...state, status, approvedTitle } };
       });
     };
     const onViewSource = () => setSourceId(selected.id);
@@ -453,7 +470,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
             const state = states[candidate.id]?.status;
             const title = states[candidate.id]?.approvedTitle ?? actionTitle(candidate);
             const resolved = isActionResolved(state);
-            const detail = [agreedRhythm({ frequency: candidate.type === 'todo' ? null : candidate.frequency, timing: candidate.timing }),
+            const detail = [actionTiming(candidate, states[candidate.id]?.schedule),
               candidate.type === 'practise_relaxation_breathing' && candidate.duration_minutes != null ? `${candidate.duration_minutes} min` : null]
               .filter(Boolean).join(' · ') || (candidate.type === 'record_mood' ? measurementLabels(candidate.what_to_record ?? ['mood']) : '');
             const canEditTask = candidate.type !== 'record_mood' && state === 'active';

@@ -7,7 +7,7 @@ import { getActionResetVersion } from './actionReadCache';
 import { getActionSchedule, saveActionSchedule } from './actionsApi';
 import { ActionScheduleCard } from './ActionScheduleCard';
 import {
-  frequencyLabels, savedSchedule, schedulePayload, scheduleProblem, scheduleSummary,
+  frequencyLabels, savedSchedule, schedulePayload, scheduleReady, scheduleSummary,
   type ActionSchedule, type ActionScheduleSettings,
 } from './actionSchedule';
 import { formatClockTime } from './scheduleFormatting';
@@ -73,14 +73,15 @@ export function SavedActionSchedule({ id, visible = true, categoryEnabled, onSum
   if (!settings || !draft) return error
     ? <Button label="Retry loading schedule" secondary onPress={() => setRetry(value => value + 1)} />
     : <ActivityIndicator accessibilityLabel="Loading schedule" color={theme.colors.accent} />;
-  const dirty = JSON.stringify(schedulePayload(draft)) !== JSON.stringify(savedSchedule(settings));
+  const dirty = JSON.stringify(schedulePayload(draft)) !== JSON.stringify(schedulePayload(savedSchedule(settings)));
+  const timeRequired = settings.action.time_required ?? false;
   const legacy = settings.legacy_alert;
   const legacyDetail = legacy?.state === 'enabled' ? [
     legacy.cadence === 'weekly' ? WEEKDAYS[legacy.weekly_weekday ?? 0] : frequencyLabels[legacy.cadence],
     formatClockTime(legacy.time), legacy.time_zone,
   ].join(' · ') : undefined;
 
-  return <ActionScheduleCard value={draft} kind={settings.action.type}
+  return <ActionScheduleCard value={draft} kind={settings.action.type} timeRequired={timeRequired}
     disabled={busy || !settings.editable} alertsAvailable={settings.available && settings.confirmed}
     legacyDetail={legacyDetail}
     onChange={value => { setDraft(value); setError(''); setSaved(false); }}
@@ -94,7 +95,7 @@ export function SavedActionSchedule({ id, visible = true, categoryEnabled, onSum
       </View> : null}
       {saved ? <Text accessibilityLiveRegion="polite" style={typography.caption}>Schedule saved.</Text> : null}
       {settings.editable ? <Button label={busy ? 'Saving…' : 'Save schedule'}
-        disabled={busy || !dirty || Boolean(scheduleProblem(draft, settings.action.type))}
+        disabled={busy || !dirty || !scheduleReady(draft, settings.action.type, timeRequired)}
         onPress={() => void save()} /> : null}
     </>}
   />;

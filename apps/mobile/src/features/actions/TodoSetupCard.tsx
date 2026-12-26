@@ -4,7 +4,7 @@ import { Button, Card, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { ActionScheduleCard } from './ActionScheduleCard';
 import { SavedActionSchedule } from './SavedActionSchedule';
-import { initialSchedule, schedulePayload, scheduleProblem } from './actionSchedule';
+import { initialSchedule, needsTime, schedulePayload, scheduleReady } from './actionSchedule';
 import { ActionReviewButtons, actionSetupLight as light, type ActionSetupLayout } from './ActionSetupLayout';
 import { AgreedDetails } from './AgreedDetails';
 import { agreedScheduleDetails } from './actionPresentation';
@@ -35,13 +35,14 @@ export function TodoSetupCard({ candidate, recordingId, draftId, sourceVersion, 
   const [draftTitle, setDraftTitle] = useState(suggestedTitle);
   const [draftDescription, setDraftDescription] = useState(candidate.exact_task);
   const [editingText, setEditingText] = useState(false);
-  const [schedule, setSchedule] = useState(() => initialSchedule('todo', candidate, { sessionDate, fictional }));
+  const [schedule, setSchedule] = useState(() => initialSchedule(candidate, { sessionDate, fictional }));
   const [approvedAction, setApprovedAction] = useState<TodoAction | null>(null);
   const [error, setError] = useState<string | null>(ready ? null : 'Refresh this session before reviewing the To-do.');
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
-  const scheduleReady = !scheduleProblem(schedule, 'todo');
+  const timeRequired = needsTime(candidate);
+  const planned = scheduleReady(schedule, 'todo', timeRequired);
 
   const approvedTitle = approvedAction ? todoTitle(approvedAction.title, approvedAction.settings.exact_task) : undefined;
   useEffect(() => { onStatusChange(status, approvedTitle); }, [approvedTitle, onStatusChange, status]);
@@ -67,7 +68,7 @@ export function TodoSetupCard({ candidate, recordingId, draftId, sourceVersion, 
     const title = draftTitle.trim();
     const exactTask = draftDescription.trim();
     const includeTitle = title !== suggestedTitle || (!candidate.title && exactTask !== candidate.exact_task);
-    if (intent === 'approve' && !scheduleReady) return;
+    if (intent === 'approve' && !planned) return;
     if (intent === 'approve' && (!title || !exactTask)) {
       setError('Enter a title and description.');
       return;
@@ -108,7 +109,7 @@ export function TodoSetupCard({ candidate, recordingId, draftId, sourceVersion, 
   const description = (approvedAction?.settings.exact_task ?? draftDescription).trim();
   const sameDescription = title.toLowerCase() === description.toLowerCase().replace(/[.!?]$/, '');
   const controls = status === 'needs_setup' ?
-    <ActionReviewButtons busy={busy} canAdd={Boolean(title && description) && scheduleReady}
+    <ActionReviewButtons busy={busy} canAdd={Boolean(title && description) && planned}
       onAdd={() => void submit('approve')} onSkip={() => void submit('skip')} /> : undefined;
   const editingNow = status === 'needs_setup' && editingText;
   const content = <View style={styles.page}>
@@ -138,7 +139,7 @@ export function TodoSetupCard({ candidate, recordingId, draftId, sourceVersion, 
         variant="tertiary" disabled={busy} onPress={() => setEditingText(true)} /> : null}
     </View>
     </View></Card>
-    {status === 'needs_setup' ? <ActionScheduleCard kind="todo" value={schedule} disabled={busy}
+    {status === 'needs_setup' ? <ActionScheduleCard kind="todo" value={schedule} timeRequired={timeRequired} disabled={busy}
       onChange={value => { setSchedule(value); setError(null); }} /> : null}
     {status === 'active' && approvedAction && !approvedAction.completed_at ?
       <SavedActionSchedule id={approvedAction.id} /> : null}

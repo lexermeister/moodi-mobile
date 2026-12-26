@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { ActionScheduleCard } from './ActionScheduleCard';
 import { SavedActionSchedule } from './SavedActionSchedule';
-import { initialSchedule, schedulePayload, scheduleProblem } from './actionSchedule';
+import { initialSchedule, needsTime, schedulePayload, scheduleReady } from './actionSchedule';
 import { getActivityCandidateResolution, reviewActivityCandidate } from './actionsApi';
 import { agreedScheduleDetails, activityDetails, activityTitle } from './actionPresentation';
 import { AgreedDetails } from './AgreedDetails';
@@ -23,8 +23,9 @@ export function ActivitySetupCard({ candidate, recordingId, draftId, sourceVersi
     recordingId && draftId && sourceVersion ? 'loading' : 'error');
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<ActivityAction | null>(null);
-  const [schedule, setSchedule] = useState(() => initialSchedule('do_enjoyable_or_meaningful_activity', candidate));
-  const scheduleReady = !scheduleProblem(schedule, 'do_enjoyable_or_meaningful_activity');
+  const [schedule, setSchedule] = useState(() => initialSchedule(candidate));
+  const timeRequired = needsTime(candidate);
+  const canAdd = scheduleReady(schedule, 'do_enjoyable_or_meaningful_activity', timeRequired);
   const submitting = useRef(false);
   const [error, setError] = useState<string | null>(
     recordingId && draftId && sourceVersion ? null : 'Refresh this session before reviewing the action.');
@@ -43,7 +44,7 @@ export function ActivitySetupCard({ candidate, recordingId, draftId, sourceVersi
 
   async function submit(disposition: 'activate' | 'reject') {
     if (!recordingId || !draftId || !sourceVersion || submitting.current) return;
-    if (disposition === 'activate' && !scheduleReady) return;
+    if (disposition === 'activate' && !canAdd) return;
     submitting.current = true;
     setBusy(true); setError(null);
     const settings: ActivitySettings | null = disposition === 'activate' ? {
@@ -80,12 +81,12 @@ export function ActivitySetupCard({ candidate, recordingId, draftId, sourceVersi
         <Text style={[styles.source, layout && light.link]}>View transcript</Text>
       </Pressable> : <Text style={[styles.body, layout && light.muted]}>“{candidate.source_excerpt}”</Text>}
     </View>
-    {status === 'needs_setup' ? <ActionScheduleCard kind="do_enjoyable_or_meaningful_activity" value={schedule} disabled={busy}
+    {status === 'needs_setup' ? <ActionScheduleCard kind="do_enjoyable_or_meaningful_activity" value={schedule} timeRequired={timeRequired} disabled={busy}
       onChange={value => { setSchedule(value); setError(null); }} /> : null}
     {status === 'active' && action ? <SavedActionSchedule id={action.id} /> : null}
     {status === 'needs_setup' && !layout ? <>
       <View style={styles.buttons}>
-        <Pressable accessibilityRole="button" disabled={busy || !scheduleReady}
+        <Pressable accessibilityRole="button" disabled={busy || !canAdd}
           onPress={() => void submit('activate')} style={styles.primary}>
           <Text style={styles.primaryText}>{busy ? 'Saving…' : 'Activate'}</Text>
         </Pressable>
@@ -99,6 +100,6 @@ export function ActivitySetupCard({ candidate, recordingId, draftId, sourceVersi
     {error ? <Text accessibilityRole="alert" style={[styles.error, layout && light.error]}>{error}</Text> : null}
   </View>;
   return layout ? layout(content, status === 'needs_setup'
-    ? <ActionReviewButtons busy={busy} canAdd={scheduleReady} onAdd={() => void submit('activate')} onSkip={() => void submit('reject')} />
+    ? <ActionReviewButtons busy={busy} canAdd={canAdd} onAdd={() => void submit('activate')} onSkip={() => void submit('reject')} />
     : undefined) : content;
 }

@@ -11,7 +11,7 @@ import { agreedScheduleDetails } from './actionPresentation';
 import { AgreedDetails } from './AgreedDetails';
 import { isMoodActionEditable } from './moodSchedule';
 import { ActionScheduleCard } from './ActionScheduleCard';
-import { initialMoodSchedule, schedulePayload, scheduleProblem, scheduleSummary } from './actionSchedule';
+import { initialMoodSchedule, needsTime, schedulePayload, scheduleReady, scheduleSummary } from './actionSchedule';
 
 export type RecordMoodSessionState =
   | 'loading' | 'needs_setup' | 'active' | 'already_active' | 'linked_existing'
@@ -79,14 +79,15 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
       start_date: null, end_date: null, duration_kind: 'unscheduled' as const, duration_days: null,
       preferred_check_in_time: null, preferred_time_zone: null, schedule_origin: 'user_selected' as const,
     } : null;
-  const scheduleReady = linked || !scheduleProblem(schedule, 'record_mood');
+  const timeRequired = needsTime(candidate);
+  const planned = linked || scheduleReady(schedule, 'record_mood', timeRequired);
   function openSchedule() {
     if (existing) router.push({ pathname: '/actions/[actionId]/schedule', params: { actionId: existing.id } });
   }
 
   async function submit(disposition: 'activate' | 'reject') {
     if (submitting.current || !recordingId || !draftId || !sourceVersion) return;
-    if (disposition === 'activate' && (!settings || !scheduleReady)) return;
+    if (disposition === 'activate' && (!settings || !planned)) return;
     submitting.current = true;
     setBusy(true);
     setError(null);
@@ -112,7 +113,7 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
     return layout ? layout(indicator) : indicator;
   }
   const rejected = status === 'not_added';
-  const canSave = status !== 'error' && Boolean(settings) && scheduleReady;
+  const canSave = status !== 'error' && Boolean(settings) && planned;
 
   const content = <View style={styles.card}>
     <Text accessibilityRole="header" style={[styles.title, layout && light.title]}>Record mood</Text>
@@ -162,7 +163,7 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
         })}
         </View>
       </View> : null}
-      {!linked && status === 'needs_setup' ? <ActionScheduleCard kind="record_mood" value={schedule}
+      {!linked && status === 'needs_setup' ? <ActionScheduleCard kind="record_mood" value={schedule} timeRequired={timeRequired}
         disabled={busy} alertsAvailable={candidate.configuration?.input_kind === 'numeric_0_10'}
         onChange={value => { setSchedule(value); setError(null); }} /> : null}
       {!layout && status !== 'error' ? <View style={styles.buttons}>

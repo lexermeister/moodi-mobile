@@ -1,6 +1,7 @@
 import type { ActivitySettings } from './activityTypes';
 import type { ActionSchedule } from './actionSchedule';
 import type { PracticeSettings } from './practiceTypes';
+import { suggestsSchedule, type SuggestedSchedule } from './repeatSchedule.ts';
 
 // One name and one set of agreed facts per action, wherever it appears.
 export type AgreedDetail = readonly [label: string, value: string];
@@ -35,9 +36,11 @@ export function agreedRhythm({ frequency, timing }: Agreed) {
   return [present(frequency), present(timing)].filter(Boolean).join(' · ');
 }
 
-// Keep non-calendar commitments visible without repeating an exact date/time or cadence.
-export function agreedScheduleDetails(candidate: { exact_task: string; frequency?: string | null; timing?: string | null },
-  schedule: Pick<ActionSchedule, 'date' | 'time' | 'repeat'>): AgreedDetail[] {
+// A suggested schedule already says when. Older summaries have none, so keep the wording a schedule may miss.
+export function agreedScheduleDetails(candidate: { exact_task: string; frequency?: string | null; timing?: string | null;
+  suggested_schedule?: SuggestedSchedule | null },
+schedule: Pick<ActionSchedule, 'date' | 'time' | 'repeat'>): AgreedDetail[] {
+  if (suggestsSchedule(candidate.suggested_schedule)) return [];
   const normalize = (value: string) => value.trim().toLowerCase().replace(/[.!?]$/, '');
   const task = normalize(candidate.exact_task);
   const frequency = candidate.frequency?.trim();

@@ -1,5 +1,6 @@
 import { calendarDateValue, isCalendarDate, localCalendarDate, sessionTimeLabel } from '../journey/upcomingSessionDateTime.ts';
 import { dayInZone, occursOn } from './moodSchedule.ts';
+import { EVERY_DAYS, repeatLabel } from './repeatSchedule.ts';
 import type { TodoAction } from './todoTypes';
 
 const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -80,8 +81,7 @@ export function nextTodoOccurrence(action: TodoAction, now = new Date()) {
   if (!schedule?.repeat || !schedule.date) return null;
   const today = dayInZone(now, schedule.time_zone).key;
   const first = new Date((today < schedule.date ? schedule.date : today) + 'T00:00:00Z');
-  // Daily/weekday/weekly schedules have at most seven days between occurrences.
-  for (let i = 0; i <= 7; i++) {
+  for (let i = 0; i <= EVERY_DAYS.max; i++) {
     const instant = new Date(first.getTime() + i * 86_400_000);
     const day = {key: instant.toISOString().slice(0, 10), weekday: (instant.getUTCDay() + 6) % 7};
     if (occursOn(schedule, day) && !todoOccurrenceCompleted(action, day.key)) return day.key;
@@ -99,8 +99,7 @@ export function todoScheduleLabel(action: TodoAction, occurrenceDate?: string | 
   const { due_date: dueDate } = action.settings;
   if (action.schedule?.repeat) {
     const day = occurrenceDate ?? nextTodoOccurrence(action, now);
-    const frequency = { daily: 'Daily', weekdays: 'Weekdays', weekly: 'Weekly' }[action.schedule.repeat];
-    return [frequency, day ? todoDueDateLabel(day) : 'Schedule ended',
+    return [repeatLabel(action.schedule), day ? todoDueDateLabel(day) : 'Schedule ended',
       day && action.schedule.time ? sessionTimeLabel(action.schedule.time) : null].filter(Boolean).join(' · ');
   }
   if (action.schedule) {

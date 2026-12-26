@@ -1,6 +1,7 @@
 import type { TodoReminderRule } from '../reminders/reminderTypes';
 import type { ActionSchedule } from './actionSchedule';
 import { isCalendarDate } from '../journey/upcomingSessionDateTime.ts';
+import { isSuggestedSchedule, type SuggestedSchedule } from './repeatSchedule.ts';
 
 type TodoEvidence = {
   type: 'todo';
@@ -15,6 +16,7 @@ export type TodoCandidate = TodoEvidence & {
   actor: 'client';
   exact_task: string;
   timing: string | null;
+  suggested_schedule?: SuggestedSchedule | null;
 };
 
 export type TodoActionSettings = {
@@ -47,6 +49,7 @@ export function latestTodoOutcome(action: TodoAction, occurrence: string | null)
 
 export type TodoAction = TodoEvidence & {
   schedule?: ActionSchedule;
+  time_required?: boolean;
   reminder?: TodoReminderRule;
   id: string;
   state: 'active';
@@ -91,7 +94,8 @@ export function todoTitle(title: TodoEvidence['title'], description: string): st
 export function isTodoCandidate(value: unknown): value is TodoCandidate {
   return hasTodoEvidence(value) && typeof value.id === 'string' &&
     value.state === 'review_ready' && value.actor === 'client' &&
-    typeof value.exact_task === 'string' && isNullableText(value.timing);
+    typeof value.exact_task === 'string' && isNullableText(value.timing) &&
+    (value.suggested_schedule == null || isSuggestedSchedule(value.suggested_schedule));
 }
 
 export function isTodoAction(value: unknown): value is TodoAction {

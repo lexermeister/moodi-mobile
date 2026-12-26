@@ -1,6 +1,7 @@
 import { theme } from '@/ui/theme';
 import { Button } from '@/ui/components';
 import { activityDetails, activityTitle, type AgreedDetail } from './actionPresentation';
+import { plannedFor } from './actionSchedule';
 import { AgreedDetails } from './AgreedDetails';
 import { GuidedActionFooter, GuidedActionLoading, GuidedActionNavigation, GuidedAgreement, guidedStyles } from './GuidedActionUI';
 import { useEffect, useMemo, useState } from 'react';
@@ -18,6 +19,11 @@ export type ActivityFlowStep = 'agreement' | 'choose' | 'time' | 'ready' | 'outc
 type Step = ActivityFlowStep;
 const outcomeOrder: ActivityOutcome[] = ['completed', 'partly_completed', 'skipped', 'stopped_early'];
 const optional = (value: string) => value.trim() || null;
+
+function activityPlan({ settings, schedule }: ActivityAction): AgreedDetail[] {
+  const planned = plannedFor(schedule);
+  return planned ? [['Schedule', planned], ...activityDetails({ ...settings, frequency: null, timing: null })] : activityDetails(settings);
+}
 
 function Field({ label, value, onChangeText, placeholder, showLabel = false, multiline = false, numeric = false, maxLength }: {
   label: string; value: string; onChangeText: (value: string) => void;
@@ -246,7 +252,7 @@ export function ActivityActionFlow({ actionId, reminderDay, onClose, onSaved, on
 
         {step === 'agreement' ? <>
           <GuidedAgreement task={activityAgreementText(action.settings)} excerpt={action.source_excerpt}
-            details={action.settings.assignment_kind === 'specific' ? activityDetails(action.settings) : []} />
+            details={action.settings.assignment_kind === 'specific' ? activityPlan(action) : []} />
 
           {history.some(item => item.status === 'confirmed') ? <View style={styles.card}>
             <Text style={styles.sectionTitle}>Past check-ins</Text>

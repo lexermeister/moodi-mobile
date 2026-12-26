@@ -123,14 +123,16 @@ async function editMoodSchedule(page) {
   await checkInTime.waitFor();
   assert.equal(await checkInTime.inputValue(), '20:00');
   await checkInTime.fill('21:30');
-  await button(page, 'Frequency').click();
-  await button(page, 'Weekly').click();
   await button(page, 'Date').click();
   const scheduledDate = page.getByLabel('Scheduled date', { exact: true });
   const monday = new Date((await scheduledDate.inputValue()) + 'T12:00:00Z');
   monday.setUTCDate(monday.getUTCDate() + (8 - monday.getUTCDay()) % 7);
   const startDate = monday.toISOString().slice(0, 10);
-  await scheduledDate.fill(startDate);
+  // Leaving only Monday on moves the first date to the next Monday.
+  for (const day of ['Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) {
+    await page.getByRole('checkbox', { name: day, exact: true }).click();
+  }
+  assert.equal(await scheduledDate.inputValue(), startDate);
   const [updated] = await Promise.all([
     page.waitForResponse(response => response.url().endsWith(`/actions/${action.id}/action-schedule`) &&
       response.request().method() === 'PUT' && response.request().postDataJSON().schedule.time === '21:30'),
@@ -141,6 +143,7 @@ async function editMoodSchedule(page) {
   assert.equal(stored.settings.cadence, 'weekly');
   assert.equal(stored.schedule.date, startDate);
   assert.equal(stored.schedule.repeat, 'weekly');
+  assert.deepEqual(stored.schedule.days, ['monday']);
   assert.equal(stored.settings.weekly_weekday, 0);
   assert.equal(stored.settings.preferred_check_in_time, '21:30');
   assert.equal(stored.revision, action.revision + 1);
