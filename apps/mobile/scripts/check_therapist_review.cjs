@@ -256,6 +256,48 @@ async function addPastSessions(page) {
   });
 }
 
+async function checkSchedule(page) {
+  const add = button(page, 'Add to my actions');
+  const row = name => button(page, name);
+  const day = name => page.getByRole('checkbox', { name, exact: true });
+  assert.match(await row('Time').textContent(), /7:15\sPM/);
+  assert.doesNotMatch(await row('Date').textContent(), /Required|Optional/);
+  await snapshot(page, 'schedule-suggested.png');
+
+  // The walk was agreed for an evening, so it cannot be added without its time.
+  await row('Time').click();
+  assert.equal(await button(page, 'Clear scheduled time').count(), 0);
+  const time = page.getByLabel('Scheduled time', { exact: true });
+  await time.fill('');
+  assert.match(await row('Time').textContent(), /Required/);
+  assert.equal(await add.isDisabled(), true);
+  await snapshot(page, 'schedule-time-required.png');
+  await time.fill('19:15');
+  assert.equal(await add.isDisabled(), false);
+  await row('Time').click();
+
+  const repeat = page.getByRole('switch', { name: 'Repeat', exact: true });
+  assert.equal(await page.getByRole('checkbox').count(), 0);
+  assert.equal(await button(page, 'Every few days').count(), 0);
+  await repeat.click();
+  assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 7);
+  const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const first = await row('Date').textContent();
+  const start = names.findIndex(name => first.includes(name.slice(0, 3)));
+  for (const offset of [1, 3, 5, 6]) await day(names[(start + offset) % 7]).click();
+  assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 3);
+  assert.equal(await row('Date').textContent(), first);
+  await snapshotWidths(page, 'schedule-days', page.getByRole('group', { name: 'Repeat on' }).locator('../..'));
+  await button(page, 'Every few days').click();
+  assert.equal(await page.getByRole('checkbox').count(), 0);
+  assert.equal(await button(page, 'Fewer days').isDisabled(), true);
+  await button(page, 'More days').click();
+  await exact(page, 'Every 3 days').waitFor();
+  await snapshot(page, 'schedule-every-few-days.png');
+  await repeat.click();
+  assert.equal(await button(page, 'Every few days').count(), 0);
+}
+
 async function checkShortLink(browser, patient) {
   const reviewer = await openContext(browser, true);
   const share = button(patient, 'Share with therapist');
@@ -347,10 +389,21 @@ async function run(browser) {
   assert.equal(await button(patient, 'Share with therapist').count(), 0);
   for (const [index, name] of ['Review Take a five-minute walk', 'Review Note one work request'].entries()) {
     await button(patient, name).click();
+    await button(patient, 'Add to my actions').waitFor();
+    assert.equal(await patient.getByText(/second evening after|agreed (timing|frequency)/i).count(), index ? 0 : 1);
+    if (!index) await checkSchedule(patient);
+    else {
+      // The note was agreed for a day only, so its time is optional.
+      assert.match(await button(patient, 'Time').textContent(), /Optional/);
+      await button(patient, 'Time').click();
+      await patient.getByLabel('Scheduled time', { exact: true }).fill('18:00');
+    }
     await button(patient, 'Add to my actions').click();
     await exact(patient, `${2 - index} pending`).waitFor();
     await stage(patient, 'Actions pending').waitFor();
     assert.equal(await button(patient, 'Share with therapist').count(), 0);
+    // The list shows the approved schedule, not the suggestion.
+    await patient.getByText(index ? /^\w{3}, \w{3} \d+ · 6:00\sPM$/ : /^\w{3}, \w{3} \d+ · 7:15\sPM$/).waitFor();
   }
   await button(patient, 'Review Record mood').click();
   await button(patient, 'Skip action').click();
@@ -452,7 +505,8 @@ async function run(browser) {
     'Walk for five minutes on the second evening after the session. Count the lobby as a shorter attempt.',
     'Privately note one work request you agreed to before checking whether it was urgent.',
   ]);
-  await reviewer.getByText('Second evening after the session, 7:15 p.m. Dubai time', { exact: true }).waitFor();
+  await reviewer.getByText('19:15 (Asia/Dubai)', { exact: true }).waitFor();
+  assert.equal(await reviewer.getByText(/7:15 p\.m\. Dubai time|agreed (timing|frequency)/i).count(), 0);
   assert.equal(await reviewer.locator('input, textarea, [contenteditable=true]').count(), 0);
   assert.equal((await reviewer.context().cookies()).length, 0);
   assert.equal((await reviewer.request.get(origin + '/api/actions')).status(), 401);

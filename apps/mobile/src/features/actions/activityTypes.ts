@@ -1,4 +1,5 @@
 import type { ActionSchedule } from './actionSchedule';
+import { isSuggestedSchedule, type SuggestedSchedule } from './repeatSchedule.ts';
 export type ActivityMention = { label: string; source_ids: string[] };
 
 export type ActivityCandidate = {
@@ -15,6 +16,7 @@ export type ActivityCandidate = {
   reference_period: string | null;
   source_excerpt: string;
   source_ids: string[];
+  suggested_schedule?: SuggestedSchedule | null;
 };
 
 export type ActivitySettings = Pick<ActivityCandidate,
@@ -25,6 +27,7 @@ export type ActivitySettings = Pick<ActivityCandidate,
 
 export type ActivityAction = {
   schedule?: ActionSchedule;
+  time_required?: boolean;
   id: string;
   type: 'do_enjoyable_or_meaningful_activity';
   state: 'active' | 'paused' | 'superseded';
@@ -123,7 +126,8 @@ export function isActivityCandidate(value: unknown): value is ActivityCandidate 
     Array.isArray(value.activity_mentions) && value.activity_mentions.every(item =>
       object(item) && typeof item.label === 'string' && strings(item.source_ids)) &&
     optionalText(value.frequency) && optionalText(value.timing) && optionalText(value.reference_period) &&
-    typeof value.source_excerpt === 'string' && strings(value.source_ids);
+    typeof value.source_excerpt === 'string' && strings(value.source_ids) &&
+    (value.suggested_schedule == null || isSuggestedSchedule(value.suggested_schedule));
 }
 
 export function isActivityAction(value: unknown): value is ActivityAction {

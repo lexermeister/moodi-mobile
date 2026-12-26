@@ -5,22 +5,28 @@ import { fieldStyles } from '@/ui/fields';
 import { theme } from '@/ui/theme';
 import { SessionDateTimeFields } from '../journey/SessionDateTimeFields';
 import { ReminderToggle } from '../reminders/ReminderControls';
+import { Choice } from './Choice';
 import { MoodTimeField } from './MoodTimeField';
+import { RepeatPicker } from './RepeatPicker';
+import { chooseDate, chooseRepeat, WEEK } from './repeatSchedule';
 import { formatClockTime } from './scheduleFormatting';
 import {
-  alertLabel, alertOptions, frequencyLabels, scheduleDateLabel, scheduleProblem,
+  alertLabel, alertOptions, scheduleDateLabel, scheduleProblem,
   type ActionSchedule, type AlertChoice, type ScheduleKind,
 } from './actionSchedule';
 
-type Panel = 'date' | 'time' | 'frequency' | 'end' | 'alert' | 'zone';
+type Panel = 'date' | 'time' | 'end' | 'alert' | 'zone';
 
-export function ActionScheduleCard({ value, kind, disabled = false, alertsAvailable = true, legacyDetail,
-  onChange, footer }: {
-  value: ActionSchedule; kind: ScheduleKind; disabled?: boolean; alertsAvailable?: boolean;
+const REQUIRED = 'Required';
+
+export function ActionScheduleCard({ value, kind, timeRequired = false, disabled = false, alertsAvailable = true,
+  legacyDetail, onChange, footer }: {
+  value: ActionSchedule; kind: ScheduleKind; timeRequired?: boolean; disabled?: boolean; alertsAvailable?: boolean;
   legacyDetail?: string; onChange: (value: ActionSchedule) => void; footer?: ReactNode;
 }) {
   const [panel, setPanel] = useState<Panel>();
   const issue = scheduleProblem(value, kind);
+  const dateRequired = timeRequired || value.repeat !== null;
   const dateOnlyAlert = value.alert !== 'off' && value.alert !== 'custom' && value.alert !== 'legacy' && !value.time;
   const custom = value.custom ?? { date: '', time: '', time_zone: value.time_zone.trim() };
 
@@ -34,27 +40,27 @@ export function ActionScheduleCard({ value, kind, disabled = false, alertsAvaila
         onPress={() => setPanel(open ? undefined : id)}
         style={({ pressed }) => [styles.row, (pressed || open) && styles.open]}>
         <Text style={styles.label}>{title}</Text>
-        <Text style={styles.value}>{detail}</Text>
+        <Text style={[styles.value, detail === REQUIRED && styles.required]}>{detail}</Text>
         <Text aria-hidden style={styles.chevron}>{open ? '⌄' : '›'}</Text>
       </Pressable>
       {open ? <View style={styles.editor}>{editor}</View> : null}
     </View>;
   }
 
-  function dateEditor(label: string, date: string | null, update: (date: string | null) => void) {
+  function dateEditor(label: string, date: string | null, update: (date: string | null) => void, required = false) {
     return <>
       <SessionDateTimeFields dateOnly dateOptional compactDate dateLabel={label} disabled={disabled}
         schedule={{ date: date ?? '', time: null }} onChange={next => update(next.date || null)} />
-      {date ? <Button label={`Clear ${label.toLowerCase()}`} variant="tertiary" disabled={disabled}
+      {date && !required ? <Button label={`Clear ${label.toLowerCase()}`} variant="tertiary" disabled={disabled}
         onPress={() => update(null)} /> : null}
     </>;
   }
 
-  function timeEditor(label: string, clock: string | null, update: (clock: string | null) => void) {
+  function timeEditor(label: string, clock: string | null, update: (clock: string | null) => void, required = false) {
     return <>
       <MoodTimeField label={label} compact optional value={clock ?? ''} disabled={disabled}
         onChange={next => update(next || null)} />
-      {clock ? <Button label={`Clear ${label.toLowerCase()}`} variant="tertiary" disabled={disabled}
+      {clock && !required ? <Button label={`Clear ${label.toLowerCase()}`} variant="tertiary" disabled={disabled}
         onPress={() => update(null)} /> : null}
     </>;
   }
@@ -72,21 +78,17 @@ export function ActionScheduleCard({ value, kind, disabled = false, alertsAvaila
 
   return <View style={styles.card}>
     <Text accessibilityRole="header" style={styles.heading}>Schedule</Text>
-    {row('date', 'Date', value.date ? scheduleDateLabel(value.date) : 'Optional',
-      dateEditor('Scheduled date', value.date, date => change({ date })))}
-    {row('time', 'Time', value.time ? formatClockTime(value.time) : 'Optional',
-      timeEditor('Scheduled time', value.time, time => change({ time })))}
+    {row('date', 'Date', value.date ? scheduleDateLabel(value.date) : dateRequired ? REQUIRED : 'Optional',
+      dateEditor('Scheduled date', value.date, date => onChange(chooseDate(value, date)), dateRequired))}
+    {row('time', 'Time', value.time ? formatClockTime(value.time) : timeRequired ? REQUIRED : 'Optional',
+      timeEditor('Scheduled time', value.time, time => change({ time }), timeRequired))}
     {<>
       <View style={[styles.divider, styles.repeat]}>
         <ReminderToggle label="Repeat" value={value.repeat !== null} disabled={disabled}
-          onValueChange={repeat => change({ repeat: repeat ? 'daily' : null, end_date: null })} />
+          onValueChange={repeat => onChange(chooseRepeat(value, repeat ? { days: WEEK } : null))} />
       </View>
       {value.repeat ? <>
-        {row('frequency', 'Frequency', frequencyLabels[value.repeat], <View style={styles.choices}>
-          {(Object.keys(frequencyLabels) as (keyof typeof frequencyLabels)[]).map(frequency =>
-            <Choice key={frequency} label={frequencyLabels[frequency]} selected={value.repeat === frequency}
-              disabled={disabled} onPress={() => { change({ repeat: frequency }); setPanel(undefined); }} />)}
-        </View>)}
+        <RepeatPicker value={value} disabled={disabled} onChange={onChange} />
         {row('end', 'End repeat', value.end_date ? scheduleDateLabel(value.end_date) : 'Never',
           dateEditor('End date', value.end_date, end_date => change({ end_date })))}
       </> : null}
@@ -122,16 +124,6 @@ export function ActionScheduleCard({ value, kind, disabled = false, alertsAvaila
   </View>;
 }
 
-function Choice({ label, selected, disabled, onPress }: {
-  label: string; selected: boolean; disabled: boolean; onPress: () => void;
-}) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected, disabled }} disabled={disabled}
-    onPress={onPress} style={({ pressed }) => [styles.choice, (pressed || selected) && styles.selected,
-      disabled && styles.disabled]}>
-    <Text style={[styles.label, selected && styles.selectedLabel]}>{label}</Text>
-  </Pressable>;
-}
-
 const styles = StyleSheet.create({
   card: { backgroundColor: theme.colors.surface, borderRadius: theme.radius.card,
     borderWidth: 1, borderColor: theme.colors.line, overflow: 'hidden' },
@@ -142,15 +134,11 @@ const styles = StyleSheet.create({
   repeat: { paddingHorizontal: theme.spacing.compact },
   label: { ...theme.type.label, color: theme.colors.ink, flexShrink: 1 },
   value: { ...theme.type.secondary, color: theme.colors.muted, flex: 1, flexShrink: 1, textAlign: 'right' },
+  required: { color: theme.colors.accent },
   chevron: { color: theme.colors.accent, fontSize: 18, lineHeight: 20 },
   open: { backgroundColor: theme.colors.background },
   editor: { backgroundColor: theme.colors.background, padding: theme.spacing.compact, gap: theme.spacing.small },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small },
-  choice: { justifyContent: 'center', minHeight: theme.control.target, paddingHorizontal: theme.spacing.compact,
-    borderRadius: theme.radius.small, borderWidth: 1, borderColor: theme.colors.line, maxWidth: '100%' },
-  selected: { backgroundColor: theme.colors.selected, borderColor: theme.colors.lavender },
-  selectedLabel: { color: theme.colors.accent },
-  disabled: { opacity: 0.5 },
   zone: { color: theme.colors.ink, fontSize: 16 },
   feedback: { borderTopWidth: 1, borderTopColor: theme.colors.line, padding: theme.spacing.compact,
     gap: theme.spacing.small },

@@ -1,4 +1,5 @@
 import type { ActionSchedule } from './actionSchedule';
+import { isSuggestedSchedule, type SuggestedSchedule } from './repeatSchedule.ts';
 import type { ActivityOutcome } from './activityTypes';
 
 export type PracticeSettings = {
@@ -9,9 +10,11 @@ export type PracticeSettings = {
 export type PracticeCandidate = Omit<PracticeSettings, 'frequency' | 'reminder_time' | 'reminder_time_zone'> & {
   id: string; type: 'practise_relaxation_breathing'; state: 'review_ready'; actor: 'client';
   frequency: string | null; source_excerpt: string; source_ids: string[];
+  suggested_schedule?: SuggestedSchedule | null;
 };
 export type PracticeAction = {
   schedule?: ActionSchedule;
+  time_required?: boolean;
   id: string; type: 'practise_relaxation_breathing'; state: 'active' | 'paused' | 'superseded';
   recording_id: string; transcript_version: string; candidate_id: string;
   source_ids: string[]; source_excerpt: string; settings: PracticeSettings; created_at: string; revision: number;
@@ -41,7 +44,8 @@ function assignment(v: Record<string, unknown>) {
 export function isPracticeCandidate(v: unknown): v is PracticeCandidate {
   return object(v) && v.type === 'practise_relaxation_breathing' && typeof v.id === 'string' &&
     v.state === 'review_ready' && v.actor === 'client' && assignment(v) && optionalText(v.frequency) &&
-    typeof v.source_excerpt === 'string' && strings(v.source_ids);
+    typeof v.source_excerpt === 'string' && strings(v.source_ids) &&
+    (v.suggested_schedule == null || isSuggestedSchedule(v.suggested_schedule));
 }
 export function isPracticeAction(v: unknown): v is PracticeAction {
   return object(v) && v.type === 'practise_relaxation_breathing' && typeof v.id === 'string' &&

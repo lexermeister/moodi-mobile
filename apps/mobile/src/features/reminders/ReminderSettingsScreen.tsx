@@ -8,6 +8,7 @@ import { theme } from '@/ui/theme';
 import { getReminderPreferences, listActionReminderTargets, listRatingActions, setReminderPreference } from '../actions/actionsApi';
 import { MoodScheduleScreen } from '../actions/MoodScheduleScreen';
 import { isMoodActionEditable } from '../actions/moodSchedule';
+import { scheduleSummary } from '../actions/actionSchedule';
 import { formatActionCadence } from '../actions/scheduleFormatting';
 import { todoTitle } from '../actions/todoTypes';
 import { useFocusedActionData } from '../actions/useFocusedActionData';
@@ -110,7 +111,7 @@ export function ReminderSettingsScreen() {
   function toggle(id: string) { setExpanded(current => current === id ? undefined : id); }
   const actionCount = actions.data?.length ?? 0;
   const moodSummary = preferences?.check_ins === false ? 'Check-in reminders paused' :
-    activeMood?.reminders_enabled ? formatActionCadence(activeMood.settings) :
+    activeMood?.reminders_enabled ? activeMood.schedule ? scheduleSummary({ ...activeMood.schedule, alert: 'off' }) : formatActionCadence(activeMood.settings) :
     activeMood ? 'Reminders off' : checkIns.loading ? undefined : 'No active schedule';
 
   return <Page title="Reminders" back={{ label: 'Back to Me', onPress: () => router.dismissTo('/me'),

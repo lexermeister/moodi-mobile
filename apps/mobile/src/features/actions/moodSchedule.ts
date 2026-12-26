@@ -1,5 +1,6 @@
 import type { ActionSchedule } from './actionSchedule';
 import type { RatingAction, RatingEntry } from './actionTypes';
+import { WEEK, repeatDays } from './repeatSchedule.ts';
 
 const weekdayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -23,16 +24,12 @@ export function dayInZone(instant: Date, timeZone: string) {
 }
 
 export function occursOn(schedule: ActionSchedule, day: ReturnType<typeof dayInZone>) {
-  const { date, repeat, end_date: end } = schedule;
+  const { date, repeat, end_date: end, every_days: every } = schedule;
   if (!date) return true;
   if (!repeat) return day.key === date;
   if (day.key < date || (end && day.key > end)) return false;
-  if (repeat === 'weekdays') return day.weekday < 5;
-  if (repeat === 'weekly') {
-    const first = new Date(`${date}T00:00:00Z`);
-    return (first.getUTCDay() + 6) % 7 === day.weekday;
-  }
-  return true;
+  if (every) return (Date.parse(day.key) - Date.parse(date)) / 86_400_000 % every === 0;
+  return repeatDays(schedule).includes(WEEK[day.weekday]);
 }
 
 export function isMoodActionDue(action: RatingAction, now = new Date()) {
