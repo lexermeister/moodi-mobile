@@ -59,7 +59,14 @@ async function open(browser, name, { seed, width = 390, height = 844, unavailabl
     chat: () => page.getByRole('log', { name: 'Chat with Moodi' }),
     workspace: () => workspace,
     async launch() { await button('Ask Moodi').click(); await input.waitFor(); },
-    async say(message) { await input.fill(message); await input.press('Enter'); },
+    // The buttons go as soon as one is tapped. Moodi has answered only when this is gone too.
+    answered: () => page.getByRole('status', { name: 'Moodi is replying' }).waitFor({ state: 'detached' }),
+    // Enter does nothing while Moodi replies, and the words stay in the box. A person sees that Send is off and waits.
+    async say(message) {
+      await input.fill(message);
+      await page.getByRole('button', { name: 'Send', exact: true, disabled: false }).waitFor();
+      await input.press('Enter');
+    },
     api: async path => {
       const response = await context.request.get(`${origin}/api${path}`, { headers: { 'X-Moodi-Workspace': workspace } });
       assert.ok(response.ok(), `${path} ${response.status()}`);
@@ -188,7 +195,7 @@ const flows = {
   // The messages from the live demo: every score is kept, the right action is found, and only Save writes anything.
   async maya(browser) {
     const app = await open(browser, 'maya', { seed: { actions: ['mood_energy', 'request', 'activity'] } });
-    const { page, button, ids } = app;
+    const { page, button, input, ids } = app;
     const entries = async () => (await app.api(`/actions/${ids.mood_energy}/entries`)).entries.filter(item => item.status === 'confirmed');
     const attempts = async () => (await app.api(`/actions/${ids.activity}/activity-attempts`)).attempts;
     const request = async () => (await app.api('/actions?include_todos=true')).actions.find(item => item.id === ids.request);
@@ -226,12 +233,29 @@ const flows = {
     await app.draft('Take a five-minute walk').getByText('2 min', { exact: true }).waitFor();
     assert.deepEqual(await attempts(), []);
     await app.shot('walk-draft');
+    // They say no, change their mind and report it again before Moodi has answered the no.
+    let refused, answer;
+    const asked = new Promise(done => { refused = done; });
+    const held = new Promise(done => { answer = done; });
+    await page.route(/\/wave\/[0-9a-f-]+$/, async route => { refused(); await held; return route.continue(); });
     await button('Don’t save').click();
-    await button('Save').waitFor({ state: 'detached' });
-    assert.deepEqual(await attempts(), []);
+    await asked;
+    const sent = app.posts.length;
+    await input.fill(walk);
+    await input.press('Enter');
+    assert.equal(await input.inputValue(), walk, 'Words typed during a reply stay in the box');
+    setTimeout(answer, 200);
     await app.say(walk);
-    await button('Save').click();
-    await button(/^Take a five-minute walk\. Partly completed · 2 min · Today\. View$/).click();
+    await button('Save').waitFor();
+    await app.chat().getByText('Of course. I’ll leave it unlogged.', { exact: true }).waitFor();
+    assert.equal(app.posts.length, sent + 1, 'The second report is sent once, after the answer');
+    assert.deepEqual(await attempts(), [], 'A new report is a new draft, not a yes to the old one');
+    await button('Save').dblclick();
+    const logged = button(/^Take a five-minute walk\. Partly completed · 2 min · Today\. View$/);
+    await logged.waitFor();
+    assert.equal(app.posts.length, sent + 2);
+    await page.evaluate(() => getSelection().removeAllRanges());
+    await logged.click();
     await page.getByRole('heading', { name: 'Activity check-in' }).waitFor();
     assert.equal((await attempts()).length, 1);
     await button(/^Done viewing/).click();
@@ -611,6 +635,7 @@ const flows = {
     await app.shot('outcome');
     await button('Don’t log it').click();
     await button('Finished').waitFor({ state: 'detached' });
+    await app.answered();
     assert.deepEqual((await app.api(`/actions/${ids.activity}/activity-attempts`)).attempts, []);
     // The same activity from the tools: its question comes into view, not behind the menu.
     await button('Open tools').click();
@@ -619,6 +644,7 @@ const flows = {
     await button('Open tools').waitFor();
     await button('Don’t log it').click();
     await button('Finished').waitFor({ state: 'detached' });
+    await app.answered();
     await button('Minimize Moodi').click();
     await button(/^Take a five-minute walk/).click();
     await button('Finished').click();
