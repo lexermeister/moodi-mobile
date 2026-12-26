@@ -5,6 +5,8 @@ const decisions = {
   summarize_wave_activity: 'Summarize the activity note',
   summarize_wave_practice: 'Summarize the breathing notes',
   read_wave_reminders: 'Check reminders',
+  read_wave_memory: 'Look through saved records',
+  show_wave_memory: 'Show saved records',
   show_wave_actions: 'Show open and finished actions',
   complete_wave_action: 'Record the outcome',
   log_wave_mood: 'Start mood check-in',
@@ -52,6 +54,7 @@ const outcomes = {
   wave_reminder_opened: 'Reminder opened', wave_one_match: 'One matching action',
   wave_multiple_matches: 'Several matching actions',
   wave_actions_found: 'Actions checked', wave_no_match: 'No matching action', wave_reminders_found: 'Reminders checked',
+  wave_memory_found: 'Saved records found', wave_memory_empty: 'Nothing saved fits',
   wave_already_saved: 'Already saved or unavailable', wave_saved: 'Saved',
   wave_opened: 'Ready to open', wave_clarification_pending: 'Waiting for clarification',
   wave_mood_consent_pending: 'Waiting for permission to record mood',
@@ -150,6 +153,7 @@ function observation(event: TraceEvent, tool?: string) {
     if (outcome === 'wave_actions_found' || outcome === 'wave_reminders_found') {
       return `${event.count} ${event.count === 1 ? 'action' : 'actions'} checked`;
     }
+    if (outcome === 'wave_memory_found') return `${event.count} saved ${event.count === 1 ? 'record' : 'records'}`;
     if (outcome === 'wave_multiple_matches') return `${event.count} matching actions`;
   }
   if (outcome === 'limited_ratings') return event.count === 1 ? 'Only one rated day' : 'Too few days to compare';

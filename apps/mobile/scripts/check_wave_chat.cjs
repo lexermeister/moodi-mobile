@@ -331,6 +331,179 @@ const flows = {
     return app;
   },
 
+  // A later chat can bring back what was saved, as it reads now, and nothing that was only said or deleted.
+  async recall(browser) {
+    const app = await open(browser, 'recall', { seed: { actions: ['mood', 'activity'] } });
+    const { page, button } = app;
+    const ask = async (question, answer) => {
+      await page.goto(origin + '/moodi'); // A reload starts a new chat with no earlier messages.
+      await app.launch();
+      await app.say(question);
+      await app.chat().getByText(answer).waitFor();
+      assert.deepEqual(app.posts.at(-1).history, []);
+    };
+    const missing = /^I couldn’t find that in what you’ve saved\./;
+    await app.launch();
+    await app.say('I just had a fight with my boyfriend.');
+    await button('Just sharing').click();
+    await app.chat().getByText('Of course. I haven’t saved anything.').waitFor();
+    await app.say('Can you note that we argued about the trip?');
+    await button('Save').click();
+    await button('Note saved. Today. View').waitFor();
+
+    await ask('What did I say about my boyfriend?', missing);
+    await ask('What did I say about the trip?', /^Here’s what I found in what you’ve saved\.\s+Your note · \w+ \d+\s+• we argued about the trip$/);
+    assert.deepEqual(await app.replies().catch(() => []), []);
+    await app.fits('found'); await app.shot('found');
+    await ask('What did we agree about the walk?', /In your plan now\s+• Take a five-minute walk/);
+    await app.fits('plan'); await app.shot('plan');
+
+    const [note] = (await app.api('/journey-notes')).notes;
+    const response = await app.context.request.delete(`${origin}/api/journey-notes/${note.id}`,
+      { headers: { 'X-Moodi-Workspace': app.workspace(), Origin: origin } });
+    assert.equal(response.status(), 204);
+    await ask('What did I say about the trip?', missing);
+    await app.fits('missing'); await app.shot('missing');
+    return app;
+  },
+
+  // Records that change while the chat is open. What was shown stays on screen, a follow-up reads what is true now,
+  // and nothing Moodi showed or worded from a record goes back to it.
+  async recallChanges(browser) {
+    const app = await open(browser, 'recall-changes', { seed: { actions: ['mood'] } });
+    const { button } = app;
+    const headers = { 'X-Moodi-Workspace': app.workspace(), Origin: origin };
+    const notes = `${origin}/api/journey-notes/`;
+    const keep = async words => {
+      await app.say(`Can you note that ${words}?`);
+      await button('Save').click();
+      await button('Note saved. Today. View').waitFor();
+      return (await app.api('/journey-notes')).notes.find(note => note.text === words);
+    };
+    const sent = () => JSON.stringify(app.posts.at(-1).history);
+    await app.launch();
+    const first = await keep('we argued about the trip');
+    await app.page.goto(origin + '/moodi');
+    await app.launch();
+
+    await app.say('What did I say about the trip?');
+    await app.chat().getByText(/• we argued about the trip$/).waitFor();
+    const edited = await app.context.request.put(notes + first.id, { headers, data: { text: 'we made up on the way home', expected_revision: first.revision } });
+    assert.equal(edited.status(), 200);
+    await app.say('When was that?');
+    await app.chat().getByText(/• we made up on the way home$/).waitFor();
+    assert.equal(await app.chat().getByText(/we argued about the trip/).count(), 1, 'What was shown stays as it was');
+    assert.deepEqual(app.posts.at(-1).history.at(-1), { role: 'assistant', text: 'Moodi used saved records here.' });
+    assert.doesNotMatch(sent(), /argued|made up/);
+    await app.fits('edited'); await app.shot('edited');
+
+    await app.say('Was I too harsh on the way home?');
+    await app.chat().getByText('You wrote: we made up on the way home.').waitFor();
+    await app.say('Hello there');
+    await app.chat().getByText('Thanks for telling me. I’m here to listen.').waitFor();
+    assert.doesNotMatch(sent(), /argued|made up/);
+
+    await app.say('What did I say about the way home?');
+    await app.chat().getByText(/• we made up on the way home$/).nth(1).waitFor();
+    assert.equal((await app.context.request.delete(notes + first.id, { headers })).status(), 204);
+    await app.say('When was that?');
+    await app.chat().getByText('What I found then has since been changed or deleted.').waitFor();
+    assert.doesNotMatch(sent(), /made up/);
+    await app.fits('deleted'); await app.shot('deleted');
+    await app.say('What did I say about the way home?');
+    await app.chat().getByText(/^I couldn’t find that in what you’ve saved\./).waitFor();
+    return app;
+  },
+
+  // The chat that went wrong in the final live check: the deleted note was replaced by an unrelated practice.
+  // The fixture's planner refuses both follow-ups, so they only work when no model is asked.
+  async recallSleep(browser) {
+    const app = await open(browser, 'recall-sleep', { seed: { actions: ['mood', 'practice'] } });
+    const { button, page } = app;
+    const headers = { 'X-Moodi-Workspace': app.workspace(), Origin: origin };
+    const notes = `${origin}/api/journey-notes/`;
+    const words = 'reading on paper in the kitchen made me drowsy after an hour of lying awake';
+    const edited = 'reading a paperback in the hallway made me sleepy after an hour awake';
+    await app.launch();
+    await app.say(`Can you note that ${words}?`);
+    await button('Save').click();
+    await button('Note saved. Today. View').waitFor();
+    const [note] = (await app.api('/journey-notes')).notes;
+    await page.goto(origin + '/moodi');
+    await app.launch();
+
+    await app.say('Can you bring back that thing that helped when I couldn’t fall asleep?');
+    await app.chat().getByText(new RegExp(`^Here’s the closest I found in what you’ve saved\\.[^•]+• ${words}$`)).waitFor();
+    assert.equal((await app.context.request.put(notes + note.id,
+      { headers, data: { text: edited, expected_revision: note.revision } })).status(), 200);
+    await app.say('When was that?');
+    await app.chat().getByText(new RegExp(`^Here’s what I found in what you’ve saved\\.\\s+Your note · \\w+ \\d+\\s+• ${edited}$`)).waitFor();
+    await app.fits('edited'); await app.shot('edited');
+
+    assert.equal((await app.context.request.delete(notes + note.id, { headers })).status(), 204);
+    await app.say('Can you show me that again?');
+    await app.chat().getByText('What I found then has since been changed or deleted.').waitFor();
+    await app.say('What else?');
+    await app.chat().getByText('That’s everything I found about that in what you’ve saved.').waitFor();
+    assert.equal(await app.chat().getByText(/breathing/i).count(), 0, 'Nothing stands in for the deleted note');
+    assert.doesNotMatch(JSON.stringify(app.posts.at(-1).history), /kitchen|hallway/);
+    await app.fits('deleted'); await app.shot('deleted');
+    return app;
+  },
+
+  // A session deleted on this device is no longer brought up, in this chat or a later one.
+  async recallDeletedSession(browser) {
+    const app = await open(browser, 'recall-deleted-session');
+    const { page, button } = app;
+    const headers = { 'X-Moodi-Workspace': app.workspace(), Origin: origin };
+    const question = 'What did my therapist and I agree about the garden?';
+    const saved = page.waitForResponse(response => response.url().endsWith('/api/demo/transcripts'));
+    await app.launch();
+    await button('Open tools').click();
+    await button('Use a sample session, Demo only').click();
+    await button(/Low mood and behavioral activation/).click();
+    const { recording_id: id } = await (await saved).json();
+    await button('Review summary draft').waitFor();
+    const draft = await app.api(`/recordings/${id}/insights`);
+    const lines = draft.result.sections.flatMap(section => section.bullets);
+    const items = lines.map((line, index) => index
+      ? { item_id: line.item_id, disposition: 'retained', displayed_text: line.text }
+      : { item_id: line.item_id, disposition: 'edited', displayed_text: 'We talked about the garden.' });
+    const review = await app.context.request.put(`${origin}/api/recordings/${id}/insights/review`,
+      { headers, data: { draft_id: draft.draft_id, source_version: draft.source_version, items } });
+    assert.equal(review.status(), 200, await review.text());
+    await app.say(question);
+    await app.chat().getByText(/• We talked about the garden\.?$/).waitFor();
+
+    await button('Review summary draft').click();
+    await page.waitForURL(/\/session\//);
+    const remove = async () => {
+      page.once('dialog', dialog => dialog.accept());
+      await button('Delete demo session').click();
+    };
+    await button('Session options').click();
+    await page.route(/\/api\/recordings\/[0-9a-f-]+$/, route => route.abort());
+    await remove();
+    await page.getByRole('alert').getByText('Moodi couldn’t be reached. Nothing was deleted. Please try again.').waitFor();
+    await app.shot('offline');
+    await page.unroute(/\/api\/recordings\/[0-9a-f-]+$/);
+    await remove();
+    await button('Delete demo session').waitFor({ state: 'detached' });
+
+    await button('Back to Moodi').click();
+    await button('Demo only · Close transcripts').click();
+    await app.input.waitFor();
+    await app.say('When was that?');
+    await app.chat().getByText('What I found then has since been changed or deleted.').waitFor();
+    assert.doesNotMatch(JSON.stringify(app.posts.at(-1).history), /We talked about the garden/);
+    await page.goto(origin + '/moodi');
+    await app.launch();
+    await app.say(question);
+    await app.chat().getByText(/^I couldn’t find that in what you’ve saved\./).waitFor();
+    await app.fits('gone'); await app.shot('gone');
+    return app;
+  },
+
   // Activity, To-do and practice reports, with candidates only from real actions.
   async actions(browser) {
     const app = await open(browser, 'actions', { width: 430, height: 932, seed: { actions: ['activity', 'practice', 'todo'] } });

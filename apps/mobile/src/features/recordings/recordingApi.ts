@@ -2,6 +2,7 @@ import { workspaceApiUrl, moodiFetch } from '../demo/workspaceSession';
 import type { DemoTranscriptCase } from './demoTranscripts';
 import { resetActionReads } from '../actions/actionReadCache';
 import { isPreSessionBrief, type BriefEdits, type PreSessionBrief } from '../journey/preSessionBrief';
+import { deleteRecordingRequest } from './deleteRecordingApi';
 import { restartDemoRequest } from './demoResetApi';
 import { AudioUploadError, SavedAudioUnavailableError } from './audioUploadError';
 import { noSpeechDetail } from './recordingRecovery';
@@ -100,6 +101,10 @@ function isUploadResponse(value: unknown): value is UploadRecordingResponse {
     typeof response.size_bytes === 'number' &&
     response.status === 'saved'
   );
+}
+
+export function deleteBackendRecording(id: string): Promise<void> {
+  return deleteRecordingRequest(getApiUrl(), id, moodiFetch);
 }
 
 export async function restartDemoBackend(): Promise<void> {

@@ -17,6 +17,7 @@ import { canUseDemoTranscripts, type DemoTranscriptCase } from './demoTranscript
 import { clearPreSessionNote } from '../journey/preSessionNoteStorage';
 
 import {
+  deleteBackendRecording,
   generateSessionInsights,
   getSavedSessionInsights,
   getSessionInsightsReview,
@@ -537,6 +538,8 @@ export function useRecordingLibrary() {
         if (playingId === recording.id) {
           await stopPlayback();
         }
+        // The server goes first. If it cannot be told, the session stays here and can be deleted again.
+        if (!isPrivateSession() && recording.backendRecordingId) await deleteBackendRecording(recording.backendRecordingId);
         await deletePersistedRecording(recording);
         setRecordings((current) => current.filter((item) => item.id !== recording.id));
         setFinishedRecordingId(current => current === recording.id ? null : current);
