@@ -41,15 +41,16 @@ export function demoTime(date: Date) {
  * The next thing to do, in the order the story runs. A control is offered only when the server would accept it:
  * nothing moves before the person has reviewed Maya's actions, and nothing moves under an open check-in.
  */
-export function demoStep(cycle: DemoCycle, { summarizing = false, checkInOpen = false } = {}): DemoStep {
+export function demoStep(cycle: DemoCycle, { summarizing = false, checkInOpen = false, ownRecording = false } = {}): DemoStep {
   const upcoming = cycle.next_reminder;
   const move = (ready: boolean): DemoStep['actions'] => [
     { id: 'advance', label: 'Next reminder', ready: ready && Boolean(upcoming) },
     { id: 'simulate', label: 'Simulate the week', ready },
   ];
-  switch (cycle.stage) {
+  // A recording can be on this device before the server has it.
+  switch (ownRecording ? 'own_recording' : cycle.stage) {
     case 'own_recording':
-      return { text: 'These controls only work with sample sessions. Start over to use them.', actions: [] };
+      return { text: 'This workspace has a session of your own, so its time stays real. Start over to use these controls.', actions: [] };
     case 'no_session':
       return { text: 'Load Maya’s fictional session. Moodi writes the summary from its transcript.',
         actions: [{ id: 'load', label: 'Load Maya’s session', ready: true }] };
@@ -62,7 +63,7 @@ export function demoStep(cycle: DemoCycle, { summarizing = false, checkInOpen = 
         : cycle.reminders_available ? 'None of Maya’s actions has a reminder coming up.'
           : 'Reminders are turned off on this server.', actions: move(true) };
     case 'week_done':
-      return { text: 'A week has passed, and Maya’s next session is today.',
+      return { text: 'A simulated week has passed. Maya’s next session is today.',
         actions: [{ id: 'prepare', label: 'Prepare for the session', ready: !checkInOpen }] };
   }
 }

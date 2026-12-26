@@ -104,6 +104,8 @@ async function loadSession(app) {
   await app.button('Review summary draft').waitFor();
 }
 
+const demoReminder = 'The demo turned this reminder on. You can change it.';
+
 async function reviewPlan(app, { todoTime = '10:30' } = {}) {
   const { page, button } = app;
   const row = name => button(name).textContent();
@@ -118,6 +120,8 @@ async function reviewPlan(app, { todoTime = '10:30' } = {}) {
   assert.match(await row('Remind me'), /At scheduled time/);
   assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 7);
   await app.shot('mood-prefilled');
+  await page.getByText(demoReminder).scrollIntoViewIfNeeded();
+  await app.shot('mood-reminder-from-demo');
   await button('Add to my actions').click();
 
   await button('Review Practice breathing').click();
@@ -126,6 +130,7 @@ async function reviewPlan(app, { todoTime = '10:30' } = {}) {
   assert.match(await row('Time'), /8:00\sAM/);
   assert.match(await row('Remind me'), /At scheduled time/);
   assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 3);
+  await page.getByText(demoReminder).waitFor();
   await app.shot('breathing-prefilled');
   await button('Add to my actions').click();
 
@@ -134,6 +139,7 @@ async function reviewPlan(app, { todoTime = '10:30' } = {}) {
   assert.match(await row('Date'), new RegExp(short(todoDay)));
   assert.match(await row('Time'), /Optional/, 'Maya named a day and no time');
   assert.match(await row('Remind me'), /Off/);
+  assert.equal(await page.getByText(demoReminder).count(), 0, 'The demo sets nothing here');
   await app.shot('todo-no-time');
   if (todoTime) {
     await button('Time').click();
@@ -162,14 +168,14 @@ async function records(app) {
 }
 
 /** The presenter's own check-in, by replying to the reminder. */
-async function logMood(app) {
+async function logMood(app, note = 'Lunch outside helped') {
   const { page, button } = app;
   await app.banner.locator('.moodi-reminder-open').click();
   await button('Check in').waitFor();
   assert.equal(await page.getByRole('heading', { name: 'Your session summary is ready' }).count(), 0, 'The reviewed summary is old news');
   await app.shot('wave-from-reminder');
   const input = page.getByRole('textbox', { name: 'Message Moodi' });
-  await input.fill('About a five. Lunch outside helped.');
+  await input.fill(`About a five. ${note}.`);
   await input.press('Enter');
   await page.getByText('Today · Not saved yet').waitFor();
   await app.shot('wave-draft');
@@ -264,7 +270,9 @@ const flows = {
     await app.shot('brief');
     await share.scrollIntoViewIfNeeded();
     await app.shot('brief-end');
+    assert.equal(await page.getByText('Try sharing a fictional report').count(), 0, 'One report to share, and it is this one');
     await share.click();
+    await page.getByText(/made only from Maya’s fictional script/).waitFor();
     await app.shot('share-report');
     await button('Confirm and create link').click();
     await button('Copy report link').click();
@@ -292,6 +300,66 @@ const flows = {
     await report.goto(link);
     await report.getByText(/no longer available|isn’t available|unavailable/i).first().waitFor();
     await reader.close();
+    return app;
+  },
+
+  // A visitor writes something of their own. It shapes their report, stays out of every link, and time goes back to real
+  // before they can record.
+  async own(browser) {
+    const app = await open(browser, 'own');
+    const { page, button, control } = app;
+    const secret = 'Priya Raman at Northgate Clinic called about my diagnosis';
+    await loadSession(app);
+    await reviewPlan(app);
+    await next(app, 'Time for your check-in');
+    await logMood(app, secret);
+    await simulate(app);
+    await control('Prepare for the session').click();
+    await page.getByText(new RegExp(`You wrote “${secret}”`)).waitFor();
+    await page.getByText(/uses something you entered or changed, so it stays in Moodi/).waitFor();
+    assert.equal(await button('Share with therapist').count(), 0, 'Their report has no link to offer');
+    await button('View fictional report').scrollIntoViewIfNeeded();
+    await app.shot('stays-in-moodi');
+
+    // The labelled sample is there instead, and has nothing of theirs in it.
+    await button('View fictional report').click();
+    await page.getByText('Fictional report', { exact: true }).first().waitFor();
+    assert.equal(await page.getByText(/Priya|Northgate/).count(), 0);
+    await button('Share with therapist').click();
+    await button('Confirm and create link').click();
+    await button('Copy report link').click();
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    const reader = await browser.newContext({ viewport: { width: 900, height: 1100 }, locale: 'en-US', timezoneId: zone, serviceWorkers: 'block' });
+    const report = await reader.newPage();
+    const [answer] = await Promise.all([report.waitForResponse(/\/pre-session-report\/snapshot$/), report.goto(link)]);
+    await report.getByText(/Fictional, patient-reviewed report/).waitFor();
+    assert.doesNotMatch(await answer.text() + await report.locator('body').innerText(), /Priya|Northgate|diagnosis/);
+    await reader.close();
+    await button('Close report sharing').click();
+    await button('Back to your brief').click();
+    await page.getByText(/so it stays in Moodi/).waitFor();
+
+    // Demo time can't touch a real session: recording asks for a new workspace, which is on today's date.
+    const record = async () => {
+      await button('Ask Moodi').click();
+      await button('Open tools').click();
+      await button('Record a session').last().click();
+    };
+    await record();
+    await page.getByRole('heading', { name: 'Start over to record your own session' }).waitFor();
+    assert.equal(await button('Start recording').count(), 0);
+    assert.equal(await page.getByRole('checkbox', { name: 'Everyone agrees to be recorded' }).count(), 0);
+    await app.shot('no-recording-on-demo-time');
+    const before = app.workspace();
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('.moodi-phone-app').getByRole('button', { name: 'Start over', exact: true }).click();
+    await app.panel.getByText('Real time').waitFor();
+    assert.notEqual(app.workspace(), before);
+    await page.waitForURL(origin + '/moodi');
+    await record();
+    await button('Start recording').waitFor();
+    assert.equal(await page.getByText('Start over to record your own session').count(), 0);
+    await app.shot('recording-on-real-time');
     return app;
   },
 

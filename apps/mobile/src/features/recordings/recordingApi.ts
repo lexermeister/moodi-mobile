@@ -147,7 +147,7 @@ export async function uploadRecording(uri: string, details?: { sessionDate: stri
     const result = await uploadAudioFile(uri, `${getApiUrl()}/recordings`, controller.signal, details);
 
     if (result.status < 200 || result.status >= 300) {
-      const UploadError = [400, 413, 415, 422].includes(result.status) ? RecordingUploadRejectedError : MoodiApiError;
+      const UploadError = [400, 409, 413, 415, 422].includes(result.status) ? RecordingUploadRejectedError : MoodiApiError;
       throw new UploadError(
         errorMessage(result.body, 'The recording could not be uploaded.'),
         result.status,

@@ -1,3 +1,4 @@
+import { appClockOffset } from '../demo/appClock';
 import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
 import {
   RecordingPresets,
@@ -367,6 +368,8 @@ export function useRecordingLibrary() {
   const startRecording = useCallback(async (consentConfirmed: boolean) => {
     if (
       consentConfirmed !== true ||
+      // The server refuses it too. Stopping here means nobody records a session that can't be saved.
+      appClockOffset() !== 0 ||
       busyRef.current ||
       resettingDemoRef.current ||
       playbackBusyRef.current ||

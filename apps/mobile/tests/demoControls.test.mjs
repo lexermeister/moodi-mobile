@@ -52,6 +52,11 @@ test('time can only move after the plan is reviewed and with no check-in open', 
   assert.deepEqual(ready(demoStep(cycle(), { checkInOpen: true })), { advance: false, simulate: false });
   assert.deepEqual(ready(demoStep(cycle({ stage: 'week_done' }))), { prepare: true });
   assert.deepEqual(demoStep(cycle({ stage: 'own_recording' })).actions, [], 'A real recording has no demo controls');
+  for (const stage of ['no_session', 'ready', 'week_done']) {
+    const step = demoStep(cycle({ stage }), { ownRecording: true });
+    assert.deepEqual(step.actions, [], 'Nor has one the server doesn’t have yet');
+    assert.match(step.text, /time stays real/);
+  }
 });
 
 test('the week can still be simulated when no reminder is coming', () => {

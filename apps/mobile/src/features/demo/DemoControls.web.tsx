@@ -60,6 +60,7 @@ function DemoPanel({ wide }: { wide: boolean }) {
   const running = useRef(false);
   const sample = library.recordings.find(item => item.demoCase && item.backendRecordingId === cycle.recording_id);
   const step = demoStep(cycle, {
+    ownRecording: library.recordings.some(item => !item.demoCase),
     summarizing: Boolean(sample && recordingHandoffState(sample) === 'processing'),
     checkInOpen: Boolean(panel.moodSession || panel.practiceSession || panel.activityActionId || panel.todoAction ||
       panel.moodOpening || panel.waveConversation.busy),
@@ -140,7 +141,7 @@ function DemoPanel({ wide }: { wide: boolean }) {
     </button>)}
     <p role="status" className={result?.failed ? 'moodi-demo-error' : 'moodi-demo-result'}>{result?.text}</p>
     <footer>
-      <span>Fictional data, this workspace only</span>
+      <span>Fictional demo, this workspace only</span>
       <button type="button" className="moodi-demo-link" disabled={blocked} onClick={confirmReset}>
         {resetting ? 'Starting over…' : 'Start over'}
       </button>

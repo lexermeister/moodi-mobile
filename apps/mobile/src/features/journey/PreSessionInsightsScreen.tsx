@@ -40,10 +40,12 @@ export function PreSessionInsightsScreen() {
     !scheduled && !dismissedSchedule;
   const sampleRecordingId = !isPrivateSession() && workspacesEnabled() && latest?.demoCase
     ? latest.backendRecordingId : undefined;
-  // Maya's finished week has a report of its own to share, so the canned one steps aside.
+  // Maya's finished week has a report of its own to share, so the canned one steps aside, unless hers has to stay private.
   const demoCycle = useDemoCycle();
   const demoWeek = !!sampleRecordingId && demoCycle?.stage === 'week_done' && demoCycle.recording_id === sampleRecordingId;
-  const showingSample = scheduled && viewingSample && !!sampleRecordingId && !demoWeek;
+  const [demoReportPrivate, setDemoReportPrivate] = useState(false);
+  const offersSample = !!sampleRecordingId && (!demoWeek || demoReportPrivate);
+  const showingSample = scheduled && viewingSample && offersSample;
   return <Page>
     {!showingSample ? <View style={styles.header}>
       <Pressable accessibilityRole="button" accessibilityLabel="Back to Journey"
@@ -65,9 +67,10 @@ export function PreSessionInsightsScreen() {
       ? <ActivityIndicator accessibilityLabel="Loading sessions" color={theme.colors.accent} />
       : scheduled ? <>
         {!showingSample ? <BriefContent key={`${latest?.id ?? 'new'}:${latest?.backendRecordingId ?? ''}`} noteKey={latest?.id ?? 'new'}
-          recordingId={latest?.backendRecordingId ?? null} startedAt={latest?.createdAt ?? null} autoGenerate={fromWave === '1'} demoWeek={demoWeek} /> : null}
+          recordingId={latest?.backendRecordingId ?? null} startedAt={latest?.createdAt ?? null} autoGenerate={fromWave === '1'}
+          onDemoReportPrivate={demoWeek ? setDemoReportPrivate : undefined} /> : null}
         {!showingSample ? <SessionNotes since={latest ? calendarDateValue(sessionDate(latest)) : null} /> : null}
-        {sampleRecordingId && !demoWeek ? <PreSessionSamplePreview key={sampleRecordingId} recordingId={sampleRecordingId}
+        {sampleRecordingId && offersSample ? <PreSessionSamplePreview key={sampleRecordingId} recordingId={sampleRecordingId}
           open={viewingSample} onOpenChange={setViewingSample} /> : null}
       </> : <Card>
         <Text accessibilityRole="header" style={typography.heading}>No upcoming session</Text>
@@ -97,8 +100,10 @@ function NextSessionDate({ schedule, onEdit }: { schedule: UpcomingSessionSchedu
   </View>;
 }
 
-function BriefContent({ noteKey, recordingId, startedAt, autoGenerate, demoWeek }: {
-  noteKey: string; recordingId: string | null; startedAt: string | null; autoGenerate: boolean; demoWeek: boolean;
+function BriefContent({ noteKey, recordingId, startedAt, autoGenerate, onDemoReportPrivate }: {
+  noteKey: string; recordingId: string | null; startedAt: string | null; autoGenerate: boolean;
+  /** Set once Maya's week is over. Told whether her report has to stay in Moodi. */
+  onDemoReportPrivate?: (value: boolean) => void;
 }) {
   const [brief, setBrief] = useState<PreSessionBrief | null>(null);
   const briefId = brief?.brief_id;
@@ -241,7 +246,8 @@ function BriefContent({ noteKey, recordingId, startedAt, autoGenerate, demoWeek 
             throw cause;
           }
         }} /> : null}
-      {demoWeek && recordingId && startedAt && briefId && revision ? <DemoReportShare key={`${briefId}:${revision}`}
+      {onDemoReportPrivate && recordingId && startedAt && briefId && revision ? <DemoReportShare key={`${briefId}:${revision}`}
+        onPrivate={onDemoReportPrivate}
         report={{ recording_id: recordingId, session_started_at: startedAt, brief_id: briefId, expected_revision: revision }} /> : null}
     </>}
     {noteError ? <Text accessibilityRole="alert" style={typography.error}>{noteError}</Text> : null}

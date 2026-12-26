@@ -38,6 +38,7 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
   const hasSource = Boolean(recordingId && draftId && sourceVersion);
   const [editedMeasurements, setEditedMeasurements] = useState<MoodMeasurement[]>();
   const [schedule, setSchedule] = useState(() => withAskedReminder(initialMoodSchedule(candidate), asksForReminder));
+  const [demoReminder] = useState(asksForReminder && schedule.alert === 'at');
   const [status, setStatus] = useState<RecordMoodSessionState>(hasSource ? 'loading' : 'error');
   const [existing, setExisting] = useState<RatingAction | null>(null);
   const [error, setError] = useState<string | null>(hasSource ? null : 'Refresh this session summary before setting up the action.');
@@ -166,7 +167,7 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
       </View> : null}
       {!linked && status === 'needs_setup' ? <ActionScheduleCard kind="record_mood" value={schedule} timeRequired={timeRequired}
         disabled={busy} alertsAvailable={candidate.configuration?.input_kind === 'numeric_0_10'}
-        onChange={value => { setSchedule(value); setError(null); }} /> : null}
+        onChange={value => { setSchedule(value); setError(null); }} demoReminder={demoReminder} /> : null}
       {!layout && status !== 'error' ? <View style={styles.buttons}>
         <Pressable accessibilityRole="button" accessibilityLabel="Activate Record mood action"
           disabled={busy || !canSave} onPress={() => void submit('activate')}

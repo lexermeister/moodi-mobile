@@ -13,6 +13,7 @@ type Account = {
 
 let account: Account | undefined;
 let leaving = false;
+let startingOver = false;
 let inspectorAvailable = false;
 const writeListeners = new Set<() => void>();
 
@@ -160,7 +161,7 @@ export async function moodiFetch(url: RequestInfo | URL, init?: RequestInit): Pr
     if (showRun) window.dispatchEvent(new Event('moodi:agent-update'));
   });
   if (response.headers.get('X-Moodi-Workspace-Changed') === '1') {
-    window.location.reload();
+    if (!startingOver) window.location.reload();
     throw new Error('Your workspace changed. Reopening the demo.');
   }
   if (agentInspectorEnabled() && response.ok && init?.method === 'PUT' &&
@@ -170,6 +171,12 @@ export async function moodiFetch(url: RequestInfo | URL, init?: RequestInit): Pr
   if (response.ok && init?.method && init.method !== 'GET') writeListeners.forEach(listener => listener());
   return response;
 }
+
+/**
+ * Starting over clears the workspace and then opens Home. A request sent in between hears that the workspace changed, and
+ * reloading the current page then would replace that visit to Home.
+ */
+export function setStartingOver(value: boolean) { startingOver = value; }
 
 export function finishWorkspaceReset() {
   if (!workspacesEnabled() || account) return;

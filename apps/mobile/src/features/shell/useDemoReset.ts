@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert } from '@/ui/alert';
-import { finishWorkspaceReset, workspacesEnabled } from '../demo/workspaceSession';
+import { finishWorkspaceReset, setStartingOver, workspacesEnabled } from '../demo/workspaceSession';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { useMoodiPanel } from './MoodiPanel';
 
@@ -14,6 +14,7 @@ export function useDemoReset() {
 
   async function restart() {
     setBusy(true);
+    setStartingOver(true);
     try {
       await library.restartDemo();
       if (workspacesEnabled()) {
@@ -24,6 +25,7 @@ export function useDemoReset() {
       router.navigate('/moodi');
       Alert.alert('Demo restarted', 'Sessions, actions, mood entries, and recordings have been cleared.');
     } catch (error) {
+      setStartingOver(false);
       Alert.alert('Could not restart demo', error instanceof Error ? error.message : 'Please try again.');
     } finally {
       setBusy(false);
