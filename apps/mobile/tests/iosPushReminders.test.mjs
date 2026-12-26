@@ -15,9 +15,17 @@ const stubs = {
     export const requestPermissionsAsync = async () => { throw new Error('Never ask from a test'); };
     export const scheduleNotificationAsync = async request => { state.scheduled.push(request); };
     export const setNotificationHandler = handler => { state.handler = handler; };
+    export const DEFAULT_ACTION_IDENTIFIER = 'default';
+    export const addNotificationResponseReceivedListener = tapped => {
+      state.tapped = tapped;
+      return { remove() { state.tapped = undefined; } };
+    };
+    export const getLastNotificationResponse = () => state.last;
+    export const clearLastNotificationResponse = () => { state.last = undefined; };
+    export const addPushTokenListener = () => ({ remove() {} });
   `),
-  'react-native': module(`export const AppState = { currentState: 'active' };`),
-  '../actions/actionReadCache': module(`export const getActionResetVersion = () => 0;`),
+  'react-native': module(`export const AppState = { currentState: 'active', addEventListener: () => ({ remove() {} }) };`),
+  '../actions/actionReadCache': module(`export const workspace = { version: 0 }; export const getActionResetVersion = () => workspace.version;`),
   '../actions/actionsApi': module(`
     export const device = { details: false };
     export const getPushDevice = async () => {
@@ -27,7 +35,8 @@ const stubs = {
     export const registerPushDevice = 0, unregisterPushDevice = 0;
   `),
   '../demo/workspaceSession.native': module(`export const rememberPushInstallation = () => {};`),
-  './pushEnvironment.ios': module(`export const pushProjectId = 0, supportsPushWorkspace = 0;`),
+  './pushEnvironment.ios': module(`export const build = { supported: true };
+    export const pushProjectId = () => undefined, supportsPushWorkspace = () => build.supported;`),
 };
 registerHooks({ resolve(specifier, context, next) {
   if (stubs[specifier]) return next(stubs[specifier], context);
@@ -41,6 +50,8 @@ registerHooks({ resolve(specifier, context, next) {
 const { state } = await import('expo-notifications');
 const { AppState } = await import('react-native');
 const { device } = await import(stubs['../actions/actionsApi']);
+const { workspace } = await import(stubs['../actions/actionReadCache']);
+const { build } = await import(stubs['./pushEnvironment.ios']);
 const push = await import('../src/features/reminders/pushNative.ios.ts');
 
 test('an iPhone reminder is shown while Moodi is open, because there is no card', async () => {
@@ -87,4 +98,46 @@ test('an iPhone is discreet unless the backend says it shows details', async () 
     assert.deepEqual(readPushDevice({ ...registered, details }), { ...registered, details: false });
   }
   for (const value of [null, { available: true, details: true }]) assert.equal(readPushDevice(value), undefined);
+});
+
+const occurrence = '00000000-0000-5000-8000-000000000001';
+const tap = (data = { reminderId: occurrence }, actionIdentifier = 'default') =>
+  ({ actionIdentifier, notification: { request: { content: { data } } } });
+
+test('a notification that launched Moodi opens its reminder once', () => {
+  state.last = tap();
+  const opened = [];
+  push.subscribeToPushReminder(id => opened.push(id))();
+  // Mounting again, as after a reload of the tabs, does not open it a second time.
+  push.subscribeToPushReminder(id => opened.push(id))();
+  assert.deepEqual(opened, [occurrence]);
+});
+
+test('a notification tapped while Moodi is running opens its reminder by id alone', () => {
+  const opened = [];
+  const unsubscribe = push.subscribeToPushReminder((...values) => opened.push(values));
+  state.tapped(tap({ reminderId: occurrence, title: 'Someone else’s words', kind: 'activity' }));
+  assert.deepEqual(opened, [[occurrence]]);
+  unsubscribe();
+  assert.equal(state.tapped, undefined);
+});
+
+test('dismissing, another button, a test or an unknown id opens nothing', () => {
+  const opened = [];
+  const unsubscribe = push.subscribeToPushReminder(id => opened.push(id));
+  for (const response of [tap(undefined, 'dismissed'), tap({}), tap({ reminderId: '../actions' }), tap({ reminderId: 7 })]) state.tapped(response);
+  assert.deepEqual(opened, []);
+  unsubscribe();
+});
+
+test('a tap from before the workspace changed, or in a guest workspace, opens nothing', () => {
+  const opened = [];
+  const unsubscribe = push.subscribeToPushReminder(id => opened.push(id));
+  workspace.version = 1;
+  state.tapped(tap());
+  unsubscribe();
+  build.supported = false;
+  state.last = tap();
+  push.subscribeToPushReminder(id => opened.push(id))();
+  assert.deepEqual(opened, []);
 });

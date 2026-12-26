@@ -46,7 +46,8 @@ const decisions = {
 const outcomes = {
   wave_practice_summarized: 'Breathing summary ready', wave_practice_note_kept: 'Original breathing notes saved',
   wave_activity_summarized: 'Activity summary ready', wave_activity_note_kept: 'Original activity note saved',
-  wave_message_received: 'Message received', wave_activity_selected: 'Activity selected', wave_one_match: 'One matching action',
+  wave_message_received: 'Message received', wave_activity_selected: 'Activity selected',
+  wave_reminder_opened: 'Reminder opened', wave_one_match: 'One matching action',
   wave_multiple_matches: 'Several matching actions',
   wave_actions_found: 'Actions checked', wave_no_match: 'No matching action', wave_reminders_found: 'Reminders checked',
   wave_already_saved: 'Already saved or unavailable', wave_saved: 'Saved',

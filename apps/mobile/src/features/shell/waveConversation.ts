@@ -1,18 +1,27 @@
 import type { ActionKind } from '@/ui/ActionIcon';
+import { formatMoodOpening } from '../actions/moodPreparationDomain.ts';
 import type { WaveReceipt } from './waveReceipt';
 
+/** Names the reminder someone opened. The server reads what it says, so no words from it are sent. */
+export type WaveReminderRef = {
+  kind: 'check_in' | 'todo' | 'activity' | 'practice' | 'session';
+  reminder_id: string;
+  action_id?: string;
+  local_date?: string;
+  time_zone?: string;
+};
 export type WaveChoice = {
   id: string;
   label: string;
   role: 'accept' | 'option' | 'decline';
   kind?: ActionKind | null;
   /** Opens a guided screen on this device. It is never sent back. */
-  destination?: 'practice' | null;
+  destination?: ActionKind | 'brief' | null;
   action_id?: string | null;
 };
 export type WaveOffer = {
   id: string;
-  kind: 'mood_consent' | 'mood_details' | 'outcome' | 'report_details' | 'action';
+  kind: 'mood_consent' | 'mood_details' | 'outcome' | 'report_details' | 'action' | 'reminder';
   choices: WaveChoice[];
 };
 export type WaveDestination = 'recording' | 'review' | 'brief' | 'reminders' | ActionKind;
@@ -40,6 +49,8 @@ export type WaveMessage = {
   actionId?: string | null;
   canSkip?: boolean;
   failed?: boolean;
+  /** The reminder this opening is about. Its guided screen opens for the same day. */
+  reminder?: WaveReminderRef;
 };
 
 export type WaveTurn = {
@@ -47,6 +58,7 @@ export type WaveTurn = {
   cancel?: boolean;
   choice?: { offer_id: string; choice_id: string };
   activityActionId?: string;
+  reminder?: WaveReminderRef;
   timeZone?: string;
   /** Moodi speaks first, so no words are shown as the person's own. */
   quiet?: boolean;
@@ -59,6 +71,8 @@ type Answer = { reply: WaveReply; handled?: boolean } | 'archived';
 
 const messageLimit = 50;
 const idleTimeoutMs = 5 * 60 * 1000;
+// No model runs for a reminder. After this the guided screen is the quicker way in.
+const reminderTimeoutMs = 6_000;
 const failureText = 'I couldn’t finish that. Try again.';
 const empty: WaveConversationState = { messages: [], busy: false, archived: false, draft: '' };
 
@@ -68,6 +82,10 @@ async function readAnswer(response: Response): Promise<Answer> {
   if (detail?.code === 'wave_chat_archived') return 'archived';
   if (detail?.code === 'wave_turn_handled' && detail.reply) return { reply: detail.reply, handled: true };
   throw new Error('Wave request failed');
+}
+
+function timeZone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
 function history(messages: WaveMessage[]): HistoryItem[] {
@@ -107,6 +125,13 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
     run = null;
     update({ messages: [], archived });
   }
+  /** The server may have asked something that never arrived here. Keep the words, and answer in a new run. */
+  function leaveRun() {
+    if (run) onForget?.(run.id);
+    run = null;
+    update({ messages: state.messages.filter(item => !item.failed)
+      .map(item => ({ ...item, offer: null, destination: null, canSkip: false })) });
+  }
   function archiveIfIdle() {
     if (active || !idleDeadline || now() < idleDeadline) return false;
     clear(true);
@@ -132,14 +157,15 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
     let current = run ??= { id: newId(), sequence: 0 };
     let sequence = 0;
     let archiveAfter: string | null | undefined;
+    const limit = turn.reminder ? setTimeout(() => controller.abort(), reminderTimeoutMs) : undefined;
 
     async function request(items: HistoryItem[], sameTurn?: number) {
       sequence = sameTurn ?? ++current.sequence;
       onRunning?.(current.id, true);
       return readAnswer(await post(current.id, {
         sequence, message: turn.message, cancel: turn.cancel ?? false, choice: turn.choice,
-        activity_action_id: turn.activityActionId, history: items,
-        time_zone: turn.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        activity_action_id: turn.activityActionId, reminder: turn.reminder, history: items,
+        time_zone: turn.timeZone || timeZone(),
       }, controller.signal));
     }
 
@@ -162,24 +188,28 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
       if (active !== controller) return;
       if (answer === 'archived') throw new Error('Wave request failed');
       const { reply } = answer;
+      if (turn.reminder && reply.failed) throw new Error('Wave request failed');
       archiveAfter = reply.archive_after;
       if (reply.failed) failed = { turn, history: context };
-      append({ role: 'assistant', text: reply.message, offer: reply.offer,
+      append({ role: 'assistant', reminder: turn.reminder, offer: reply.offer,
+        text: turn.reminder ? formatMoodOpening(reply.message, turn.reminder.time_zone ?? timeZone()) : reply.message,
         receipt: reply.receipt, destination: reply.destination, actionId: reply.action_id,
         canSkip: reply.waiting && reply.can_skip, failed: reply.failed });
       return reply;
     } catch {
       if (active !== controller) return;
+      if (turn.reminder) { leaveRun(); return; }
       failed = { turn, history: context, sequence };
       append({ role: 'assistant', text: failureText, failed: true });
     } finally {
+      clearTimeout(limit);
       if (active === controller) {
         active = null;
         update({ busy: false });
         if (run === current) {
           onRunning?.(current.id, false);
           scheduleArchive(archiveAfter);
-        }
+        } else if (state.messages.length) scheduleArchive();
       }
     }
   }
@@ -199,6 +229,14 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
       const context = history(state.messages);
       if (!turn.quiet) append({ role: 'user', text: turn.message });
       return deliver(turn, context);
+    },
+    /** Moodi picks up a reminder. False means nothing was shown, so the guided screen should open instead. */
+    async openReminder(reminder: WaveReminderRef): Promise<boolean> {
+      if (active) return false;
+      archiveIfIdle();
+      const last = state.messages.at(-1);
+      if (last?.offer && last.reminder?.reminder_id === reminder.reminder_id) return true;
+      return Boolean(await deliver({ message: 'Open reminder', reminder, quiet: true }, history(state.messages)));
     },
     /** Sends the failed turn again in place. Words already on screen stay as they are. */
     async retry(): Promise<WaveReply | undefined> {

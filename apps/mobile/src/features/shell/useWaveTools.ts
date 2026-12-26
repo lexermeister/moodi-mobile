@@ -13,8 +13,9 @@ import { sortedSessions } from '../journey/sessionPresentation';
 import { useSessionReviewStatus } from '../journey/useSessionReviewStatus';
 import { useUpcomingSessionSchedule } from '../journey/useUpcomingSessionSchedule';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
+import { useInAppReminders } from '../reminders/InAppReminderProvider';
 import { useMoodiPanel } from './MoodiPanel';
-import type { WaveDestination } from './waveConversation';
+import type { WaveDestination, WaveReminderRef } from './waveConversation';
 import { receiptSummary, type WaveReceipt } from './waveReceipt';
 import { nextSessionDay, waveSuggestions, type WaveSuggestion } from './waveSuggestions';
 
@@ -23,6 +24,7 @@ export type WaitingItem = { key: string; kind: ActionKind; title: string; detail
 /** What Moodi can open from the chat. Suggestions, the tools menu and replies all go through here to the same screens. */
 export function useWaveTools(onRecord: () => void) {
   const { entryVersion, setOpen, refreshActions, openActivityCheckIn, openPracticeCheckIn, openMoodCheckIn, openTodoAction } = useMoodiPanel();
+  const { openGuided } = useInAppReminders();
   const router = useRouter();
   const library = useSharedRecordingLibrary();
   const day = useLocalDay();
@@ -87,9 +89,13 @@ export function useWaveTools(onRecord: () => void) {
     }
   }
 
-  async function openDestination(destination: WaveDestination, id?: string | null) {
+  async function openDestination(destination: WaveDestination, id?: string | null, reminder?: WaveReminderRef) {
     setOpenError(null);
     try {
+      if (reminder) {
+        if (!await openGuided(reminder.reminder_id)) setOpenError('That reminder has passed or changed.');
+        return;
+      }
       switch (destination) {
         case 'recording': onRecord(); break;
         case 'brief': prepare(); break;
