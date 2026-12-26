@@ -80,8 +80,8 @@ async function check(browser, scenario = 'ordinary') {
         await send('Yes please');
         await page.getByText(/how would you rate your mood from 0/).waitFor();
         await send('Four out of ten');
-        await page.getByText(/Anything about your day you’d like to add/).waitFor();
-        await send('Skip');
+        await inspector.getByText('Waiting for a yes to the draft', { exact: true }).first().waitFor();
+        await button('Save').click();
         await page.getByText('I logged today’s mood as 4/10.', { exact: true }).waitFor();
         await button(/^Mood logged\. 4\/10 · Today\. View$/).waitFor();
         await inspector.getByText('Replan', { exact: true }).first().waitFor();
@@ -95,7 +95,8 @@ async function check(browser, scenario = 'ordinary') {
         await inspector.getByText(/log_wave_mood\(\)/).waitFor();
         await inspector.getByText('Waiting for clarification', { exact: true }).first().waitFor();
         await send('I called my sister');
-        await page.getByText('I couldn’t match that to your plan. Did you want to log it or just share?', { exact: true }).waitFor();
+        await page.getByText(/^That isn’t one of your current actions, so I haven’t logged it\./).waitFor();
+        await button('Make a note').waitFor();
         await inspector.getByText('No matching action', { exact: true }).waitFor();
         await send('I just wanted to tell you');
         await page.getByText('Thanks for telling me.', { exact: true }).waitFor();

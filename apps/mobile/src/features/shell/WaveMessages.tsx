@@ -1,14 +1,15 @@
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ActionIcon } from '@/ui/ActionIcon';
 import { FadeIn } from '@/ui/FadeIn';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { theme } from '@/ui/theme';
 import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
 import type { useWaveConversation } from './useWaveConversation';
-import type { WaveChoice, WaveDestination, WaveMessage, WaveOffer, WaveReminderRef, WaveTurn } from './waveConversation';
+import type { WaveChoice, WaveDestination, WaveDraft, WaveMessage, WaveOffer, WaveReminderRef, WaveTurn } from './waveConversation';
 import { followsEnd } from './waveFollow';
-import { receiptSummary, type WaveReceipt } from './waveReceipt';
+import { dayLabel, receiptSummary, type WaveReceipt } from './waveReceipt';
 
 const { colors, spacing, type, control, radius } = theme;
 const destinationLabels: Record<WaveDestination, string> = {
@@ -87,6 +88,7 @@ export function WaveMessages({ conversation, reduceMotion, hidden, ...handlers }
         {message.role === 'user' ? <Text style={[styles.text, styles.user]}>{message.text}</Text>
           : <MoodiLine>
             <Text accessibilityLiveRegion={message === last ? 'polite' : 'none'} style={styles.text}>{message.text}</Text>
+            {message.draft ? <Draft draft={message.draft} open={message === last} /> : null}
             {message.receipt ? <Receipt receipt={message.receipt} onOpen={handlers.onReceipt} /> : null}
             {message === last && !busy ? <Replies message={message} {...handlers} /> : null}
           </MoodiLine>}
@@ -126,6 +128,27 @@ function Typing({ still }: { still: boolean }) {
   </View>;
 }
 
+/** What Save would keep, laid out so a wrong detail is easy to spot. */
+function Draft({ draft, open }: { draft: WaveDraft; open: boolean }) {
+  return <View role="group" accessibilityLabel={`Draft, ${draft.title}`} style={styles.draft}>
+    <View style={styles.draftHead}>
+      <ActionIcon kind={draft.kind} agent />
+      <View style={styles.receiptWords}>
+        <Text style={styles.receiptTitle}>{draft.title}</Text>
+        <Text style={styles.draftDay}>{dayLabel(draft.day)}{open ? ' · Not saved yet' : ''}</Text>
+      </View>
+    </View>
+    {draft.lines.map(({ label, value }) => {
+      // The text of a note needs no name beyond the title.
+      const named = label !== draft.title;
+      return <View key={label} style={[styles.draftLine, named && value.length <= 24 && styles.draftShort]}>
+        {named ? <Text style={styles.draftLabel}>{label}</Text> : null}
+        <Text style={styles.draftValue}>{value}</Text>
+      </View>;
+    })}
+  </View>;
+}
+
 /** Only for an entry the server has stored. The words come from that record. */
 function Receipt({ receipt, onOpen }: { receipt: WaveReceipt; onOpen: Handlers['onReceipt'] }) {
   const { title, detail, entry } = receiptSummary(receipt);
@@ -145,7 +168,8 @@ function Receipt({ receipt, onOpen }: { receipt: WaveReceipt; onOpen: Handlers['
 
 /** The answers for the question that is open now. Older questions keep their words and lose their buttons. */
 function Replies({ message, onTurn, onRetry, onOpen }: Handlers & { message: WaveMessage }) {
-  const { offer, failed, destination, canSkip } = message;
+  const { offer, failed, destination, canSkip, writing } = message;
+  const leave = writing ? 'Don’t save' : 'Don’t log it';
   function choose(from: WaveOffer, choice: WaveChoice) {
     if (choice.destination) onOpen(choice.destination, choice.action_id, message.reminder);
     else onTurn({ message: choice.label, choice: { offer_id: from.id, choice_id: choice.id } });
@@ -160,7 +184,7 @@ function Replies({ message, onTurn, onRetry, onOpen }: Handlers & { message: Wav
         onPress={() => choose(offer, choice)} />)}
       {!offer && !failed && destination ? <Reply label={destinationLabels[destination]}
         onPress={() => onOpen(destination, message.actionId)} /> : null}
-      {canSkip && !declines ? <Reply quiet label="Don’t log it" onPress={() => onTurn({ message: 'Don’t log it', cancel: true })} /> : null}
+      {canSkip && !declines ? <Reply quiet label={leave} onPress={() => onTurn({ message: leave, cancel: true })} /> : null}
     </View>
   </View>;
 }
@@ -196,6 +220,14 @@ const styles = StyleSheet.create({
   primaryText: { color: colors.panelInk },
   quiet: { backgroundColor: 'transparent', borderColor: 'transparent', paddingHorizontal: spacing.small },
   quietText: { color: colors.panelAccent },
+  draft: { gap: spacing.small, borderWidth: 1, borderColor: colors.panelLine, borderRadius: radius.button,
+    backgroundColor: colors.panelSurface, padding: spacing.compact },
+  draftHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.small },
+  draftDay: { ...type.caption, color: colors.panelMuted },
+  draftLine: { borderTopWidth: 1, borderColor: colors.panelLine, paddingTop: spacing.small, gap: 2 },
+  draftShort: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: spacing.compact },
+  draftLabel: { ...type.secondary, color: colors.panelMuted },
+  draftValue: { ...type.label, fontWeight: '500', color: colors.panelText },
   receipt: { minHeight: control.target, flexDirection: 'row', alignItems: 'center', gap: spacing.small,
     backgroundColor: colors.panelSuccessSurface, borderRadius: radius.button, paddingHorizontal: spacing.compact, paddingVertical: spacing.small },
   receiptWords: { flex: 1, minWidth: 0 },

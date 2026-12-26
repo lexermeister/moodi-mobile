@@ -50,6 +50,8 @@ async function open(browser, name, { seed, width = 390, height = 844, unavailabl
   }
   return {
     page, context, errors, posts, opened, generated, ids, button, text, input,
+    // The draft that is open now. Its words are what Save would keep.
+    draft: name => page.getByRole('log', { name: 'Chat with Moodi' }).getByRole('group', { name: 'Draft, ' + name }).last(),
     replies: () => page.getByRole('log', { name: 'Chat with Moodi' }).getByRole('group', { name: 'Replies' }).getByRole('button').allTextContents(),
     // The accessible name, so an icon glyph never counts as a word.
     suggestions: () => page.getByRole('group', { name: 'Suggestions' }).getByRole('button')
@@ -156,8 +158,10 @@ const flows = {
     await page.getByText(/rate your mood/).waitFor();
     assert.equal((await entries()).length, 0);
     await app.say('Four out of ten');
+    await app.draft('Mood check-in').getByText('4/10', { exact: true }).waitFor();
+    assert.equal((await entries()).length, 0, 'A rating is not a yes to saving');
     const sent = app.posts.length;
-    await button('Skip and save').dblclick();
+    await button('Save').dblclick();
     await button(/^Mood logged\. 4\/10 · Today\. View$/).waitFor();
     assert.equal(app.posts.length, sent + 1);
     assert.equal((await entries()).length, 1);
@@ -175,6 +179,155 @@ const flows = {
     // The conversation is still there.
     await button('Ask Moodi').click();
     await button(/^Mood logged/).waitFor();
+    return app;
+  },
+
+  // The messages from the live demo: every score is kept, the right action is found, and only Save writes anything.
+  async maya(browser) {
+    const app = await open(browser, 'maya', { seed: { actions: ['mood_energy', 'request', 'activity'] } });
+    const { page, button, ids } = app;
+    const entries = async () => (await app.api(`/actions/${ids.mood_energy}/entries`)).entries.filter(item => item.status === 'confirmed');
+    const attempts = async () => (await app.api(`/actions/${ids.activity}/activity-attempts`)).attempts;
+    const request = async () => (await app.api('/actions?include_todos=true')).actions.find(item => item.id === ids.request);
+    await app.launch();
+    await app.say('Mood was 5 out of 10, and my energy was 3 out of 10.');
+    const mood = app.draft('Mood check-in');
+    await mood.getByText('5/10', { exact: true }).waitFor();
+    await mood.getByText('3/10', { exact: true }).waitFor();
+    await mood.getByText('Today · Not saved yet').waitFor();
+    assert.deepEqual(await app.replies(), ['Save', 'Change it', 'Don’t save']);
+    assert.deepEqual(await entries(), []);
+    await app.fits('mood draft'); await app.shot('mood-draft');
+    await button('Change it').click();
+    await app.chat().getByText('What would you like to change?').waitFor();
+    await app.say('My energy was 4');
+    await mood.getByText('4/10', { exact: true }).waitFor();
+    assert.deepEqual(await entries(), []);
+    await button('Save').dblclick();
+    await button(/^Mood logged\. Mood 5\/10 · Energy 4\/10 · Today\. View$/).waitFor();
+    assert.deepEqual((await entries()).map(item => [item.values.mood_value, item.values.energy_value]), [[5, 4]]);
+
+    await app.say('I did write the work-request example in my private notes. A colleague asked for an analysis and I said yes without checking the deadline; next time I could ask when it is actually needed.');
+    const report = app.draft('Write a work-request example');
+    await report.getByText('Completed', { exact: true }).waitFor();
+    await report.getByText(/^A colleague asked .* actually needed\.$/).waitFor();
+    assert.deepEqual((await request()).outcomes ?? [], []);
+    await app.fits('to-do draft'); await app.shot('todo-draft');
+    await button('Save').click();
+    await button(/^Write a work-request example\. Completed · Today\. View$/).waitFor();
+    assert.match((await request()).outcomes[0].note, /^A colleague asked/);
+
+    const walk = 'I tried the walk today, but I only made it to the lobby for two minutes. I felt a little calmer for getting started, but didn’t go outside.';
+    await app.say(walk);
+    await app.draft('Take a five-minute walk').getByText('Partly completed', { exact: true }).waitFor();
+    await app.draft('Take a five-minute walk').getByText('2 min', { exact: true }).waitFor();
+    assert.deepEqual(await attempts(), []);
+    await app.shot('walk-draft');
+    await button('Don’t save').click();
+    await button('Save').waitFor({ state: 'detached' });
+    assert.deepEqual(await attempts(), []);
+    await app.say(walk);
+    await button('Save').click();
+    await button(/^Take a five-minute walk\. Partly completed · 2 min · Today\. View$/).click();
+    await page.getByRole('heading', { name: 'Activity check-in' }).waitFor();
+    assert.equal((await attempts()).length, 1);
+    await button(/^Done viewing/).click();
+    // Journey says what happened. The instructions stay in the plan.
+    await button(/^To-do, Write a work-request example, Completed, .*, A colleague asked/).waitFor();
+    await button(/^Take a five-minute walk, Partly completed, .*, I tried the walk today/i).waitFor();
+    assert.equal(await page.getByText(/words you would use/).count(), 0);
+    await app.fits('journey'); await app.shot('journey');
+    await button(/^Mood check-in, 5 out of 10/).click();
+    await page.getByText('4 / 10', { exact: true }).waitFor();
+    await app.shot('mood-detail');
+    return app;
+  },
+
+  // Something that is not in the plan: heard first, kept only on a yes, and theirs to change, bring up or delete.
+  async note(browser) {
+    const app = await open(browser, 'note', { seed: { actions: ['mood', 'activity'], session: 24 * 60 } });
+    const { page, button, input } = app;
+    const notes = async () => (await app.api('/journey-notes')).notes;
+    await app.launch();
+    await app.say('I just had a fight with my boyfriend.');
+    await app.chat().getByText(/^I’m sorry that happened\. If you’d like, I can help you note/).waitFor();
+    assert.deepEqual(await app.replies(), ['Make a note', 'Just sharing']);
+    await app.fits('offer'); await app.shot('offer');
+    await button('Just sharing').click();
+    await app.chat().getByText('Of course. I haven’t saved anything.').waitFor();
+    assert.deepEqual(await notes(), []);
+
+    await app.say('Can you note that we argued about the trip?');
+    const draft = app.draft('Note');
+    await draft.getByText('we argued about the trip', { exact: true }).waitFor();
+    await app.say('I felt hurt');
+    await draft.getByText('I felt hurt', { exact: true }).waitFor();
+    await app.fits('draft'); await app.shot('draft');
+    await button('Change it').click();
+    await page.getByPlaceholder('Write your note').waitFor();
+    assert.equal(await input.inputValue(), 'we argued about the trip');
+    assert.equal(await page.evaluate(() => document.activeElement.ariaLabel), 'Message Moodi');
+    assert.deepEqual(await app.replies(), ['Don’t save']);
+    await app.shot('change');
+    await app.say('We argued about the trip, then we talked.');
+    await draft.getByText('We argued about the trip, then we talked.', { exact: true }).waitFor();
+    assert.deepEqual(await notes(), []);
+    await button('Save').dblclick();
+    await button('Note saved. Today. View').waitFor();
+    assert.deepEqual((await notes()).map(note => [note.text, note.feeling, note.for_session]),
+      [['We argued about the trip, then we talked.', 'I felt hurt', false]]);
+    await page.evaluate(() => getSelection().removeAllRanges());
+    await app.shot('receipt');
+    await app.say('Please note that I slept badly before the exam');
+    await button('Save').click();
+    await button('Note saved. Today. View').nth(1).click();
+
+    // The receipt opens that note, and the newest one leads.
+    await page.getByRole('heading', { name: 'Note', exact: true }).waitFor();
+    await page.getByRole('switch', { name: 'Bring up next session' }).waitFor();
+    await app.shot('detail');
+    await button('Done viewing note').click();
+    const rows = page.getByRole('button', { name: /^Note, / });
+    assert.deepEqual((await rows.evaluateAll(nodes => nodes.map(node => node.ariaLabel.split(', ').slice(2).join(', ')))),
+      ['I slept badly before the exam', 'We argued about the trip, then we talked.']);
+    await app.fits('journey'); await app.shot('journey');
+    await rows.nth(0).click();
+    await button('Edit note').click();
+    await page.getByRole('textbox', { name: 'Note', exact: true }).fill('I slept badly before the exam on Tuesday.');
+    await app.shot('edit');
+    await button('Save changes').click();
+    await page.getByRole('dialog').getByText('I slept badly before the exam on Tuesday.').waitFor();
+    await button('Done viewing note').click();
+    await button(/^Note, .*exam on Tuesday\.$/).waitFor();
+
+    // Session prep offers both. Each one is off until they choose it, and their own single note stays separate.
+    await button(/Prepare for session/).click();
+    await page.getByRole('heading', { name: 'Your notes' }).waitFor();
+    const choices = page.getByRole('switch', { name: /^Bring up: / });
+    assert.deepEqual([await choices.count(), await choices.nth(0).isChecked(), await choices.nth(1).isChecked()], [2, false, false]);
+    await button('Add something of your own').click();
+    await page.getByRole('textbox', { name: 'Anything you’d like to add?' }).fill('My own reminder.');
+    await button('Save note').click();
+    await button('Edit note').waitFor();
+    await choices.nth(1).click();
+    await page.waitForFunction(() => document.querySelectorAll('[role=switch]')[1].checked);
+    await assert.doesNotReject(async () => { for (let i = 0; !(await notes())[1].for_session; i++) assert.ok(i < 40); });
+    // A second change straight away uses the note that was just saved.
+    await choices.nth(1).click();
+    await choices.nth(1).click();
+    await choices.nth(0).scrollIntoViewIfNeeded();
+    await app.fits('prep'); await app.shot('prep');
+    await page.reload();
+    await page.getByRole('heading', { name: 'Your notes' }).waitFor();
+    assert.deepEqual([await choices.nth(0).isChecked(), await choices.nth(1).isChecked()], [false, true]);
+    await page.getByText('My own reminder.', { exact: true }).waitFor();
+    assert.deepEqual(app.generated, [], 'Notes never start or enter a summary by themselves');
+    page.on('dialog', dialog => dialog.accept());
+    await button(/exam on Tuesday\.$/).first().click();
+    await button('Delete note').click();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    await button(/exam on Tuesday\.$/).waitFor({ state: 'detached' });
+    assert.deepEqual((await notes()).map(note => [note.text, note.for_session]), [['We argued about the trip, then we talked.', true]]);
     return app;
   },
 
@@ -200,8 +353,11 @@ const flows = {
     await button('Minimize Moodi').click();
     await button(/^Take a five-minute walk/).click();
     await button('Finished').click();
-    await button('Just log it').waitFor();
+    await button('Save').waitFor();
     await app.say('I walked for ten minutes and felt a bit calmer.');
+    await app.draft('Take a five-minute walk').getByText('10 min', { exact: true }).waitFor();
+    assert.deepEqual((await app.api(`/actions/${ids.activity}/activity-attempts`)).attempts, []);
+    await button('Save').click();
     await button(/^Take a five-minute walk\. Completed · 10 min · Today\. View$/).waitFor();
     await app.fits('receipt'); await app.shot('receipt');
     assert.equal((await app.api(`/actions/${ids.activity}/activity-attempts`)).attempts.length, 1);
@@ -212,6 +368,8 @@ const flows = {
     for (const label of await choices.allTextContents()) assert.match(label, /^[A-Z]/);
     await app.shot('candidates');
     await app.say('I sent the form');
+    await app.draft('Send the form').waitFor();
+    await button('Save').click();
     await button(/^Send the form\. Completed/).waitFor();
     await app.say('Help me with my breathing');
     await button('Practice now').click();
@@ -241,7 +399,7 @@ const flows = {
     await button('Minimize Moodi').click();
     await button(/^Take a five-minute walk/).click();
     await button('Finished').click();
-    await button('Just log it').waitFor();
+    await button('Save').waitFor();
     let lose = true;
     await page.route(/\/wave\/[0-9a-f-]+$/, async route => {
       if (!lose) return route.fallback();
@@ -249,12 +407,12 @@ const flows = {
       await route.fetch();
       return route.abort();
     });
-    await button('Just log it').click();
+    await button('Save').click();
     await button('Try again').click();
     await button(/^Take a five-minute walk\. Completed/).waitFor();
     assert.equal(app.posts.at(-1).sequence, app.posts.at(-2).sequence);
     assert.equal((await app.api(`/actions/${ids.activity}/activity-attempts`)).attempts.length, 1);
-    assert.equal(await app.chat().getByText('Just log it', { exact: true }).count(), 1);
+    assert.equal(await app.chat().getByText('Save', { exact: true }).count(), 1);
     return app;
   },
 
@@ -408,9 +566,9 @@ const flows = {
     assert.equal(await button(/^Open Activity/).count(), 0);
     await button('Ask Moodi').click();
     await button('Finished').click();
-    await button('Just log it').waitFor();
+    await button('Save').waitFor();
     assert.deepEqual(await attempts(), []);
-    await button('Just log it').dblclick();
+    await button('Save').dblclick();
     await button(/^Take a five-minute walk\. Completed · Today\. View$/).waitFor();
     assert.equal((await attempts()).length, 1);
     assert.deepEqual((await app.api('/reminders')).reminders, []);
@@ -455,7 +613,7 @@ const flows = {
     return app;
   },
 
-  // A To-do reminder on a desktop is finished with one explicit tap.
+  // A To-do reminder on a desktop shows what it would save, and saves on the tap after that.
   async reminderTodo(browser) {
     const app = await open(browser, 'reminder-todo', { width: 1280, height: 900, seed: { actions: ['todo'], remind: ['todo'] } });
     const { button, ids } = app;
@@ -466,6 +624,10 @@ const flows = {
     assert.equal((await todo()).completed_at, null);
     await app.fits('opening'); await app.shot('opening');
     await button('Finished').click();
+    await app.draft('Send the form').getByText('Completed', { exact: true }).waitFor();
+    assert.equal((await todo()).completed_at, null);
+    await app.shot('draft');
+    await button('Save').click();
     await button(/^Send the form\. Completed/).waitFor();
     assert.ok((await todo()).completed_at);
     return app;

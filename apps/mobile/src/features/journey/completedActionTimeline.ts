@@ -3,12 +3,14 @@ import type { RatingEntry } from '../actions/actionTypes';
 import type { ActivityAttempt } from '../actions/activityTypes';
 import type { TodoAction, TodoOutcome } from '../actions/todoTypes';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
+import { noteMoment, type JourneyNote } from './journeyNotes.ts';
 
 export type JourneyActionEntry =
   | { kind: 'mood'; id: string; occurredAt: string; entry: RatingEntry }
   | { kind: 'practice'; id: string; occurredAt: string; attempt: PracticeAttempt }
   | { kind: 'activity'; id: string; occurredAt: string; attempt: ActivityAttempt }
-  | { kind: 'todo'; id: string; occurredAt: string; action: TodoAction; occurrenceDate?: string; reports?: TodoOutcome[] };
+  | { kind: 'todo'; id: string; occurredAt: string; action: TodoAction; occurrenceDate?: string; reports?: TodoOutcome[] }
+  | { kind: 'note'; id: string; occurredAt: string; note: JourneyNote };
 
 export function hasRecordedThought(item: JourneyActionEntry) {
   return item.kind === 'mood' && Boolean(item.entry.values.session_note?.trim());
@@ -34,7 +36,8 @@ function sessionBoundary({ createdAt, sessionDate }: RecordingMetadata) {
 }
 
 export function completedActionTimeline(sessions: RecordingMetadata[], moodEntries: RatingEntry[],
-  activityAttempts: ActivityAttempt[], practiceAttempts: PracticeAttempt[] = [], todos: TodoAction[] = []): JourneyActionEntry[][] {
+  activityAttempts: ActivityAttempt[], practiceAttempts: PracticeAttempt[] = [], todos: TodoAction[] = [],
+  notes: JourneyNote[] = []): JourneyActionEntry[][] {
   const groups: JourneyActionEntry[][] = Array.from({ length: sessions.length + 1 }, () => []);
   const mood: JourneyActionEntry[] = moodEntries
     .filter(entry => entry.status === 'confirmed' && entry.values.mood_value !== null)
@@ -71,8 +74,11 @@ export function completedActionTimeline(sessions: RecordingMetadata[], moodEntri
     }
     return entries;
   });
-  const confirmed = [...mood, ...activities, ...practices, ...recordedTodos].sort((left, right) =>
-    Date.parse(right.occurredAt) - Date.parse(left.occurredAt) || right.id.localeCompare(left.id));
+  const kept: JourneyActionEntry[] = notes.map(note => ({ kind: 'note', id: `note:${note.id}`, occurredAt: noteMoment(note), note }));
+  // Notes about the same earlier day share a moment, so the one written last comes first.
+  const written = (item: JourneyActionEntry) => item.kind === 'note' ? Date.parse(item.note.created_at) : 0;
+  const confirmed = [...mood, ...activities, ...practices, ...recordedTodos, ...kept].sort((left, right) =>
+    Date.parse(right.occurredAt) - Date.parse(left.occurredAt) || written(right) - written(left) || right.id.localeCompare(left.id));
   for (const entry of confirmed) {
     const instant = Date.parse(entry.occurredAt);
     const index = sessions.findIndex(session => instant >= sessionBoundary(session));

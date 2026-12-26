@@ -1,4 +1,3 @@
-import { loadRecordedActions } from '../actions/loadRecordedActions';
 import { practiceEntryTitle } from '../actions/practiceFlowDomain';
 import { isPracticeAction } from '../actions/practiceTypes';
 import { PracticeAttemptDetail } from './PracticeAttemptDetail';
@@ -16,6 +15,8 @@ import { currentSavedSummary } from '../recordings/sessionInsightsReviewTypes';
 import { useMoodiPanel } from '../shell/MoodiPanel';
 import { ActivityAttemptDetail } from './ActivityAttemptDetail';
 import { JourneySessionCard } from './JourneySessionCard';
+import { JourneyNoteDetail } from './JourneyNoteDetail';
+import { loadJourney } from './loadJourney';
 import { completedActionTimeline, type JourneyActionEntry } from './completedActionTimeline';
 import { TodoOutcomeDetail } from './TodoOutcomeDetail';
 import { TimelineMarker } from './TimelineMarker';
@@ -28,19 +29,19 @@ import { useTherapistReview } from './useTherapistReview';
 
 export function JourneyScreen() {
   const library = useSharedRecordingLibrary();
-  const { entryVersion, openPracticeCheckIn } = useMoodiPanel();
+  const { entryVersion, openPracticeCheckIn, refreshActions } = useMoodiPanel();
   const router = useRouter();
   // A saved entry opened from the chat. It shows once Journey has loaded it, and closing it clears the link.
   const { entry: linkedId } = useLocalSearchParams<{ entry?: string }>();
   const [chosen, setSelected] = useState<JourneyActionEntry | null>(null);
-  const { data, error, loading: actionsLoading, settled, retry } = useFocusedActionData(loadRecordedActions, entryVersion);
+  const { data, error, loading: actionsLoading, settled, retry } = useFocusedActionData(loadJourney, entryVersion);
   const actionsError = error || data?.incomplete;
   const showHistoryFeedback = library.isLoading || actionsLoading || actionsError || library.error;
   const historyComplete = settled && !showHistoryFeedback;
   const sessions = sortedSessions(library.recordings);
   const actionCounts = activeSessionActionCounts(sessions, settled && !error ? data?.actions ?? [] : []);
   const groups = completedActionTimeline(sessions, data?.entries ?? [], data?.activityAttempts ?? [],
-    data?.practiceAttempts ?? [], data?.actions.filter(action => action.type === 'todo') ?? []);
+    data?.practiceAttempts ?? [], data?.actions.filter(action => action.type === 'todo') ?? [], data?.notes ?? []);
   const selected = chosen ?? (linkedId ? groups.flat().find(item => item.id === linkedId) : undefined);
   function closeEntry() {
     setSelected(null);
@@ -60,7 +61,7 @@ export function JourneyScreen() {
           {library.isLoading ? <ActivityIndicator accessibilityLabel="Loading sessions" color={theme.colors.accent} /> : null}
           {actionsLoading ? <ActivityIndicator accessibilityLabel="Loading recorded actions" color={theme.colors.accent} /> : null}
           {actionsError ? <Card>
-            <Text style={typography.error}>Some recorded actions could not be loaded. Try again to see the full history.</Text>
+            <Text style={typography.error}>Some of your entries could not be loaded. Try again to see the full history.</Text>
             <Button secondary label="Retry recorded actions" onPress={retry} />
           </Card> : null}
           {library.error ? <Text accessibilityLiveRegion="polite" style={typography.error}>{library.error}</Text> : null}
@@ -89,6 +90,7 @@ export function JourneyScreen() {
       <Text style={typography.body}>Use the Moodi button to record a session. Saved sessions appear here.</Text>
     </Card> : null}
     {selected?.kind === 'todo' ? <TodoOutcomeDetail item={selected} onClose={closeEntry} /> : null}
+    {selected?.kind === 'note' ? <JourneyNoteDetail note={selected.note} onClose={closeEntry} onChanged={refreshActions} /> : null}
     {selected?.kind === 'mood' ? <MoodEntryDetail entry={selected.entry} onClose={closeEntry} /> : null}
     {selected?.kind === 'practice' ? <PracticeAttemptDetail attempt={selected.attempt} title={practiceTitle(selected.attempt.action_id)}
       onClose={closeEntry} onEdit={() => {

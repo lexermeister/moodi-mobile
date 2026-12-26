@@ -14,9 +14,10 @@ import { PreSessionSamplePreview } from './PreSessionSamplePreview';
 import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
 import { PreSessionInsightsEditor } from './PreSessionInsightsEditor';
 import { loadPreSessionNote, savePreSessionNote } from './preSessionNoteStorage';
-import { sortedSessions } from './sessionPresentation';
+import { SessionNotes } from './SessionNotes';
+import { sessionDate, sortedSessions } from './sessionPresentation';
 import { UpcomingSessionEditor } from './UpcomingSession';
-import { appointmentDateLabel, isUpcomingSessionSchedule, localCalendarDate, sessionTimeLabel,
+import { appointmentDateLabel, calendarDateValue, isUpcomingSessionSchedule, localCalendarDate, sessionTimeLabel,
   type UpcomingSessionSchedule } from './upcomingSessionDateTime';
 import { useUpcomingSessionSchedule } from './useUpcomingSessionSchedule';
 import { briefPeriodLabel } from './preSessionPeriod';
@@ -60,6 +61,7 @@ export function PreSessionInsightsScreen() {
       : scheduled ? <>
         {!showingSample ? <BriefContent key={`${latest?.id ?? 'new'}:${latest?.backendRecordingId ?? ''}`} noteKey={latest?.id ?? 'new'}
           recordingId={latest?.backendRecordingId ?? null} startedAt={latest?.createdAt ?? null} autoGenerate={fromWave === '1'} /> : null}
+        {!showingSample ? <SessionNotes since={latest ? calendarDateValue(sessionDate(latest)) : null} /> : null}
         {sampleRecordingId ? <PreSessionSamplePreview key={sampleRecordingId} recordingId={sampleRecordingId}
           open={viewingSample} onOpenChange={setViewingSample} /> : null}
       </> : <Card>

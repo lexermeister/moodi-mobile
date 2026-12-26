@@ -270,3 +270,42 @@ test('an archived chat starts a new one for the reminder', async t => {
   assert.deepEqual(posts.map(item => item.runId), ['run-1', 'run-1', 'run-2']);
   assert.deepEqual(texts(chat), ['10-minute walk']);
 });
+
+const draft = { kind: 'note', title: 'Note', day: '2026-12-26', lines: [{ label: 'Note', value: 'We argued.' }] };
+const confirm = { id: 'offer-2', kind: 'confirm', choices: [
+  { id: 'save', label: 'Save', role: 'accept' }, { id: 'edit', label: 'Change it', role: 'option' },
+  { id: 'discard', label: 'Don’t save', role: 'decline' }] };
+const edit = { message: 'Change it', choice: { offer_id: 'offer-2', choice_id: 'edit' } };
+
+test('a draft stays beside its question, and a failed save keeps it', async t => {
+  const { chat } = setup(json(reply('Does this look right?', { waiting: true, offer: confirm, draft })),
+    json(reply('I couldn’t finish that.', { waiting: true, offer: confirm, draft, failed: true })));
+  t.after(chat.dispose);
+  await chat.send({ message: 'Note that we argued.' });
+  assert.deepEqual(chat.get().messages.at(-1).draft, draft);
+  await chat.send({ message: 'Save', choice: { offer_id: 'offer-2', choice_id: 'save' } });
+  assert.deepEqual(chat.get().messages.at(-1).draft, draft);
+  assert.equal(chat.get().messages.at(-1).receipt, null);
+});
+
+test('changing a note puts its words in the message box, and leaving it takes them out', async t => {
+  const rewrite = () => json(reply('Send the note as you’d like it to read.', { waiting: true, can_skip: true, compose: 'We argued.' }));
+  const { chat } = setup(rewrite(), json(reply('Of course.')));
+  t.after(chat.dispose);
+  await chat.send(edit);
+  assert.equal(chat.get().draft, 'We argued.');
+  assert.equal(chat.get().messages.at(-1).writing, true);
+  await chat.send({ message: 'Don’t save', cancel: true });
+  assert.equal(chat.get().draft, '');
+});
+
+test('words someone has already typed are never replaced or cleared', async t => {
+  const { chat } = setup(json(reply('Send the note as you’d like it to read.', { can_skip: true, waiting: true, compose: 'We argued.' })),
+    json(reply('Of course.')));
+  t.after(chat.dispose);
+  chat.setDraft('Something new');
+  await chat.send(edit);
+  assert.equal(chat.get().draft, 'Something new');
+  await chat.send({ message: 'Don’t save', cancel: true });
+  assert.equal(chat.get().draft, 'Something new');
+});
