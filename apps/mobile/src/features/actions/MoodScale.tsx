@@ -3,12 +3,16 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { theme } from '@/ui/theme';
 import { MoodScaleInput } from './MoodScaleInput';
+import { MoodScaleThumb } from './MoodScaleThumb';
 import { SCORE_MAX, SCORE_MIN } from './ratingDomain';
 
 const ticks = [0, 25, 50, 75, 100];
 const middle = (SCORE_MIN + SCORE_MAX) / 2;
-const controlHeight = 44;
-const thumbSize = 24;
+const controlHeight = theme.control.target;
+const thumbWidth = 34;
+const thumbHeight = 22;
+const trackInset = thumbWidth / 2;
+const railHeight = 8;
 
 const palettes = {
   dark: {
@@ -18,7 +22,7 @@ const palettes = {
   },
   light: {
     surface: theme.colors.surface, highlight: theme.colors.soft, border: theme.colors.line,
-    text: theme.colors.ink, muted: theme.colors.muted, rail: theme.colors.line,
+    text: theme.colors.ink, muted: theme.colors.muted, rail: theme.colors.lavender,
     accent: theme.colors.accent, onAccent: theme.colors.surface, error: theme.colors.error,
   },
 };
@@ -32,13 +36,14 @@ type Props = {
   high?: string;
   prominent?: boolean;
   allowDirectEntry?: boolean;
+  compactAnchors?: boolean;
   description?: string | null;
   appearance?: keyof typeof palettes;
 };
 
 export function MoodScale({
   label, value, onChange, disabled = false, low = 'Low', high = 'High',
-  prominent = false, allowDirectEntry = false, description, appearance = 'dark',
+  prominent = false, allowDirectEntry = false, compactAnchors = false, description, appearance = 'dark',
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [typed, setTyped] = useState('');
@@ -64,12 +69,12 @@ export function MoodScale({
       prominent && styles.prominent,
       { backgroundColor: prominent ? palette.highlight : palette.surface, borderColor: palette.border },
     ]}>
-      <View style={styles.heading} aria-hidden>
+      <View style={[styles.heading, compactAnchors && styles.compactHeading]} aria-hidden>
         <View style={styles.headingCopy}>
           <Text style={[styles.label, { color: palette.text }]}>{label}</Text>
         </View>
         {value === null ? <Text style={[styles.caption, { color: palette.muted }]}>Not rated</Text> : <View style={styles.readout}>
-          <Text style={[styles.score, prominent && styles.prominentScore, { color: palette.accent }]}>{value}</Text>
+          <Text style={[styles.score, prominent && styles.prominentScore, compactAnchors && styles.compactScore, { color: palette.accent }]}>{value}</Text>
           <Text style={[styles.outOf, { color: palette.muted }]}>/ {SCORE_MAX}</Text>
         </View>}
       </View>
@@ -77,23 +82,26 @@ export function MoodScale({
 
       <View style={[styles.control, disabled && styles.disabled]}>
         <View pointerEvents="none" aria-hidden style={styles.trackLayout}>
-          <View style={[styles.track, { backgroundColor: palette.rail }]}>
-            <View style={[styles.fill, { width: `${progress}%`, backgroundColor: palette.accent }]} />
-          </View>
+          <View style={[styles.rail, { backgroundColor: palette.rail }]} />
+          {progress > 0 ? <View style={[styles.fill, { width: `${progress}%`, backgroundColor: palette.accent }]} /> : null}
           {ticks.map(tick => (
             <View key={tick} style={[
               styles.tick, { left: `${tick}%`, backgroundColor: progress > 0 && tick <= progress ? palette.onAccent : palette.muted },
             ]} />
           ))}
-          {value !== null ? <View style={[
-            styles.thumb,
-            { left: `${progress}%`, borderColor: palette.accent, backgroundColor: palette.surface },
-          ]} /> : null}
+          {value !== null ? (
+            <View style={[styles.thumb, { left: `${progress}%` }]}>
+              <MoodScaleThumb appearance={appearance} disabled={disabled} />
+            </View>
+          ) : null}
         </View>
-        <MoodScaleInput label={label} hint={rangeHint} disabled={disabled} value={value} onChange={onChange} thumbSize={thumbSize} />
+        <MoodScaleInput label={label} hint={rangeHint} disabled={disabled} value={value} onChange={onChange} trackInset={trackInset} />
       </View>
 
-      <View style={styles.anchors} aria-hidden>
+      {compactAnchors ? <View style={styles.anchors} aria-hidden>
+        <Text style={[styles.caption, styles.endpoint, { color: palette.muted }]}>{SCORE_MIN} · {low}</Text>
+        <Text style={[styles.caption, styles.endpoint, styles.rightText, { color: palette.muted }]}>{SCORE_MAX} · {high}</Text>
+      </View> : <View style={styles.anchors} aria-hidden>
         <View style={styles.endpoint}>
           <Text style={[styles.anchorNumber, { color: palette.text }]}>{SCORE_MIN}</Text>
           <Text style={[styles.caption, { color: palette.muted }]}>{low}</Text>
@@ -103,7 +111,7 @@ export function MoodScale({
           <Text style={[styles.anchorNumber, { color: palette.text }]}>{SCORE_MAX}</Text>
           <Text style={[styles.caption, styles.rightText, { color: palette.muted }]}>{high}</Text>
         </View>
-      </View>
+      </View>}
 
       {allowDirectEntry ? (
         <View style={styles.directEntry}>
@@ -156,6 +164,7 @@ const styles = StyleSheet.create({
   prominent: { borderRadius: 22, paddingHorizontal: 16, paddingVertical: 16 },
   // Tall enough for the score, so rating does not move the slider under the finger.
   heading: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  compactHeading: { minHeight: 32 },
   headingCopy: { flex: 1, gap: 3 },
   label: { fontSize: 15, fontWeight: '700' },
   description: { fontSize: 14, lineHeight: 20, marginTop: 5 },
@@ -163,15 +172,16 @@ const styles = StyleSheet.create({
   readout: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
   score: { fontSize: 30, letterSpacing: -1.3, fontWeight: '700', fontVariant: ['tabular-nums'] },
   prominentScore: { fontSize: 36, letterSpacing: -1 },
+  compactScore: { fontSize: 24, letterSpacing: -0.6 },
   outOf: { ...theme.type.caption, fontWeight: '600' },
   control: { height: controlHeight, marginTop: 2, direction: 'ltr' },
-  trackLayout: { position: 'absolute', top: 0, bottom: 0, left: thumbSize / 2, right: thumbSize / 2, justifyContent: 'center' },
-  track: { height: 11, borderRadius: 6 },
-  fill: { height: '100%', borderRadius: 6 },
+  trackLayout: { position: 'absolute', top: 0, bottom: 0, left: trackInset, right: trackInset, justifyContent: 'center' },
+  rail: { position: 'absolute', left: -railHeight / 2, right: -railHeight / 2, height: railHeight, borderRadius: theme.radius.pill },
+  fill: { height: railHeight, borderRadius: theme.radius.pill },
   tick: { position: 'absolute', top: (controlHeight - 3) / 2, width: 3, height: 3, borderRadius: 2, transform: [{ translateX: -1.5 }] },
   thumb: {
-    position: 'absolute', top: (controlHeight - thumbSize) / 2, width: thumbSize, height: thumbSize,
-    borderRadius: thumbSize / 2, borderWidth: 3, transform: [{ translateX: -thumbSize / 2 }],
+    position: 'absolute', top: (controlHeight - thumbHeight) / 2, width: thumbWidth, height: thumbHeight,
+    transform: [{ translateX: -trackInset }],
   },
   anchors: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 2, direction: 'ltr' },
   endpoint: { flex: 1, gap: 2 },

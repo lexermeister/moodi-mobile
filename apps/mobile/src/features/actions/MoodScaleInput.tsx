@@ -10,10 +10,10 @@ export type MoodScaleInputProps = {
   disabled: boolean;
   value: number | null;
   onChange: (value: number) => void;
-  thumbSize: number;
+  trackInset: number;
 };
 
-export function MoodScaleInput({ label, hint, disabled, value, onChange, thumbSize }: MoodScaleInputProps) {
+export function MoodScaleInput({ label, hint, disabled, value, onChange, trackInset }: MoodScaleInputProps) {
   const width = useRef(0);
   const lastScore = useRef(value);
   useEffect(() => { lastScore.current = value; }, [value]);
@@ -26,9 +26,9 @@ export function MoodScaleInput({ label, hint, disabled, value, onChange, thumbSi
   }
 
   function selectPosition(x: number) {
-    const trackWidth = width.current - thumbSize;
+    const trackWidth = width.current - 2 * trackInset;
     if (trackWidth <= 0) return;
-    const fraction = (x - thumbSize / 2) / trackWidth;
+    const fraction = (x - trackInset) / trackWidth;
     select(Math.round(SCORE_MIN + fraction * (SCORE_MAX - SCORE_MIN)));
   }
 

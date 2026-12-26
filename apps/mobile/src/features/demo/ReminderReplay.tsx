@@ -5,7 +5,7 @@ import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { MoodReminderCard } from '../actions/MoodReminderCard';
 import { MoodPreparationCloud } from '../actions/MoodPreparationCloud';
-import { ReminderReplayScale } from './ReminderReplayScale';
+import { MoodScale } from '../actions/MoodScale';
 
 type Step = 'start' | 'preparing' | 'ready' | 'check-in' | 'review' | 'saved';
 
@@ -53,7 +53,7 @@ export function ReminderReplay() {
       {step === 'check-in' ? <>
         <Text style={typography.body}>{sample.opening}</Text>
         <Text role="heading" aria-level={2} style={typography.heading}>How was your mood today?</Text>
-        <ReminderReplayScale value={mood} onChange={setMood} />
+        <MoodScale label="Mood" value={mood} onChange={setMood} low="Very low" high="Very good" appearance="light" compactAnchors />
         <Button label="Review check-in" disabled={mood === null} onPress={() => setStep('review')} />
       </> : null}
       {step === 'review' ? <>
