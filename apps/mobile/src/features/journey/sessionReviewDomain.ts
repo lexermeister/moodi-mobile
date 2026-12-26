@@ -46,6 +46,19 @@ export function isActionResolved(state?: string) {
   return state === 'active' || state === 'linked_existing' || state === 'not_added';
 }
 
+export function pendingActions<Candidate extends { id: string }>(candidates: Candidate[],
+  states: Record<string, { status: string }>) {
+  return candidates.filter(candidate => !isActionResolved(states[candidate.id]?.status));
+}
+
+/** What Home says is left to review. The number is left out while the saved decisions are unknown. */
+export function reviewRemaining(summaryReviewed: boolean, actionsLeft: number | undefined) {
+  if (summaryReviewed) return 'Action review to finish';
+  if (actionsLeft === undefined) return 'Summary and actions to review';
+  if (!actionsLeft) return 'Summary to review';
+  return `Summary and ${actionsLeft} ${actionsLeft === 1 ? 'action' : 'actions'} to review`;
+}
+
 export function actionReviewComplete(insights?: SessionInsightsResponse, confirmation?: ActionReviewConfirmation | null) {
   if (!insights || !confirmation || confirmation.draft_id !== insights.draft_id ||
     confirmation.source_version !== insights.source_version) return false;

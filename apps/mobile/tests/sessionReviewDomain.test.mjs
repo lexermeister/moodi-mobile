@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { actionReviewComplete, activityCandidates, isActionResolved, recordMoodCandidates, reviewableActionCandidates, summaryReviewRequest } from '../src/features/journey/sessionReviewDomain.ts';
+import { actionReviewComplete, activityCandidates, isActionResolved, pendingActions, recordMoodCandidates, reviewableActionCandidates, reviewRemaining, summaryReviewRequest } from '../src/features/journey/sessionReviewDomain.ts';
 
 const insights = {
   draft_id: 'draft-1', source_version: 'source-1', result: { status: 'draft',
@@ -73,4 +73,21 @@ test('multiple to-dos coexist with specialized actions and count toward confirma
   const confirmation = { draft_id: mixed.draft_id, source_version: mixed.source_version, candidate_ids: ids };
   assert.equal(actionReviewComplete(mixed, confirmation), true);
   assert.equal(actionReviewComplete(mixed, { ...confirmation, candidate_ids: ['mood', 'breathing'] }), false);
+});
+
+test('actions already added or skipped are no longer waiting for review', () => {
+  const candidates = [{ id: 'walk' }, { id: 'note' }, { id: 'mood' }];
+  const left = states => pendingActions(candidates, states).map(candidate => candidate.id);
+  assert.deepEqual(left({}), ['walk', 'note', 'mood']);
+  assert.deepEqual(left({ walk: { status: 'active' }, note: { status: 'not_added' }, mood: { status: 'needs_setup' } }), ['mood']);
+  assert.deepEqual(left({ walk: { status: 'active' }, note: { status: 'not_added' }, mood: { status: 'linked_existing' } }), []);
+});
+
+test('Home says only what is left to review', () => {
+  assert.equal(reviewRemaining(false, 3), 'Summary and 3 actions to review');
+  assert.equal(reviewRemaining(false, 1), 'Summary and 1 action to review');
+  assert.equal(reviewRemaining(false, 0), 'Summary to review');
+  // Until the decisions load, or if they can't, Home gives no number rather than a wrong one.
+  assert.equal(reviewRemaining(false, undefined), 'Summary and actions to review');
+  assert.equal(reviewRemaining(true, 2), 'Action review to finish');
 });
