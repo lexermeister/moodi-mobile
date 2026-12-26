@@ -46,8 +46,8 @@ export type WaveReply = {
   /** The next message is the text of a note. This is what it says so far. */
   compose?: string | null;
   receipt?: WaveReceipt | null;
-  /** The saved records this reply shows. */
-  sources?: string[];
+  /** The text shows or draws on saved records. */
+  recalled?: boolean;
   failed?: boolean;
 };
 
@@ -64,7 +64,7 @@ export type WaveMessage = {
   actionId?: string | null;
   canSkip?: boolean;
   failed?: boolean;
-  /** Shows saved records. They can change or be deleted later, so this text is never sent back. */
+  /** From saved records, which can change or be deleted later, so this text is never sent back. */
   recalled?: boolean;
   /** The reminder this opening is about. Its guided screen opens for the same day. */
   reminder?: WaveReminderRef;
@@ -90,7 +90,7 @@ const messageLimit = 50;
 const idleTimeoutMs = 5 * 60 * 1000;
 // No model runs for a reminder. After this the guided screen is the quicker way in.
 const reminderTimeoutMs = 6_000;
-const recalledText = 'Moodi showed saved records here.';
+const recalledText = 'Moodi used saved records here.';
 const failureText = 'I couldn’t finish that. Try again.';
 const empty: WaveConversationState = { messages: [], busy: false, archived: false, draft: '' };
 
@@ -220,7 +220,7 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
       append({ role: 'assistant', reminder: turn.reminder, offer: reply.offer, draft: reply.draft, writing,
         text: turn.reminder ? formatMoodOpening(reply.message, turn.reminder.time_zone ?? timeZone()) : reply.message,
         receipt: reply.receipt, destination: reply.destination, actionId: reply.action_id,
-        canSkip: reply.waiting && reply.can_skip, failed: reply.failed, recalled: Boolean(reply.sources?.length) });
+        canSkip: reply.waiting && reply.can_skip, failed: reply.failed, recalled: reply.recalled });
       return reply;
     } catch {
       if (active !== controller) return;
