@@ -15,7 +15,7 @@ type Drag = {
   score: number | null;
 };
 
-export function MoodScaleInput({ label, hint, disabled, value, onChange, thumbSize }: MoodScaleInputProps) {
+export function MoodScaleInput({ label, hint, disabled, value, onChange, trackInset }: MoodScaleInputProps) {
   const input = useRef<HTMLInputElement>(null);
   const drag = useRef<Drag | null>(null);
 
@@ -32,9 +32,9 @@ export function MoodScaleInput({ label, hint, disabled, value, onChange, thumbSi
     if (current.mode !== 'slide') return;
 
     const { left, width } = event.currentTarget.getBoundingClientRect();
-    const trackWidth = width - thumbSize;
+    const trackWidth = width - 2 * trackInset;
     if (trackWidth <= 0) return;
-    const fraction = Math.max(0, Math.min(1, (event.clientX - left - thumbSize / 2) / trackWidth));
+    const fraction = Math.max(0, Math.min(1, (event.clientX - left - trackInset) / trackWidth));
     const score = Math.round(SCORE_MIN + fraction * (SCORE_MAX - SCORE_MIN));
     if (score === current.score) return;
     current.score = score;
