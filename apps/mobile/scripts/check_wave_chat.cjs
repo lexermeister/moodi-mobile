@@ -415,6 +415,42 @@ const flows = {
     return app;
   },
 
+  // The chat that went wrong in the final live check: the deleted note was replaced by an unrelated practice.
+  // The fixture's planner refuses both follow-ups, so they only work when no model is asked.
+  async recallSleep(browser) {
+    const app = await open(browser, 'recall-sleep', { seed: { actions: ['mood', 'practice'] } });
+    const { button, page } = app;
+    const headers = { 'X-Moodi-Workspace': app.workspace(), Origin: origin };
+    const notes = `${origin}/api/journey-notes/`;
+    const words = 'reading on paper in the kitchen made me drowsy after an hour of lying awake';
+    const edited = 'reading a paperback in the hallway made me sleepy after an hour awake';
+    await app.launch();
+    await app.say(`Can you note that ${words}?`);
+    await button('Save').click();
+    await button('Note saved. Today. View').waitFor();
+    const [note] = (await app.api('/journey-notes')).notes;
+    await page.goto(origin + '/moodi');
+    await app.launch();
+
+    await app.say('Can you bring back that thing that helped when I couldn’t fall asleep?');
+    await app.chat().getByText(new RegExp(`^Here’s the closest I found in what you’ve saved\\.[^•]+• ${words}$`)).waitFor();
+    assert.equal((await app.context.request.put(notes + note.id,
+      { headers, data: { text: edited, expected_revision: note.revision } })).status(), 200);
+    await app.say('When was that?');
+    await app.chat().getByText(new RegExp(`^Here’s what I found in what you’ve saved\\.\\s+Your note · \\w+ \\d+\\s+• ${edited}$`)).waitFor();
+    await app.fits('edited'); await app.shot('edited');
+
+    assert.equal((await app.context.request.delete(notes + note.id, { headers })).status(), 204);
+    await app.say('Can you show me that again?');
+    await app.chat().getByText('What I found then has since been changed or deleted.').waitFor();
+    await app.say('What else?');
+    await app.chat().getByText('That’s everything I found about that in what you’ve saved.').waitFor();
+    assert.equal(await app.chat().getByText(/breathing/i).count(), 0, 'Nothing stands in for the deleted note');
+    assert.doesNotMatch(JSON.stringify(app.posts.at(-1).history), /kitchen|hallway/);
+    await app.fits('deleted'); await app.shot('deleted');
+    return app;
+  },
+
   // A session deleted on this device is no longer brought up, in this chat or a later one.
   async recallDeletedSession(browser) {
     const app = await open(browser, 'recall-deleted-session');
