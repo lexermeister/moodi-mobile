@@ -291,6 +291,15 @@ const flows = {
     await said('I’m glad you told me.').waitFor();
     assert.deepEqual(await app.replies(), [], 'Sharing is answered, not turned into a form');
     await app.fits('sharing'); await app.shot('sharing');
+    // The planner cannot place these two. The app still hears them out, without listing the plan.
+    await app.say('I just wanted to tell someone I got through the team meeting without freezing.');
+    await said('Thanks for telling me.').waitFor();
+    assert.deepEqual(await app.replies(), []);
+    await app.say('I felt proud on the way home.');
+    await said('Thanks for sharing.').waitFor();
+    assert.deepEqual(await app.replies(), [], 'What they add is heard too');
+    assert.deepEqual([await entries(), await attempts()], [[], []]);
+    await app.shot('sharing-more');
 
     await app.say('Mood 5 out of 10, energy 3 out of 10. Omar cancelled on me.');
     await said(/^Thanks for telling me\. Does this look right\?/).waitFor();
