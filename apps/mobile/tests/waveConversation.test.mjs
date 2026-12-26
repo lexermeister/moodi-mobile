@@ -43,6 +43,22 @@ test('a reply keeps its choices, receipt and skip beside its own words', async t
   assert.deepEqual(texts(chat), ['I feel calm', 'Log that as today’s mood?', 'Log mood', 'Logged.']);
 });
 
+test('recalled records stay on screen but are never sent back', async t => {
+  const recalled = 'Here’s what I found in what you’ve saved.\n\nYour note · December 16\n• I told Omar';
+  const { chat, posts } = setup(json(reply(recalled, { sources: ['note:1'] })), new Error('offline'),
+    json(reply('Glad to help.')), json(reply('Bye.')));
+  t.after(chat.dispose);
+  await chat.send({ message: 'What did I say about Omar?' });
+  await chat.send({ message: 'Thanks' });
+  await chat.retry();
+  await chat.send({ message: 'Bye' });
+  assert.equal(texts(chat)[1], recalled);
+  assert.ok(!JSON.stringify(posts).includes('I told Omar'));
+  const before = [{ role: 'user', text: 'What did I say about Omar?' }, { role: 'assistant', text: 'Moodi showed saved records here.' }];
+  assert.deepEqual(posts.slice(1, 3).map(item => item.history), [before, before]);
+  assert.deepEqual(posts[3].history, [...before, { role: 'user', text: 'Thanks' }, { role: 'assistant', text: 'Glad to help.' }]);
+});
+
 test('a second tap while Moodi replies sends nothing', async t => {
   let release;
   const { chat, posts } = setup(() => new Promise(resolve => { release = () => resolve(json(reply('Saved.'))); }));

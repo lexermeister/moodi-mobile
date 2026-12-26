@@ -46,6 +46,8 @@ export type WaveReply = {
   /** The next message is the text of a note. This is what it says so far. */
   compose?: string | null;
   receipt?: WaveReceipt | null;
+  /** The saved records this reply shows. */
+  sources?: string[];
   failed?: boolean;
 };
 
@@ -62,6 +64,8 @@ export type WaveMessage = {
   actionId?: string | null;
   canSkip?: boolean;
   failed?: boolean;
+  /** Shows saved records. They can change or be deleted later, so this text is never sent back. */
+  recalled?: boolean;
   /** The reminder this opening is about. Its guided screen opens for the same day. */
   reminder?: WaveReminderRef;
 };
@@ -86,6 +90,7 @@ const messageLimit = 50;
 const idleTimeoutMs = 5 * 60 * 1000;
 // No model runs for a reminder. After this the guided screen is the quicker way in.
 const reminderTimeoutMs = 6_000;
+const recalledText = 'Moodi showed saved records here.';
 const failureText = 'I couldn’t finish that. Try again.';
 const empty: WaveConversationState = { messages: [], busy: false, archived: false, draft: '' };
 
@@ -102,7 +107,8 @@ function timeZone() {
 }
 
 function history(messages: WaveMessage[]): HistoryItem[] {
-  return messages.filter(item => !item.failed).map(({ role, text }) => ({ role, text: text.slice(0, 1500) }));
+  return messages.filter(item => !item.failed)
+    .map(({ role, text, recalled }) => ({ role, text: recalled ? recalledText : text.slice(0, 1500) }));
 }
 
 /** One chat and its turns. It holds no React or transport code, so retries and archiving can be tested directly. */
@@ -214,7 +220,7 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
       append({ role: 'assistant', reminder: turn.reminder, offer: reply.offer, draft: reply.draft, writing,
         text: turn.reminder ? formatMoodOpening(reply.message, turn.reminder.time_zone ?? timeZone()) : reply.message,
         receipt: reply.receipt, destination: reply.destination, actionId: reply.action_id,
-        canSkip: reply.waiting && reply.can_skip, failed: reply.failed });
+        canSkip: reply.waiting && reply.can_skip, failed: reply.failed, recalled: Boolean(reply.sources?.length) });
       return reply;
     } catch {
       if (active !== controller) return;
