@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Alert } from '@/ui/alert';
 import { Button, Card, typography } from '@/ui/components';
@@ -6,7 +6,7 @@ import { fieldStyles } from '@/ui/fields';
 import { EntrySheet } from '@/ui/EntrySheet';
 import { theme } from '@/ui/theme';
 import { PreSessionInsightsEditor } from './PreSessionInsightsEditor';
-import { PreSessionReportSections } from './PreSessionReportSections';
+import { PreSessionReport } from './PreSessionReport';
 import { briefPeriodLabel } from './preSessionPeriod';
 import { editSample, loadSample, openSample, revokeSample, SampleRequestError, shareSample,
   type PatientSample } from './preSessionSampleApi';
@@ -27,6 +27,11 @@ export function PreSessionSamplePreview({ recordingId, open, onOpenChange }: {
   const [sharing, setSharing] = useState(false);
   const [link, setLink] = useState<{ id: string; url: string }>();
   const working = useRef(false);
+  const previewStart = useRef<ComponentRef<typeof View>>(null);
+
+  useEffect(() => {
+    if (open && Platform.OS === 'web') previewStart.current?.focus();
+  }, [open]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -82,17 +87,18 @@ export function PreSessionSamplePreview({ recordingId, open, onOpenChange }: {
 
   const period = briefPeriodLabel(sample.brief.period_start, sample.brief.period_end);
   return <>
-    <Card>
+    <View ref={previewStart} tabIndex={-1} style={styles.previewNavigation}>
       <Button variant="tertiary" label="Back to your brief" onPress={() => onOpenChange(false)} />
-      <Text accessibilityRole="header" style={typography.detail}>Fictional report</Text>
-      <Text style={typography.secondary}>{period}</Text>
-      <Button variant="tertiary" label="Edit sample summary" onPress={() => setEditing(true)} />
-    </Card>
-    <PreSessionReportSections brief={sample.brief} />
+      {sample.link?.active ? <Text style={typography.caption}>Report link active</Text> : null}
+    </View>
+    <PreSessionReport brief={sample.brief} title="Fictional report" editLabel="Edit sample summary"
+      onEdit={() => setEditing(true)} />
     <Card>
       <Text accessibilityRole="header" style={typography.heading}>Personal note</Text>
       {noteDraft === undefined ? <>
-        <Text style={typography.secondary}>{sample.note || 'A saved note is included only if you select it when sharing.'}</Text>
+        <Text selectable={!!sample.note} style={sample.note ? typography.body : typography.secondary}>
+          {sample.note || 'You can include the supplied sample note when you share.'}
+        </Text>
         <Button secondary label={sample.note ? 'Edit sample note' : 'Add sample note'}
           onPress={() => setNoteDraft(sample.note || sample.suggested_note)} />
       </> : <>
@@ -108,11 +114,10 @@ export function PreSessionSamplePreview({ recordingId, open, onOpenChange }: {
         <Button secondary label="Cancel" disabled={busy} onPress={() => setNoteDraft(undefined)} />
       </>}
     </Card>
-    <Card>
-      <Button label="Share with therapist" disabled={noteDraft !== undefined} onPress={() => setSharing(true)} />
-      {sample.link?.active ? <Text style={typography.caption}>A report link is active.</Text> : null}
+    <View style={styles.share}>
       {error && !sharing ? <Text accessibilityRole="alert" style={typography.error}>{error}</Text> : null}
-    </Card>
+      <Button label="Share with therapist" disabled={noteDraft !== undefined} onPress={() => setSharing(true)} />
+    </View>
     {editing ? <PreSessionInsightsEditor brief={sample.brief} periodLabel={period}
       suggestedDiscussion={sample.suggested_discussion} onCancel={() => setEditing(false)}
       onSave={async (edits, signal) => {
@@ -235,6 +240,8 @@ function SampleShareSheet({ sample, url, busy, error, onClose, onCreate, onRevok
 }
 
 const styles = StyleSheet.create({
+  previewNavigation: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' },
+  share: { gap: theme.spacing.small },
   sheet: { gap: theme.spacing.small },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small },
   noteOption: { flexDirection: 'row', alignItems: 'center', minHeight: theme.control.target, gap: theme.spacing.small },

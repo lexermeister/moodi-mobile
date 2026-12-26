@@ -74,13 +74,16 @@ async function check(browser, scenario = 'ordinary') {
         await page.getByText('Which action did you finish?', { exact: true }).waitFor();
         await inspector.getByText('Waiting for clarification', { exact: true }).waitFor();
         await send('I felt relieved today');
-        await page.getByText(/Would you like to record that as a mood check-in/).waitFor();
+        await page.getByText('Would you like to record that as today’s mood check-in?', { exact: true }).waitFor();
+        await button('Log mood').waitFor();
+        await button('Not now').waitFor();
         await send('Yes please');
         await page.getByText(/how would you rate your mood from 0/).waitFor();
         await send('Four out of ten');
         await page.getByText(/Anything about your day you’d like to add/).waitFor();
         await send('Skip');
-        await page.getByText(/Logged today’s mood.*anything else/s).waitFor();
+        await page.getByText('I logged today’s mood as 4/10.', { exact: true }).waitFor();
+        await button(/^Mood logged\. 4\/10 · Today\. View$/).waitFor();
         await inspector.getByText('Replan', { exact: true }).first().waitFor();
         await inspector.getByText(/save_wave_mood\(\)/).waitFor();
         await inspector.getByText(/log_wave_mood\(\)/).waitFor();
@@ -92,7 +95,7 @@ async function check(browser, scenario = 'ordinary') {
         await inspector.getByText(/log_wave_mood\(\)/).waitFor();
         await inspector.getByText('Waiting for clarification', { exact: true }).first().waitFor();
         await send('I called my sister');
-        await page.getByText(/Is that in your plan/).waitFor();
+        await page.getByText('I couldn’t match that to your plan. Did you want to log it or just share?', { exact: true }).waitFor();
         await inspector.getByText('No matching action', { exact: true }).waitFor();
         await send('I just wanted to tell you');
         await page.getByText('Thanks for telling me.', { exact: true }).waitFor();

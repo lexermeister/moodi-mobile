@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isIntervalFacts, outcomeSummary, plotRatings, ratingDetails } from '../src/features/journey/preSessionFacts.ts';
+import { isIntervalFacts, outcomeCounts, plotRatings, ratingDetails } from '../src/features/journey/preSessionFacts.ts';
 
 const start = '2026-12-19';
 const end = '2026-12-25';
@@ -39,12 +39,12 @@ test('facts decoder rejects duplicate days, out-of-period values and fabricated 
 
 test('missing and started drafts are separate from recorded outcomes', () => {
   const action = { kind: 'todo', title: 'Fictional to-do', schedule: 'unknown', in_progress: false, records: [] };
-  assert.equal(outcomeSummary(action), 'Not recorded');
-  assert.equal(outcomeSummary({ ...action, in_progress: true }), 'In progress');
-  assert.equal(outcomeSummary({ ...action, in_progress: true, records: [
+  assert.deepEqual(outcomeCounts(action), []);
+  assert.deepEqual(outcomeCounts({ ...action, in_progress: true }), []);
+  assert.deepEqual(outcomeCounts({ ...action, in_progress: true, records: [
     { day: start, outcome: 'completed', reported_date_only: false },
     { day: end, outcome: 'skipped', reported_date_only: false },
-  ] }), 'Completed 1 · Skipped 1 · In progress');
+  ] }), [{ outcome: 'completed', count: 1 }, { outcome: 'skipped', count: 1 }]);
 });
 
 
@@ -54,7 +54,7 @@ test('report facts accept an optional note alongside the recorded outcome', () =
     records: [{ day: start, outcome: 'partly_completed', reported_date_only: false, note: 'I wrote a draft.' }],
   }] };
   assert.equal(isIntervalFacts(withNote, start, end), true);
-  assert.equal(outcomeSummary(withNote.actions[0]), 'Partially completed 1');
+  assert.deepEqual(outcomeCounts(withNote.actions[0]), [{ outcome: 'partly_completed', count: 1 }]);
   withNote.actions[0].records[0].note = 27;
   assert.equal(isIntervalFacts(withNote, start, end), false);
 });
