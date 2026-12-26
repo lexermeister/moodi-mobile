@@ -232,6 +232,16 @@ async function run(browser) {
   await text(first, 'Start with Moodi').waitFor();
   await button(first, 'Exit demo').click();
   await signIn(browser, 'A', first);
+  // Someone's own account never has a demo clock, however the page got here.
+  await text(first, 'Start with Moodi').waitFor();
+  assert.equal(await button(first, /^Demo controls/).count(), 0);
+  assert.equal(await first.locator('.moodi-demo').count(), 0);
+  for (const [method, path] of [['GET', ''], ['POST', '/advance'], ['POST', '/simulate'], ['POST', '/report-link']]) {
+    const denied = await first.request.fetch(origin + '/private-api/demo/cycle' + path,
+      { method, headers: { Authorization: 'Bearer A', Origin: origin }, ...(method === 'POST' && { data: {} }) });
+    assert.equal(denied.status(), 404, method + path);
+  }
+  console.log('PASS a private account has no demo controls');
   await syntheticRecording(first, true);
   await editMoodSchedule(first);
   await schedule(first, 12, '13:30');

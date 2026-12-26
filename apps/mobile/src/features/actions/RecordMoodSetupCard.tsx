@@ -11,7 +11,7 @@ import { agreedScheduleDetails } from './actionPresentation';
 import { AgreedDetails } from './AgreedDetails';
 import { isMoodActionEditable } from './moodSchedule';
 import { ActionScheduleCard } from './ActionScheduleCard';
-import { initialMoodSchedule, needsTime, schedulePayload, scheduleReady, scheduleSummary } from './actionSchedule';
+import { initialMoodSchedule, needsTime, schedulePayload, scheduleReady, scheduleSummary, withAskedReminder } from './actionSchedule';
 
 export type RecordMoodSessionState =
   | 'loading' | 'needs_setup' | 'active' | 'already_active' | 'linked_existing'
@@ -26,17 +26,18 @@ type Props = {
   layout?: ActionSetupLayout;
   onResolved?: () => void;
   onViewSource?: () => void;
+  asksForReminder?: boolean;
 };
 
 export function RecordMoodSetupCard(props: Props) {
   return <RecordMoodSetupForm key={`${props.recordingId}:${props.draftId}:${props.sourceVersion}:${props.candidate.id}`} {...props} />;
 }
 
-function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, onSessionStateChange, onResolved, onViewSource, layout }: Props) {
+function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, onSessionStateChange, onResolved, onViewSource, layout, asksForReminder }: Props) {
   const router = useRouter();
   const hasSource = Boolean(recordingId && draftId && sourceVersion);
   const [editedMeasurements, setEditedMeasurements] = useState<MoodMeasurement[]>();
-  const [schedule, setSchedule] = useState(() => initialMoodSchedule(candidate));
+  const [schedule, setSchedule] = useState(() => withAskedReminder(initialMoodSchedule(candidate), asksForReminder));
   const [status, setStatus] = useState<RecordMoodSessionState>(hasSource ? 'loading' : 'error');
   const [existing, setExisting] = useState<RatingAction | null>(null);
   const [error, setError] = useState<string | null>(hasSource ? null : 'Refresh this session summary before setting up the action.');

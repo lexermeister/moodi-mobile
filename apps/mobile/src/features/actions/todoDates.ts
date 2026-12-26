@@ -2,13 +2,14 @@ import { calendarDateValue, isCalendarDate, localCalendarDate, sessionTimeLabel 
 import { dayInZone, occursOn } from './moodSchedule.ts';
 import { EVERY_DAYS, repeatLabel } from './repeatSchedule.ts';
 import type { TodoAction } from './todoTypes';
+import { appNow } from '../demo/appClock.ts';
 
 const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september',
   'october', 'november', 'december'];
 
 export function suggestedTodoDueDate(timing: string | null, {
-  sessionDate, fictional = false, localToday = calendarDateValue(new Date()),
+  sessionDate, fictional = false, localToday = calendarDateValue(appNow()),
 }: { sessionDate?: string | null; fictional?: boolean; localToday?: string } = {}): string | null {
   const phrase = timing?.trim().toLowerCase().replace(/[.!?]$/, '')
     .replace(/^(?:by|on)\s+/, '').replace(/^this\s+/, '');
@@ -39,7 +40,7 @@ export function suggestedTodoDueDate(timing: string | null, {
 }
 
 /** For repeating To-dos only, completion is tied to a calendar occurrence in its own zone. */
-export function todoOccurrenceDate(action: TodoAction, now = new Date()): string | null {
+export function todoOccurrenceDate(action: TodoAction, now = appNow()): string | null {
   const schedule = action.schedule;
   if (!schedule?.repeat) return null;
   const day = dayInZone(now, schedule.time_zone);
@@ -57,7 +58,7 @@ export function todoOccurrenceCompleted(action: TodoAction, occurrenceDate: stri
   return action.occurrence_completions?.some(entry => entry.local_date === occurrenceDate) ?? false;
 }
 
-export function pendingTodos(actions: readonly TodoAction[], now = new Date()) {
+export function pendingTodos(actions: readonly TodoAction[], now = appNow()) {
   return actions.filter(action => {
     if (action.completed_at !== null) return false;
     if (!action.schedule?.repeat) return true;
@@ -66,7 +67,7 @@ export function pendingTodos(actions: readonly TodoAction[], now = new Date()) {
   });
 }
 
-export function todoStatus(action: TodoAction, localDay: string, now = new Date()) {
+export function todoStatus(action: TodoAction, localDay: string, now = appNow()) {
   if (action.completed_at !== null) return 'completed';
   if (action.schedule?.repeat) {
     const day = todoOccurrenceDate(action, now);
@@ -76,7 +77,7 @@ export function todoStatus(action: TodoAction, localDay: string, now = new Date(
   return action.settings.due_date && action.settings.due_date < localDay ? 'overdue' : 'open';
 }
 
-export function nextTodoOccurrence(action: TodoAction, now = new Date()) {
+export function nextTodoOccurrence(action: TodoAction, now = appNow()) {
   const schedule = action.schedule;
   if (!schedule?.repeat || !schedule.date) return null;
   const today = dayInZone(now, schedule.time_zone).key;
@@ -95,7 +96,7 @@ export function todoDueDateLabel(date: string) {
   });
 }
 
-export function todoScheduleLabel(action: TodoAction, occurrenceDate?: string | null, now = new Date()) {
+export function todoScheduleLabel(action: TodoAction, occurrenceDate?: string | null, now = appNow()) {
   const { due_date: dueDate } = action.settings;
   if (action.schedule?.repeat) {
     const day = occurrenceDate ?? nextTodoOccurrence(action, now);

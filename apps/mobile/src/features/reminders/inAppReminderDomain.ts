@@ -1,5 +1,6 @@
 import type { MoodReminder } from '../actions/moodReminderDomain.ts';
 import { localMoodDate } from '../actions/moodPreparationDomain.ts';
+import { appNow } from '../demo/appClock.ts';
 
 export type ReminderFeed = { enabled: boolean; reminders: MoodReminder[] };
 export type Dismissals = Record<string, number>;
@@ -51,7 +52,7 @@ export function readNativeDismissals(raw: string | null, now = Date.now()): Dism
   });
 }
 
-export function currentReminders(feed: ReminderFeed | undefined, now = new Date()) {
+export function currentReminders(feed: ReminderFeed | undefined, now = appNow()) {
   return (feed?.enabled ? feed.reminders : []).filter(reminder =>
     reminder.local_date === localMoodDate(reminder.time_zone, now));
 }

@@ -1,4 +1,5 @@
 import type { PracticeAttempt, PracticeAttemptData, PracticeCandidate, PracticeSettings } from './practiceTypes';
+import { appNow } from '../demo/appClock.ts';
 
 export function practiceSettings(candidate: PracticeCandidate): PracticeSettings {
   return { exact_task: candidate.exact_task, technique: candidate.technique, resource_url: candidate.resource_url,
@@ -59,7 +60,7 @@ export function practiceSummary(data: Pick<PracticeAttemptData, 'relevant_date' 
     timer: data.timer_used ? `${Math.floor(data.timer_elapsed_seconds / 60)}m ${data.timer_elapsed_seconds % 60}s` : null,
   };
 }
-export function newPracticeData(now = new Date()): PracticeAttemptData {
+export function newPracticeData(now = appNow()): PracticeAttemptData {
   const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   return { status: 'draft', relevant_date: date, outcome: null, actual_minutes: null,
     tension_before: null, tension_after: null, before_rating_retrospective: true, notes: null,

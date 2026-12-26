@@ -5,6 +5,8 @@ import { ActionsApiError, listReminders, openRecurringReminder, openSessionRemin
 import { getActionResetVersion, subscribeToActionReset } from '../actions/actionReadCache';
 import { todoTitle } from '../actions/todoTypes';
 import { formatMoodOpening } from '../actions/moodPreparationDomain';
+import { useDemoCycle, useDemoReminder } from '../demo/demoCycle';
+import { demoTime } from '../demo/demoSteps';
 import { reminderDismissalScope } from '../demo/workspaceSession';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { useMoodiPanel } from '../shell/MoodiPanel';
@@ -15,11 +17,12 @@ import { sendTestReminder, watchPushReminder } from './pushEnvironment';
 import { findReminder, reminderReference, type OpenedReminder } from './reminderHandoff';
 import type { ActionReminder, SessionReminderCard } from './reminderTypes';
 import { loadReminderDismissals, reminderKey, saveReminderDismissal, subscribeToReminderDismissals, watchReminderForeground } from './reminderEnvironment';
+import { appNow } from '../demo/appClock';
 
 type Snapshot = { feed: ReminderFeed; actions: ActionReminder[]; session?: SessionReminderCard; keys: Record<string, string>; reset: number; entry: number; receivedAt: number };
 type ReminderContextValue = {
   feed?: ReminderFeed;
-  banner?: { text: string; context?: string; key: string; title: string; openLabel: string };
+  banner?: { text: string; context?: string; key: string; title: string; openLabel: string; demoLabel?: string };
   opening: boolean;
   testing: boolean;
   error: string | null;
@@ -39,6 +42,8 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
   const library = useSharedRecordingLibrary();
   const reset = useSyncExternalStore(subscribeToActionReset, getActionResetVersion, getActionResetVersion);
   const scope = reminderDismissalScope();
+  const demoCycle = useDemoCycle();
+  const demoSent = useDemoReminder();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [dismissals, setDismissals] = useState<Dismissals>();
   const [previewReset, setPreviewReset] = useState<number>();
@@ -81,7 +86,7 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
         const keys = Object.fromEntries(await Promise.all([...feed.reminders, ...actions.map(item => item.card), ...(session ? [session] : [])].map(async reminder =>
           [reminder.id, await reminderKey(scope, reminder.id)])));
         if (!disposed && !request.signal.aborted && reset === getActionResetVersion()) {
-          setSnapshot({ feed, actions, session, keys, reset, entry: panel.entryVersion, receivedAt: Date.now() });
+          setSnapshot({ feed, actions, session, keys, reset, entry: panel.entryVersion, receivedAt: appNow().getTime() });
         }
       } catch {
         // A failed refresh must never interfere with manual check-ins.
@@ -134,10 +139,12 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
   const current = snapshot?.reset === reset && snapshot.entry === panel.entryVersion ? snapshot : undefined;
   const reminders = currentReminders(current?.feed);
   const real = nextReminder(reminders, current?.keys ?? {}, dismissals ?? {});
-  const selected = real ?? (preview ? reminders[0] : undefined);
-  const action = current && !selected && !preview ? current.actions.find(({ card }) =>
-    Date.parse(card.expires_at) > current.receivedAt && !dismissals?.[current.keys[card.id]]
-  ) : undefined;
+  const actionCards = current?.actions.filter(({ card }) =>
+    Date.parse(card.expires_at) > current.receivedAt && !dismissals?.[current.keys[card.id]]) ?? [];
+  // The demo controls can move past a reminder nobody opened. Show the one they sent, not the one left waiting.
+  const sentAction = actionCards.find(({ kind, card }) => kind === demoSent?.kind && card.action_id === demoSent.action_id);
+  const selected = sentAction ? undefined : real ?? (preview ? reminders[0] : undefined);
+  const action = sentAction ?? (!selected && !preview ? actionCards[0] : undefined);
   const actionName = action?.kind === 'todo' && action.card.title === null
     ? todoTitle(null, action.card.text) : action?.card.title ?? action?.card.text;
   const session = !preview && current?.session && Date.parse(current.session.expires_at) > current.receivedAt &&
@@ -150,6 +157,7 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
     text: session ? session.text ?? 'Prepare for your upcoming session.' : actionName ?? (selected ? formatMoodOpening(selected.text, selected.time_zone)
       : 'Take a moment to reflect on how your day has been.'),
     context: (session ?? action?.card)?.context || undefined,
+    demoLabel: current && demoCycle?.offset_seconds ? `Demo notification · ${demoTime(new Date(current.receivedAt))}` : undefined,
   } : undefined;
 
   function markDismissed(key: string | undefined) {

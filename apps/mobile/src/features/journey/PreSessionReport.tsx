@@ -137,12 +137,13 @@ function MoodEvidence({ brief, facts }: { brief: PreSessionBrief; facts: NonNull
   const mood = facts.metrics.filter(series => series.metric === 'mood');
   const other = facts.metrics.filter(series => series.metric !== 'mood');
   const hasGaps = facts.metrics.some(series => series.rated_days < facts.eligible_days);
+  const ratedFirstDay = facts.metrics.some(series => series.ratings.some(rating => rating.day === brief.period_start));
   return <View style={styles.moodEvidence}>
     {mood.length ? mood.map(series => <MetricChart key={series.number} series={series} brief={brief}
       eligibleDays={facts.eligible_days} name={mood.length === 1 ? metricNames.mood : `${metricNames.mood} · scale ${series.number}`} />)
       : <Text style={typography.secondary}>{other.length ? 'No whole-day mood ratings in this period.' : 'No numeric check-ins in this period.'}</Text>}
     {hasGaps ? <Text style={typography.caption}>Gaps show days without a saved rating.</Text> : null}
-    {facts.metrics.length && facts.partial_first_day ? <Text style={typography.caption}>
+    {ratedFirstDay && facts.partial_first_day ? <Text style={typography.caption}>
       First-day ratings were entered after the previous session began.
     </Text> : null}
     {other.length ? <ReportDisclosure label="Other recorded ratings">

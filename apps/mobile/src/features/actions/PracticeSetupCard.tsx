@@ -6,24 +6,24 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { ActionScheduleCard } from './ActionScheduleCard';
 import { SavedActionSchedule } from './SavedActionSchedule';
-import { initialSchedule, needsTime, schedulePayload, scheduleReady } from './actionSchedule';
+import { initialSchedule, needsTime, schedulePayload, scheduleReady, withAskedReminder } from './actionSchedule';
 import { getPracticeCandidateResolution, reviewPracticeCandidate } from './actionsApi';
 import type { PracticeAction, PracticeCandidate } from './practiceTypes';
 
 export type PracticeReviewState = 'loading' | 'needs_setup' | 'active' | 'not_added' | 'error';
 type Props = { candidate: PracticeCandidate; recordingId?: string; draftId?: string;
   sourceVersion?: string; onStatusChange?: (state: PracticeReviewState) => void;
-  layout?: ActionSetupLayout;
+  layout?: ActionSetupLayout; asksForReminder?: boolean;
   onResolved?: () => void; onViewSource?: () => void };
 
 
 export function PracticeSetupCard({ candidate, recordingId, draftId, sourceVersion,
-  onStatusChange, onResolved, onViewSource, layout }: Props) {
+  onStatusChange, onResolved, onViewSource, layout, asksForReminder }: Props) {
   const [status, setStatus] = useState<PracticeReviewState>(
     recordingId && draftId && sourceVersion ? 'loading' : 'error');
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<PracticeAction | null>(null);
-  const [schedule, setSchedule] = useState(() => initialSchedule(candidate));
+  const [schedule, setSchedule] = useState(() => withAskedReminder(initialSchedule(candidate), asksForReminder));
   const timeRequired = needsTime(candidate);
   const canAdd = scheduleReady(schedule, 'practise_relaxation_breathing', timeRequired);
   const submitting = useRef(false);

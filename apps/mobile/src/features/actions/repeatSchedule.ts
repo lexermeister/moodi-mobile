@@ -2,6 +2,7 @@ import { calendarDateValue, isCalendarDate, localCalendarDate } from '../journey
 import { localMoodDate } from './moodPreparationDomain.ts';
 import type { ActionSchedule } from './actionSchedule';
 import type { MoodCadence } from './actionTypes';
+import { appNow } from '../demo/appClock.ts';
 
 export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 export const WEEK: Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -96,7 +97,7 @@ export function suggestsSchedule(suggestion: SuggestedSchedule | null | undefine
 
 /** The schedule a new summary suggests, or null when it suggests none. */
 export function suggestedPlan(suggestion: SuggestedSchedule | null | undefined, empty: ActionSchedule,
-  now = new Date()): ActionSchedule | null {
+  now = appNow()): ActionSchedule | null {
   if (!suggestsSchedule(suggestion)) return null;
   const { date = null, days = [], every_days: every, time, time_zone: zone, duration_days: length } = suggestion;
   const plan = { ...empty, date, time, time_zone: zone ?? empty.time_zone };

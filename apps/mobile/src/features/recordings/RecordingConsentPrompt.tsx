@@ -8,13 +8,14 @@ import { loadUpcomingSession } from '../journey/sharedUpcomingSessionStorage';
 import { useSharedRecordingLibrary } from './RecordingLibraryProvider';
 import { DemoTranscriptPicker } from './DemoTranscriptPicker';
 import { useRecordingAnnouncement } from './useRecordingAnnouncement';
+import { appNow } from '../demo/appClock';
 
 const consentLabel = 'Everyone agrees to be recorded';
 const consentError = 'Confirm that everyone agrees to be recorded.';
 
 export function RecordingConsentPrompt({ onDismiss, startWithSample = false }: { onDismiss?: () => void; startWithSample?: boolean }) {
   const library = useSharedRecordingLibrary();
-  const [openedAt] = useState(() => new Date());
+  const [openedAt] = useState(appNow);
   const [appointmentStarting, setAppointmentStarting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [attempted, setAttempted] = useState(false);

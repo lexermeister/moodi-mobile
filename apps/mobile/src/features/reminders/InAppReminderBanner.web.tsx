@@ -9,6 +9,7 @@ export function InAppReminderBanner({ top }: { top?: number }) {
     {banner ? <div key={banner.key} className="moodi-reminder-banner">
       <div className="moodi-reminder-icon"><MoodiWave width={24} color={theme.colors.accent} /></div>
       <div className="moodi-reminder-copy">
+        {banner.demoLabel ? <div className="moodi-reminder-demo">{banner.demoLabel}</div> : null}
         <div className="moodi-reminder-title">{banner.title}</div>
         <div className={banner.context ? 'moodi-reminder-message moodi-reminder-subject' : 'moodi-reminder-message'}>{banner.text}</div>
         {banner.context && <div className="moodi-reminder-message">{banner.context}</div>}

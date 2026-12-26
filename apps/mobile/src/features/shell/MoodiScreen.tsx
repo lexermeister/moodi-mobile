@@ -10,9 +10,12 @@ import { useSessionReviewStatus } from '../journey/useSessionReviewStatus';
 import { ReviewSessionTodo } from './ReviewSessionTodo';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { TodoRow } from '@/ui/TodoRow';
+import { useLocalDay } from '../actions/useLocalDay';
+import { localCalendarDate } from '../journey/upcomingSessionDateTime';
 
 export function MoodiScreen() {
   const { entryVersion, openRecordingPrompt } = useMoodiPanel();
+  const day = useLocalDay();
   const library = useSharedRecordingLibrary();
   const pending = usePendingCheckIns(entryVersion);
   const recordingActive = library.hasActiveSession;
@@ -26,7 +29,7 @@ export function MoodiScreen() {
   const caughtUp = recordingsReady && !recordingActive && !firstSession && sessionSettled &&
     !review.error && review.needsReview === false && pending.ready && pending.count === 0;
 
-  return <Page title="Today" subtitle={new Date().toLocaleDateString(undefined, {
+  return <Page title="Today" subtitle={localCalendarDate(day).toLocaleDateString(undefined, {
     weekday: 'long', month: 'long', day: 'numeric',
   })}>
     <View style={styles.todo}><Text style={typography.heading}>{firstSession ? 'Next up' : 'To do'}</Text>

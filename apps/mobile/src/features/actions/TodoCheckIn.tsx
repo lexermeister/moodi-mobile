@@ -8,6 +8,7 @@ import { saveTodoOutcome } from './actionsApi';
 import { dayInZone } from './moodSchedule';
 import { canReportTodoDate, todoOccurrenceDate, todoOccurrenceCompleted, todoDueDateLabel, todoScheduleLabel } from './todoDates';
 import { latestTodoOutcome, todoOutcomeLabels, todoTitle, type TodoAction, type TodoOutcomeStatus } from './todoTypes';
+import { appNow } from '../demo/appClock';
 
 export function TodoCheckIn({ action, occurrenceDate, onSaved }: {
   action: TodoAction;
@@ -17,7 +18,7 @@ export function TodoCheckIn({ action, occurrenceDate, onSaved }: {
   const recurring = Boolean(action.schedule?.repeat);
   const timeZone = action.schedule?.time_zone ?? action.reminder?.time_zone ??
     Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const today = dayInZone(new Date(), timeZone).key;
+  const today = dayInZone(appNow(), timeZone).key;
   const initialDate = occurrenceDate ?? todoOccurrenceDate(action) ?? (recurring ? '' : today);
   const [date, setDate] = useState(initialDate);
   const [editing, setEditing] = useState(false);

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { theme } from '@/ui/theme';
 import { appointmentDateLabel, calendarDateValue, localCalendarDate } from './upcomingSessionDateTime';
+import { appNow } from '../demo/appClock';
 
 const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 const fullDateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
@@ -20,7 +21,7 @@ export function SessionDatePicker({ label, value, disabled, onSelect, fieldStyle
   const activeDay = useRef<HTMLButtonElement>(null);
   const focusDay = useRef(false);
   const calendarId = useId();
-  const today = calendarDateValue(new Date());
+  const today = calendarDateValue(appNow());
   const selected = value ? localCalendarDate(value) : null;
   const activeDayValue = activeDate ? calendarDateValue(activeDate) : null;
 

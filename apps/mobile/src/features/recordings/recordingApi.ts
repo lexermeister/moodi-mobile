@@ -6,6 +6,7 @@ import { deleteRecordingRequest } from './deleteRecordingApi';
 import { restartDemoRequest } from './demoResetApi';
 import { AudioUploadError, SavedAudioUnavailableError } from './audioUploadError';
 import { noSpeechDetail } from './recordingRecovery';
+import { reminderDeviceZone } from '../reminders/actionReminderRules';
 import { uploadAudioFile } from './uploadAudioFile';
 
 import {
@@ -223,7 +224,8 @@ export async function registerDemoTranscript(testCase: DemoTranscriptCase): Prom
     const response = await moodiFetch(`${getApiUrl()}/demo/transcripts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ case: testCase }),
+      // Maya's plan starts tomorrow, wherever the person showing it is.
+      body: JSON.stringify({ case: testCase, time_zone: reminderDeviceZone() }),
       signal: controller.signal,
     });
     const body = await response.text();

@@ -1,0 +1,50 @@
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Alert } from '@/ui/alert';
+import { finishWorkspaceReset, workspacesEnabled } from '../demo/workspaceSession';
+import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
+import { useMoodiPanel } from './MoodiPanel';
+
+/** Asks first, then clears this demo workspace and nothing else. */
+export function useDemoReset() {
+  const library = useSharedRecordingLibrary();
+  const router = useRouter();
+  const { moodSession, resetPanel } = useMoodiPanel();
+  const [busy, setBusy] = useState(false);
+
+  async function restart() {
+    setBusy(true);
+    try {
+      await library.restartDemo();
+      if (workspacesEnabled()) {
+        finishWorkspaceReset();
+        return;
+      }
+      resetPanel();
+      router.navigate('/moodi');
+      Alert.alert('Demo restarted', 'Sessions, actions, mood entries, and recordings have been cleared.');
+    } catch (error) {
+      Alert.alert('Could not restart demo', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function confirmReset() {
+    if (moodSession) {
+      Alert.alert('Finish your mood check-in first', 'Save and close it before restarting the demo.');
+      return;
+    }
+    Alert.alert(
+      'Restart demo?',
+      workspacesEnabled() ? 'Start fresh and clear the sessions, actions, and mood entries in this workspace?'
+        : 'Permanently delete all sessions, actions, mood entries, and recordings from the demo backend and this device?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Restart demo', style: 'destructive', onPress: () => void restart() },
+      ],
+    );
+  }
+
+  return { confirmReset, resetting: busy || library.isRestartingDemo };
+}

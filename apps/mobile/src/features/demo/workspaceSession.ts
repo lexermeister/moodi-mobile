@@ -14,6 +14,13 @@ type Account = {
 let account: Account | undefined;
 let leaving = false;
 let inspectorAvailable = false;
+const writeListeners = new Set<() => void>();
+
+/** Hear about each change saved in the guest workspace. */
+export function watchWorkspaceWrites(listener: () => void) {
+  writeListeners.add(listener);
+  return () => { writeListeners.delete(listener); };
+}
 
 export function agentInspectorEnabled() {
   return process.env.EXPO_PUBLIC_AGENT_INSPECTOR === '1' &&
@@ -160,6 +167,7 @@ export async function moodiFetch(url: RequestInfo | URL, init?: RequestInit): Pr
     typeof url === 'string' && url.startsWith('/api/recordings/')) {
     window.dispatchEvent(new Event('moodi:review-saved'));
   }
+  if (response.ok && init?.method && init.method !== 'GET') writeListeners.forEach(listener => listener());
   return response;
 }
 

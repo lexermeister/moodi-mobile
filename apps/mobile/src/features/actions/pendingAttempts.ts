@@ -1,6 +1,7 @@
 import type { ActionSchedule } from './actionSchedule';
 import { dayInZone, occursOn } from './moodSchedule.ts';
 import type { ActivityOutcome } from './activityTypes';
+import { appNow } from '../demo/appClock.ts';
 
 type Attempt = {
   status: 'draft' | 'confirmed';
@@ -31,7 +32,7 @@ function severalTimesADay(agreed: string) {
 export function isAttemptPending(
   { frequency, timing }: { frequency: string | null; timing: string | null },
   attempts: readonly Attempt[],
-  now = new Date(),
+  now = appNow(),
   schedule?: ActionSchedule,
 ) {
   if (attempts.some(attempt => attempt.status === 'draft')) return true;

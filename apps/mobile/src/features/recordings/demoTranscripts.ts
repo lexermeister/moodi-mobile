@@ -1,7 +1,10 @@
 import type { RecordingMetadata } from './recordingMetadata';
 
+/** The sample the demo week follows. */
+export const MAYA = 'low-mood';
+
 export const demoTranscriptCases = [
-  { id: 'low-mood', label: 'Low mood and behavioral activation' },
+  { id: MAYA, label: 'Low mood and three small steps' },
   { id: 'social-anxiety', label: 'Social anxiety and a behavioral experiment' },
   { id: 'perfectionism', label: 'Perfectionism and repeated checking' },
 ] as const;

@@ -1,5 +1,6 @@
 import type { MoodSchedulePreview, RecordRatingActionSettings } from './actionTypes';
 import { WEEKDAYS } from './moodSetup';
+import { appNow } from '../demo/appClock.ts';
 
 export function formatClockTime(value: string) {
   const [hours, minutes] = value.split(':').map(Number);
@@ -34,7 +35,7 @@ export function formatActionDuration(settings: RecordRatingActionSettings) {
     : `${settings.duration_days ?? 1} days`;
 }
 
-export function formatNextReminder(preview: MoodSchedulePreview, now = new Date()) {
+export function formatNextReminder(preview: MoodSchedulePreview, now = appNow()) {
   const { next_reminder_state: state, next_reminder_at: instant, action } = preview;
   if (state === 'due') return 'Due now';
   if (state === 'scheduled' && instant) {

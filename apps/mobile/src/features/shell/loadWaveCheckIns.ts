@@ -7,6 +7,7 @@ import { isPracticeAction } from '../actions/practiceTypes';
 import { pendingTodos } from '../actions/todoDates';
 import { isTodoAction } from '../actions/todoTypes';
 import { attemptSuggestion, moodCanBeSuggested, todoSuggestion, type WaveCheckInAction } from './waveCheckInEligibility';
+import { appNow } from '../demo/appClock';
 
 /** Recheck only the selected action. The caller has already reread its approval and revision. */
 export async function loadWaveCheckInStatus(action: WaveCheckInAction, now: Date) {
@@ -28,7 +29,7 @@ export async function loadWaveCheckInStatus(action: WaveCheckInAction, now: Date
 /** Read fresh approval and progress in the active workspace. A failed read cannot establish that work is due. */
 export async function loadWaveCheckIns() {
   const actions = await listConfirmedActions();
-  const now = new Date();
+  const now = appNow();
   const [mood, activityResults, practiceResults] = await Promise.all([
     loadTodayMoodActions({ reuseRecent: false }, actions.filter(isRatingAction), now).catch(() => null),
     Promise.allSettled(actions.filter(isActivityAction).map(async action => {

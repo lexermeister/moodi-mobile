@@ -14,6 +14,7 @@ import { getActivityAction, listActivityAttempts, listActivitySuggestions, saveA
 import { activityAgreementText, activityChoices, formatElapsed, newActivityAttemptId, outcomeLabels, parseOptionalMinutes } from './activityFlowDomain';
 import type { ActivityAction, ActivityAttempt, ActivityAttemptData, ActivityOutcome,
   ActivitySelection, ActivitySuggestion } from './activityTypes';
+import { appNow } from '../demo/appClock';
 
 export type ActivityFlowStep = 'agreement' | 'choose' | 'time' | 'ready' | 'outcome' | 'feelings' | 'review' | 'saved';
 type Step = ActivityFlowStep;
@@ -105,7 +106,7 @@ export function ActivityActionFlow({ actionId, reminderDay, onClose, onSaved, on
   const predefinedChoices = choices.filter(item => item.origin === 'predefined');
   const plannedMinutes = parseOptionalMinutes(plannedInput);
   const actualMinutes = parseOptionalMinutes(actualInput);
-  const today = reminderDay?.local_date ?? calendarDateValue(new Date());
+  const today = reminderDay?.local_date ?? calendarDateValue(appNow());
   const validDate = isCalendarDate(activityDate) && activityDate <= today;
   const canSaveDate = validDate || (attempt?.status === 'confirmed' && !activityDate);
 

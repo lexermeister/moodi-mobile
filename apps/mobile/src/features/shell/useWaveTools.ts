@@ -22,6 +22,7 @@ import { moodCanBeSuggested, todoSuggestion, waveCheckInDay } from './waveCheckI
 import type { WaveDestination, WaveReminderRef } from './waveConversation';
 import { receiptSummary, type WaveReceipt } from './waveReceipt';
 import { nextSessionDay, waveSuggestions, type WaveSuggestion } from './waveSuggestions';
+import { appNow } from '../demo/appClock';
 
 export type WaitingItem = { key: string; kind: ActionKind; title: string; detail?: string; open: () => void };
 
@@ -32,7 +33,7 @@ export function useWaveTools(onRecord: () => void) {
   const router = useRouter();
   const library = useSharedRecordingLibrary();
   const day = useLocalDay();
-  const [opened, setOpened] = useState(() => ({ count: 0, now: new Date() }));
+  const [opened, setOpened] = useState(() => ({ count: 0, now: appNow() }));
   const [openError, setOpenError] = useState<string | null>(null);
   const opening = useRef<symbol | null>(null);
   useEffect(() => () => { opening.current = null; }, [open]);
@@ -49,7 +50,7 @@ export function useWaveTools(onRecord: () => void) {
   const activities = verified?.activities ?? [];
   const practices = verified?.practices ?? [];
   const todos = verified?.todos ?? [];
-  const now = day === calendarDateValue(opened.now) ? opened.now : new Date();
+  const now = day === calendarDateValue(opened.now) ? opened.now : appNow();
   const checkedAt = verified?.checkedAt ?? now;
   const schedule = nextSession.schedule ?? null;
   const suggestions = waveSuggestions({
@@ -115,11 +116,11 @@ export function useWaveTools(onRecord: () => void) {
         pending.retry();
         return;
       }
-      const tappedAt = new Date();
+      const tappedAt = appNow();
       const shownDay = waveCheckInDay(action, checkedAt);
       const status = waveCheckInDay(current, tappedAt) === shownDay ? await loadWaveCheckInStatus(current, tappedAt) : null;
       if (!stillOpening()) return;
-      if (status !== shownStatus || waveCheckInDay(current, new Date()) !== shownDay) {
+      if (status !== shownStatus || waveCheckInDay(current, appNow()) !== shownDay) {
         setOpenError('That check-in is no longer available.');
         pending.retry();
         return;
@@ -186,7 +187,7 @@ export function useWaveTools(onRecord: () => void) {
     saved() { invalidateActionReads(); refreshActions(); },
     /** Read everything again on the tap that opens Moodi. */
     refresh() {
-      setOpened(({ count }) => ({ count: count + 1, now: new Date() }));
+      setOpened(({ count }) => ({ count: count + 1, now: appNow() }));
       nextSession.retry();
     },
   };

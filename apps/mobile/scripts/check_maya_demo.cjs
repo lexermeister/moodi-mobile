@@ -1,0 +1,478 @@
+// Rehearses Maya's demo in Chrome, against the temporary offline tests.web_review fixture only (MOODI_REVIEW_MAYA=1).
+// Maya is fictional. Every AI reply comes from tests/maya_demo_fixture.py, so this proves the flow and the numbers,
+// not what a live model would write. MOODI_REVIEW_SCREENSHOTS keeps pictures, MOODI_REVIEW_ONLY picks flows.
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+assert.match(process.argv[2] ?? '', /^\d+$/, 'Launch via tests.web_review');
+const origin = 'http://127.0.0.1:' + process.argv[2];
+const zone = process.env.MOODI_REVIEW_ZONE || 'America/New_York';
+const shots = process.env.MOODI_REVIEW_SCREENSHOTS;
+const only = process.env.MOODI_REVIEW_ONLY;
+const wideDemo = 1180;
+
+/** A day of the demo, counted from the session. Calendar days at noon UTC, so no zone or clock change moves them. */
+const today = new Date().toLocaleDateString('en-CA', { timeZone: zone });
+const day = (offset, options) => new Date(Date.parse(today + 'T12:00:00Z') + offset * 86_400_000)
+  .toLocaleDateString('en-US', { timeZone: 'UTC', ...options });
+const short = offset => day(offset, { weekday: 'short', month: 'short', day: 'numeric' });
+const weekday = offset => day(offset, { weekday: 'short' });
+const monthDay = offset => day(offset, { month: 'short', day: 'numeric' });
+/** Three days after the session, or the Monday after that. Nobody emails a manager on a Saturday. */
+const todoDay = [3, 4, 5].find(offset => !['Sat', 'Sun'].includes(day(offset, { weekday: 'short' })));
+
+async function open(browser, name, { width = 1280, height = 900, ...options } = {}) {
+  const phone = width < 500;
+  const context = await browser.newContext({ viewport: { width, height }, isMobile: phone, hasTouch: phone, locale: 'en-US',
+    timezoneId: zone, serviceWorkers: 'block', deviceScaleFactor: shots ? 2 : 1, ...options });
+  // Creating a review link also opens the computer's own share sheet, which nobody can close here. Copying is tested.
+  await context.addInitScript(() => Object.defineProperty(navigator, 'share', { value: undefined }));
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+  const page = await context.newPage();
+  page.setDefaultTimeout(9000);
+  const errors = [];
+  const calls = [];
+  let workspace;
+  let picture = 0;
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => {
+    workspace = request.headers()['x-moodi-workspace'] ?? workspace;
+    if (request.method() !== 'GET') calls.push(`${request.method()} ${new URL(request.url()).pathname}`);
+  });
+  await context.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) { errors.push('external call ' + url.origin); return route.abort(); }
+    return route.continue();
+  });
+  const button = label => page.getByRole('button', { name: label, exact: typeof label === 'string' });
+  const text = value => page.getByText(value, { exact: typeof value === 'string' });
+  const panel = page.getByRole('complementary', { name: 'Demo controls' });
+  const toggle = button(/^Demo controls/);
+  await page.goto(origin + '/moodi');
+  // A build that also has private sign-in asks first.
+  await toggle.or(button('Try the demo')).first().waitFor();
+  if (await button('Try the demo').isVisible()) await button('Try the demo').click();
+  await toggle.waitFor();
+  const app = {
+    page, context, errors, calls, button, text, panel, toggle,
+    banner: page.locator('.moodi-reminder-region .moodi-reminder-banner'),
+    control: label => panel.getByRole('button', { name: label, exact: true }),
+    workspace: () => workspace,
+    async request(method, path, data) {
+      return context.request.fetch(origin + path, { method, data,
+        headers: { 'X-Moodi-Workspace': workspace, Origin: origin } });
+    },
+    async api(path) {
+      const response = await app.request('GET', '/api' + path);
+      assert.ok(response.ok(), `${path} ${response.status()}`);
+      return response.json();
+    },
+    /** On a small screen the controls open from the header, and Moodi's sheet has to be closed to reach it. */
+    async controls() {
+      if (width >= wideDemo || await panel.isVisible()) return;
+      if (await button('Minimize Moodi').isVisible()) await button('Minimize Moodi').click();
+      await toggle.click();
+      await panel.waitFor();
+    },
+    async shot(label) {
+      if (!shots) return;
+      await page.waitForTimeout(450);
+      await page.screenshot({ path: `${shots}/${name}-${String(++picture).padStart(2, '0')}-${label}.png` });
+    },
+    async fits(label) {
+      assert.deepEqual(await page.evaluate(() => {
+        const found = [];
+        if (document.documentElement.scrollWidth > innerWidth) found.push('page scrolls sideways');
+        for (const node of document.querySelectorAll('.moodi-demo, .moodi-demo button, .moodi-demo-toggle, [aria-label="Restart demo"]')) {
+          const box = node.getBoundingClientRect();
+          const name = node.ariaLabel || node.textContent;
+          if (!box.width) continue;
+          if (box.left < -1 || box.right > innerWidth + 1) found.push('off screen: ' + name);
+          if (node.tagName === 'BUTTON' && (box.height < 43.5 || box.width < 43.5)) found.push('small target: ' + name);
+          if (node.scrollWidth > node.clientWidth + 1) found.push('cut off: ' + name);
+        }
+        return found;
+      }), [], label);
+    },
+  };
+  return app;
+}
+
+/** Remember: the session, its summary and three reviewed actions. */
+async function loadSession(app) {
+  await app.controls();
+  await app.control('Load Maya’s session').click();
+  await app.button('Review summary draft').waitFor();
+}
+
+async function reviewPlan(app, { todoTime = '10:30' } = {}) {
+  const { page, button } = app;
+  const row = name => button(name).textContent();
+  await button('Review summary draft').click();
+  await button('Mark summary reviewed').click();
+  await page.getByText('Reviewed · Revision 1', { exact: true }).waitFor();
+
+  await button('Review Record mood').click();
+  await button('Add to my actions').waitFor();
+  assert.match(await row('Date'), new RegExp(short(1)));
+  assert.match(await row('Time'), /9:00\sPM/);
+  assert.match(await row('Remind me'), /At scheduled time/);
+  assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 7);
+  await app.shot('mood-prefilled');
+  await button('Add to my actions').click();
+
+  await button('Review Practice breathing').click();
+  await button('Add to my actions').waitFor();
+  assert.match(await row('Date'), new RegExp(short(2)));
+  assert.match(await row('Time'), /8:00\sAM/);
+  assert.match(await row('Remind me'), /At scheduled time/);
+  assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 3);
+  await app.shot('breathing-prefilled');
+  await button('Add to my actions').click();
+
+  await button('Review Ask which deadline comes first').click();
+  await button('Add to my actions').waitFor();
+  assert.match(await row('Date'), new RegExp(short(todoDay)));
+  assert.match(await row('Time'), /Optional/, 'Maya named a day and no time');
+  assert.match(await row('Remind me'), /Off/);
+  await app.shot('todo-no-time');
+  if (todoTime) {
+    await button('Time').click();
+    await page.getByLabel('Scheduled time', { exact: true }).fill(todoTime);
+    await button('Time').click();
+    await button('Remind me').click();
+    await page.getByRole('radio', { name: 'At scheduled time' }).or(button('At scheduled time')).first().click();
+    await app.shot('todo-time-chosen');
+  }
+  await button('Add to my actions').click();
+  await button('Share with therapist').waitFor();
+  await app.shot('plan-reviewed');
+}
+
+/** Everything the demo saved, read back through the app's ordinary API. */
+async function records(app) {
+  const { actions } = await app.api('/actions?include_todos=true');
+  const found = { moods: [], practices: [], todos: [] };
+  for (const action of actions) {
+    if (action.type === 'record_mood') found.moods.push(...(await app.api(`/actions/${action.id}/entries`)).entries);
+    else if (action.type === 'todo') found.todos.push(...action.outcomes ?? []);
+    else found.practices.push(...(await app.api(`/actions/${action.id}/practice-attempts`)).attempts);
+  }
+  found.ids = [...found.moods, ...found.practices, ...found.todos].map(item => item.id).sort();
+  return found;
+}
+
+/** The presenter's own check-in, by replying to the reminder. */
+async function logMood(app) {
+  const { page, button } = app;
+  await app.banner.locator('.moodi-reminder-open').click();
+  await button('Check in').waitFor();
+  assert.equal(await page.getByRole('heading', { name: 'Your session summary is ready' }).count(), 0, 'The reviewed summary is old news');
+  await app.shot('wave-from-reminder');
+  const input = page.getByRole('textbox', { name: 'Message Moodi' });
+  await input.fill('About a five. Lunch outside helped.');
+  await input.press('Enter');
+  await page.getByText('Today · Not saved yet').waitFor();
+  await app.shot('wave-draft');
+  await button('Save').click();
+  await button('Mood logged. 5/10 · Today. View').waitFor();
+  await app.shot('wave-saved');
+}
+
+async function next(app, title) {
+  await app.controls();
+  await app.control('Next reminder').click();
+  await app.banner.getByText(title, { exact: true }).waitFor();
+  assert.equal(await app.banner.count(), 1, 'One card, announced once');
+}
+
+async function simulate(app) {
+  await app.controls();
+  await app.control('Simulate the week').click();
+  await app.page.getByRole('heading', { name: 'Journey' }).waitFor();
+  await app.controls();
+  await app.control('Prepare for the session').waitFor();
+}
+
+const flows = {
+  // The two-minute story, in the presenter's order.
+  async story(browser) {
+    const app = await open(browser, 'story');
+    const { page, context, button, control } = app;
+    const place = selector => page.locator(selector).boundingBox();
+    const centered = async () => { const box = await place('.moodi-phone-app'); return Math.abs(box.x + box.width / 2 - 640) <= 1; };
+    assert.ok(await centered(), 'Dialogs center on the window, so the phone has to stay there beside the panel');
+    const [side, phone] = [await place('.moodi-demo'), await place('.moodi-phone-stage')];
+    assert.ok(side.x >= 24 && side.x + side.width <= phone.x - 20, 'The panel covers nothing');
+    await app.shot('start');
+
+    // Remember
+    await loadSession(app);
+    assert.equal(await control('Next reminder').isDisabled(), true, 'Nothing moves before the plan is reviewed');
+    assert.equal(await control('Simulate the week').isDisabled(), true);
+    await app.shot('summary-ready');
+    await reviewPlan(app);
+    await button('Share with therapist').click();
+    await button('Create review link').click();
+    await button('Copy review link').click();
+    const review = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(review, /\/therapist-review#[\w-]{43}$/);
+    const therapist = await context.newPage();
+    await therapist.goto(review);
+    await therapist.getByRole('button', { name: 'Approve', exact: true }).click();
+    if (shots) await therapist.screenshot({ path: `${shots}/story-therapist-approves.png` });
+    await therapist.getByRole('button', { name: 'Confirm approve' }).click();
+    await therapist.getByText('Approved · Decision saved').waitFor();
+    await therapist.close();
+    await button('Close review link').click();
+    await page.getByText('Therapist approved', { exact: true }).or(page.getByText('Approved', { exact: true })).first().waitFor();
+    await app.shot('therapist-approved');
+
+    // Do
+    await app.panel.getByText(`Next: Mood check-in, ${short(1)}, 9:00 PM`).waitFor();
+    await next(app, 'Time for your check-in');
+    await app.banner.getByText(`Demo notification · ${weekday(1)} 9:00 PM`).waitFor();
+    await app.toggle.getByText(`Demo · ${monthDay(1)}`).waitFor();
+    await page.getByText(day(1, { weekday: 'long', month: 'long', day: 'numeric' }), { exact: true }).waitFor();
+    await app.shot('reminder');
+    await logMood(app);
+    const [own] = (await records(app)).moods;
+    assert.equal(own.values.relevant_date, new Date(Date.parse(today) + 86_400_000).toISOString().slice(0, 10));
+
+    // Reflect
+    await simulate(app);
+    await app.shot('journey');
+    const saved = await records(app);
+    const cycle = await app.api('/demo/cycle');
+    assert.equal(cycle.simulated_ids.includes(own.id), false, 'The presenter’s check-in stays theirs');
+    assert.deepEqual([...cycle.simulated_ids, own.id].sort(), saved.ids, 'Every other record is marked as simulated');
+    assert.deepEqual([saved.moods.length, saved.practices.length, saved.todos.length], [6, 3, 1]);
+    const rows = await page.getByRole('button').evaluateAll(nodes => nodes.map(node => node.ariaLabel ?? '').filter(name => /mood|breathing|deadline/i.test(name)));
+    assert.equal(rows.filter(name => name.includes('simulated')).length, 9, rows.join('\n'));
+    assert.equal(rows.filter(name => name.startsWith('Mood check-in, 5 out of 10') && name.includes('Lunch outside helped') && !name.includes('simulated')).length, 1, rows.join('\n'));
+    await app.toggle.getByText(`Demo · ${monthDay(7)}`).waitFor();
+
+    await control('Prepare for the session').click();
+    const share = button('Share with therapist');
+    await share.waitFor();
+    const scores = saved.moods.map(entry => entry.values.mood_value);
+    await page.getByText('6 of 8 days recorded').waitFor();
+    await page.getByText(`Range ${Math.min(...scores)}–${Math.max(...scores)} / 10`).waitFor();
+    await page.getByText('Completed · 2', { exact: true }).waitFor();
+    await page.getByText('Stopped early · 1', { exact: true }).waitFor();
+    await page.getByText('Sent one question, no apology. The report comes first and the slides can wait.').waitFor();
+    assert.equal(await page.getByText(/First-day ratings/).count(), 0);
+    await app.shot('brief');
+    await share.scrollIntoViewIfNeeded();
+    await app.shot('brief-end');
+    await share.click();
+    await app.shot('share-report');
+    await button('Confirm and create link').click();
+    await button('Copy report link').click();
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(link, /\/pre-session-report#[\w-]{43}$/);
+    await app.shot('report-link');
+
+    // The therapist's own browser: read only, and none of the presenter's words.
+    const reader = await browser.newContext({ viewport: { width: 900, height: 1100 }, locale: 'en-US', timezoneId: zone, serviceWorkers: 'block' });
+    const report = await reader.newPage();
+    report.setDefaultTimeout(9000);
+    await report.goto(link);
+    await report.getByText(/Fictional demo report/).waitFor();
+    const words = await report.locator('body').innerText();
+    assert.match(words, /6 of 8 days/);
+    assert.match(words, /What was different about the easier days\?/);
+    assert.doesNotMatch(words, /Lunch outside|About a five/);
+    assert.equal(await report.getByRole('textbox').count(), 0);
+    if (shots) await report.screenshot({ path: `${shots}/story-therapist-report.png`, fullPage: true });
+    await button('Link options').click();
+    page.once('dialog', dialog => dialog.accept());
+    await button('Revoke link').click();
+    await button('Confirm and create link').waitFor();
+    await report.goto('about:blank');
+    await report.goto(link);
+    await report.getByText(/no longer available|isn’t available|unavailable/i).first().waitFor();
+    await reader.close();
+    return app;
+  },
+
+  // Each reminder opens its own kind of check-in, and the newest one shows when earlier ones were left.
+  async reminders(browser) {
+    const app = await open(browser, 'reminders');
+    const { page, button, control } = app;
+    await loadSession(app);
+    await reviewPlan(app);
+    const plan = [
+      { at: 1 * 24 + 21, title: 'Time for your check-in', opens: 'Check in' },
+      { at: 2 * 24 + 8, title: /breathing/i, opens: 'Practice now' },
+      { at: 2 * 24 + 21, title: 'Time for your check-in', opens: 'Check in' },
+    ];
+    for (const [index, step] of plan.entries()) {
+      await control('Next reminder').click();
+      const hour = step.at % 24;
+      await app.banner.getByText(`Demo notification · ${weekday(Math.floor(step.at / 24))} ${hour % 12 || 12}:00 ${hour < 12 ? 'AM' : 'PM'}`).waitFor();
+      await app.banner.getByText(step.title).first().waitFor();
+      assert.equal(await app.banner.count(), 1);
+      await app.shot('card-' + (index + 1));
+    }
+    // Opening one is enough to see it lead to the right place. Breathing has its own reminder a day and a half later.
+    await app.banner.locator('.moodi-reminder-open').click();
+    await button('Check in').waitFor();
+    await button('Minimize Moodi').click();
+    const kinds = [];
+    for (let i = 0; i < 6 && !kinds.includes('practice'); i++) {
+      const { next_reminder: upcoming } = await app.api('/demo/cycle');
+      await control('Next reminder').click();
+      await app.banner.waitFor();
+      kinds.push(upcoming.kind);
+      const opens = { check_in: 'Check in', practice: 'Practice now', todo: 'Finished' }[upcoming.kind];
+      await page.waitForTimeout(300);
+      await app.banner.locator('.moodi-reminder-open').click();
+      await button(opens).first().waitFor();
+      await app.shot('opens-' + upcoming.kind);
+      if (upcoming.kind === 'practice') {
+        await button('Practice now').click();
+        await app.panel.getByText('Finish or close the open check-in first.').waitFor();
+        assert.equal(await control('Next reminder').isDisabled(), true, 'Time never moves under an open check-in');
+        await app.shot('practice-open');
+      } else await button('Minimize Moodi').click();
+    }
+    assert.ok(kinds.includes('todo') && kinds.includes('practice'), kinds.join());
+    return app;
+  },
+
+  // A phone-sized window: the controls open from the header and get out of the way.
+  async phone(browser) {
+    const app = await open(browser, 'phone', { width: 390, height: 844 });
+    const { page, control, button } = app;
+    assert.equal(await app.panel.count(), 0, 'Nothing covers the app until it is asked for');
+    await app.fits('closed');
+    await app.controls();
+    await app.fits('open'); await app.shot('controls');
+    await page.keyboard.press('Escape');
+    await app.panel.waitFor({ state: 'detached' });
+    await loadSession(app);
+    assert.equal(await app.panel.count(), 0, 'Moodi has the screen while it writes');
+    await reviewPlan(app);
+    await button('Done').click();
+    await next(app, 'Time for your check-in');
+    assert.equal(await app.panel.count(), 0, 'The card is not covered');
+    await app.fits('shifted'); await app.shot('reminder');
+    await logMood(app);
+    await button('Minimize Moodi').click();
+    await app.controls();
+    await control('Simulate the week').click();
+    await page.getByRole('heading', { name: 'Journey' }).waitFor();
+    await app.panel.waitFor({ state: 'detached' });
+    await app.shot('journey');
+    await app.controls();
+    await control('Prepare for the session').click();
+    await button('Share with therapist').waitFor();
+    await app.shot('brief');
+    return app;
+  },
+
+  // The smallest supported width.
+  async small(browser) {
+    const app = await open(browser, 'small', { width: 320, height: 640 });
+    await app.fits('closed');
+    await loadSession(app);
+    await reviewPlan(app, { todoTime: '' });
+    await app.button('Done').click();
+    await next(app, 'Time for your check-in');
+    await app.fits('header with a date'); await app.shot('reminder');
+    await app.controls();
+    await app.fits('controls'); await app.shot('controls');
+    return app;
+  },
+
+  // Hidden stays hidden, through a reload and a fresh start, and one tap brings it back.
+  async hiding(browser) {
+    const app = await open(browser, 'hiding');
+    const { page, control, panel, toggle } = app;
+    await panel.waitFor();
+    await control('Hide').click();
+    await panel.waitFor({ state: 'detached' });
+    await app.shot('hidden');
+    await page.reload();
+    await toggle.waitFor();
+    assert.equal(await panel.count(), 0);
+    await toggle.click();
+    await loadSession(app);
+    await app.button('Minimize Moodi').click();
+    page.once('dialog', dialog => { assert.match(dialog.message(), /in this workspace/); dialog.dismiss(); });
+    await control('Start over').click();
+    assert.equal((await app.api('/demo/cycle')).stage, 'review_plan', 'Cancel keeps everything');
+    await control('Hide').click();
+    await panel.waitFor({ state: 'detached' });
+    await toggle.click();
+    page.once('dialog', dialog => dialog.accept());
+    await control('Start over').click();
+    await control('Load Maya’s session').waitFor();
+    assert.equal((await app.api('/demo/cycle')).stage, 'no_session');
+    assert.equal((await app.api('/demo/cycle')).offset_seconds, 0);
+    return app;
+  },
+
+  // Two guests at once. One's week, repeats and reset never touch the other's.
+  async isolation(browser) {
+    const [first, second] = await Promise.all([open(browser, 'first'), open(browser, 'second')]);
+    await Promise.all([first, second].map(async app => { await loadSession(app); await reviewPlan(app, { todoTime: '' }); }));
+    assert.notEqual(first.workspace(), second.workspace());
+    await simulate(first);
+    const week = await records(first);
+    assert.deepEqual([week.moods.length, week.practices.length, week.todos.length], [6, 3, 1], 'A to-do without a time is still followed up');
+    const again = await first.request('POST', '/api/demo/cycle/simulate', {});
+    assert.equal(again.status(), 200);
+    assert.deepEqual((await records(first)).ids, week.ids, 'Repeating the week adds nothing');
+    assert.deepEqual((await records(second)).ids, []);
+    const other = await second.api('/demo/cycle');
+    assert.deepEqual([other.stage, other.offset_seconds, other.simulated_ids], ['ready', 0, []]);
+
+    // Naming someone else's workspace does not open it.
+    const borrowed = await second.context.request.get(origin + '/api/demo/cycle', { headers: { 'X-Moodi-Workspace': first.workspace() } });
+    assert.ok([401, 403, 404, 409].includes(borrowed.status()), String(borrowed.status()));
+
+    first.page.once('dialog', dialog => dialog.accept());
+    await first.control('Start over').click();
+    await first.control('Load Maya’s session').waitFor();
+    assert.equal((await second.api('/demo/cycle')).stage, 'ready');
+    // The same story again, straight after a reset.
+    await loadSession(first);
+    await reviewPlan(first, { todoTime: '' });
+    await simulate(first);
+    const repeat = await records(first);
+    const outline = found => found.moods.map(({ values }) => `${values.relevant_date} ${values.mood_value} ${values.context}`).sort();
+    assert.deepEqual(outline(repeat), outline(week), 'The same plan gives the same week');
+    assert.equal(repeat.ids.some(id => week.ids.includes(id)), false, 'Nothing is left from before the reset');
+    assert.deepEqual(second.errors, []);
+    await second.context.close();
+    return first;
+  },
+};
+
+(async () => {
+  // Every date is counted from today, so a run never crosses midnight.
+  const [hours, minutes, seconds] = new Date().toLocaleTimeString('en-GB', { timeZone: zone }).split(':').map(Number);
+  const dayLeft = 86_400 - hours * 3600 - minutes * 60 - seconds;
+  if (dayLeft <= 90) throw new Error('Too close to midnight in ' + zone + '. Run this again in two minutes.');
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const names = Object.keys(flows).filter(name => !only || only.split(',').includes(name));
+  // Each flow has a guest workspace of its own, so a few can run at once.
+  async function worker() {
+    for (let name = names.shift(); name; name = names.shift()) {
+      try {
+        const app = await flows[name](browser);
+        assert.deepEqual(app.errors, []);
+        await app.context.close();
+        console.log('PASS Maya demo: ' + name);
+      } catch (error) {
+        process.exitCode = 1;
+        console.error(`FAIL Maya demo: ${name}\n${error.stack}`);
+        for (const [index, context] of browser.contexts().entries()) {
+          if (shots) for (const page of context.pages()) await page.screenshot({ path: `${shots}/fail-${name}-${index}.png` }).catch(() => {});
+        }
+      }
+    }
+  }
+  try { await Promise.all([worker(), worker(), worker(), worker()]); } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

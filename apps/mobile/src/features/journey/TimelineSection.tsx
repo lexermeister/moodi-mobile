@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ActionIcon } from '@/ui/ActionIcon';
 import { theme } from '@/ui/theme';
+import { useSimulated } from '../demo/demoCycle';
 import { outcomeLabels } from '../actions/activityFlowDomain';
 import { entryTimeLabel } from '../actions/moodEntryPresentation';
 import { todoDueDateLabel } from '../actions/todoDates';
@@ -55,11 +56,12 @@ function ActionRow({ item, previous, onSelect, practiceTitle, past, last }: {
   const outcome = item.kind === 'todo' ? todoOutcomeLabels[todo?.outcome ?? 'completed'] : result && outcomeLabels[result];
   const dateLabel = todoDate ? todoDueDateLabel(todoDate) : actionTimeLabel(item, previous);
   const preview = journalPreview(item, title);
+  const simulated = useSimulated()(item.kind === 'mood' ? item.entry.id : item.kind === 'practice' ? item.attempt.id : todo?.id);
   const label = item.kind === 'note' ? `${title}, ${actionTimeLabel(item)}${item.note.for_session ? ', to bring up next session' : ''}` : item.kind === 'mood'
     ? `${title}, ${item.entry.values.mood_value} out of 10, ${entryTimeLabel(item.entry)}${hasRecordedThought(item) ? ', saved note' : ''}`
     : `${item.kind === 'todo' ? 'To-do, ' : ''}${title}, ${outcome ? outcome + ', ' : ''}${todoDate ? dateLabel : new Date(item.occurredAt).toLocaleString()}`;
 
-  return <Pressable accessibilityRole="button" accessibilityLabel={preview ? `${label}, ${preview}` : label}
+  return <Pressable accessibilityRole="button" accessibilityLabel={[label, simulated && 'simulated', preview].filter(Boolean).join(', ')}
     accessibilityHint="Opens the full entry"
     onPress={() => onSelect(item)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
     <TimelineMarker past={past} last={last}><ActionIcon kind={item.kind} round /></TimelineMarker>
@@ -71,6 +73,7 @@ function ActionRow({ item, previous, onSelect, practiceTitle, past, last }: {
         </View>
         <Text style={styles.date}>{dateLabel}{item.kind === 'note' && item.note.for_session ? ' · Next session' : ''}
           {outcome && (item.kind === 'todo' || result !== 'completed') ? ` · ${outcome}` : ''}
+          {simulated ? ' · Simulated' : ''}
         </Text>
       </View>
       {preview ? <Text numberOfLines={1} ellipsizeMode="tail" style={styles.preview}>{preview}</Text> : null}

@@ -1,5 +1,6 @@
 import { moodDayKey } from './moodSchedule.ts';
 import type { RatingAction, MoodMeasurement, RatingEntry, RatingEntryValues } from './actionTypes';
+import { appNow } from '../demo/appClock.ts';
 
 export type MoodStep = NonNullable<RatingEntryValues['current_step']>;
 export const FEELINGS = ['Calm', 'Tired', 'Relieved', 'Anxious'] as const;
@@ -35,7 +36,7 @@ export function moodSteps(measurements: MoodMeasurement[], values: RatingEntryVa
     'context', 'thoughts', 'actions_taken', 'review'];
 }
 
-export function latestMoodDraft(entries: RatingEntry[], action?: RatingAction, now = new Date()) {
+export function latestMoodDraft(entries: RatingEntry[], action?: RatingAction, now = appNow()) {
   return entries.filter(entry => entry.status === 'draft' && !entry.prepared_only &&
     (!action || entry.values.relevant_date === moodDayKey(action, now)))
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];

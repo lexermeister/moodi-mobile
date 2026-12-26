@@ -188,7 +188,7 @@ async function check(browser, scenario = 'ordinary') {
       });
       if (width >= 1024) {
         assert.equal(layout.width, 410);
-        assert.ok(layout.gap >= 24 && layout.right <= width);
+        assert.ok(layout.gap >= 24 && layout.right <= width, JSON.stringify({ viewport: width, ...layout }));
       } else assert.equal(layout.height, 0);
     }
     if (process.env.MOODI_REVIEW_SCREENSHOTS) {
