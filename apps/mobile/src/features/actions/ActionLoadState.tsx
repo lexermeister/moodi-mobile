@@ -1,23 +1,16 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Text } from 'react-native';
 import { Button, Card, typography } from '@/ui/components';
-import { theme } from '@/ui/theme';
 
 /** Loading and retry for one kind of action, so the other kinds stay usable. */
-export function ActionLoadState({ loading, loadingLabel, message, retryLabel, onRetry, agent = false }: {
+export function ActionLoadState({ loading, loadingLabel, message, retryLabel, onRetry }: {
   loading: boolean; loadingLabel: string; message: string | null;
-  retryLabel: string; onRetry: () => void; agent?: boolean;
+  retryLabel: string; onRetry: () => void;
 }) {
-  const failure = message ? <>
-    <Text accessibilityRole="alert" style={agent ? styles.agentError : typography.error}>{message}</Text>
-    <Button agent={agent} secondary label={retryLabel} onPress={onRetry} />
-  </> : null;
   return <>
-    {loading ? <ActivityIndicator accessibilityLabel={loadingLabel} color={agent ? theme.colors.panelAccent : undefined} /> : null}
-    {failure ? agent ? <View style={styles.agent}>{failure}</View> : <Card>{failure}</Card> : null}
+    {loading ? <ActivityIndicator accessibilityLabel={loadingLabel} /> : null}
+    {message ? <Card>
+      <Text accessibilityRole="alert" style={typography.error}>{message}</Text>
+      <Button secondary label={retryLabel} onPress={onRetry} />
+    </Card> : null}
   </>;
 }
-
-const styles = StyleSheet.create({
-  agent: { gap: theme.spacing.small },
-  agentError: { ...typography.error, color: theme.colors.panelError },
-});

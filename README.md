@@ -117,9 +117,13 @@ Browser smoke checks:
 
 ### Reminders
 
+Opening a reminder or its notification brings it into the Moodi chat, with the reason for it and
+buttons for what comes next. Opening it saves nothing. If the chat is unavailable, the guided
+screen for that reminder opens instead.
+
 On the web and in the Android app, open **Me** and tap **Test reminder**.
 The banner appears after two seconds. If there is a ready contextual reminder,
-**Open check-in** opens its prepared entry. If no reminder is ready, it opens
+**Open check-in** hands it to the chat, where **Check in** opens its prepared entry. If no reminder is ready, it opens
 today’s eligible Record mood check-in and prepares its context as needed.
 If no check-in is due, it takes you to Today.
 
