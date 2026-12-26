@@ -1,8 +1,11 @@
+import { useCallback, useMemo } from 'react';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { theme } from '@/ui/theme';
 import { TodoRow } from '@/ui/TodoRow';
-import { reviewableActionCandidates } from '../journey/sessionReviewDomain';
+import { useFocusedActionData } from '../actions/useFocusedActionData';
+import { loadActionReview } from '../journey/actionReview';
+import { pendingActions, reviewableActionCandidates, reviewRemaining } from '../journey/sessionReviewDomain';
 import { sessionProcessingMessage } from '../journey/sessionPresentation';
 import { sessionStage } from '../journey/sessionStage';
 import type { useSessionReviewStatus } from '../journey/useSessionReviewStatus';
@@ -27,12 +30,22 @@ export function ReviewSessionTodo({ recording, status }: {
   if (stage === 'Needs retry') return <TodoRow kind="session" title="Check your last session"
     subtitle="It stopped before the summary was ready." onPress={open} />;
   if (needsReview !== true) return null;
-  const count = reviewableActionCandidates(recording.sessionInsights).length;
+  return <ReviewRow key={`${recording.id}:${recording.sessionInsights?.draft_id}`} recording={recording} onPress={open} />;
+}
+
+function ReviewRow({ recording, onPress }: { recording: RecordingMetadata; onPress: () => void }) {
+  const { backendRecordingId: recordingId, sessionInsights: insights } = recording;
   const summaryReviewed = hasReviewedSummary(recording);
-  const description = summaryReviewed ? 'Action review to finish' :
-    count ? `Summary and ${count} ${count === 1 ? 'action' : 'actions'} to review` : 'Summary to review';
-  return <TodoRow kind="session" title="Review session" subtitle={description}
-    onPress={open} />;
+  const candidates = useMemo(() => summaryReviewed ? [] : reviewableActionCandidates(insights), [insights, summaryReviewed]);
+  const { data, error } = useFocusedActionData(useCallback(async () => {
+    if (!recordingId) return undefined;
+    const reviews = await Promise.all(candidates.map(async candidate =>
+      [candidate.id, await loadActionReview(recordingId, candidate)] as const));
+    return pendingActions(candidates, Object.fromEntries(reviews)).length;
+  }, [candidates, recordingId]));
+  const actionsLeft = !candidates.length ? 0 : error ? undefined : data;
+  return <TodoRow kind="session" title="Review session" subtitle={reviewRemaining(summaryReviewed, actionsLeft)}
+    onPress={onPress} />;
 }
 
 const styles = StyleSheet.create({

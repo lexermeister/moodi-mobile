@@ -332,6 +332,48 @@ async function checkShortLink(browser, patient) {
   console.log('PASS real short-lived link expiry and pending-link revocation');
 }
 
+async function checkHomeCount(browser) {
+  step = 'Count only the actions still waiting for review on Home';
+  const page = await openContext(browser);
+  const home = left => button(page, 'Review session. ' + left);
+  const decide = async (name, decision) => {
+    await button(page, /^Review session\. /).click();
+    await button(page, name).click();
+    await button(page, decision).click();
+    await button(page, name).waitFor({ state: 'detached' });
+    await button(page, 'Back to Today').click();
+  };
+  await page.goto(origin + '/moodi');
+  await button(page, 'Try the demo').click();
+  await exact(page, 'Start with Moodi').click();
+  await button(page, /Use a sample transcript/).click();
+  await button(page, /Low mood/).click();
+  await button(page, 'Review summary draft').waitFor();
+  await page.goto(origin + '/moodi');
+  await home('Summary and 3 actions to review').waitFor();
+  await decide('Review Take a five-minute walk', 'Add to my actions');
+  await home('Summary and 2 actions to review').waitFor();
+  await snapshot(page, 'home-one-added.png');
+  await decide('Review Note one work request', 'Skip action');
+  await home('Summary and 1 action to review').waitFor();
+
+  // When the decisions can't be loaded, Home gives no number rather than a wrong one.
+  const decisions = '**/action-candidates/*/resolution';
+  await page.route(decisions, route => route.fulfill({ status: 503, json: { detail: 'Temporary fixture failure.' } }));
+  await page.reload();
+  await home('Summary and actions to review').waitFor();
+  await page.unroute(decisions);
+  await page.reload();
+  await home('Summary and 1 action to review').waitFor();
+
+  await decide('Review Record mood', 'Skip action');
+  await home('Summary to review').waitFor();
+  await snapshot(page, 'home-all-decided.png');
+  await page.context().close();
+  assert.deepEqual(errors, []);
+  console.log('PASS Home counts only the actions still waiting for review');
+}
+
 async function run(browser) {
   const patient = await openContext(browser);
   await patient.addInitScript(() => {
@@ -651,6 +693,7 @@ async function run(browser) {
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
+    if (process.env.MOODI_REVIEW_SHORT_LINK !== '1') await checkHomeCount(browser);
     await run(browser);
   } catch (error) {
     console.error('Failed while attempting to: ' + step);

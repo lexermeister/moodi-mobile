@@ -9,12 +9,11 @@ import { theme } from '@/ui/theme';
 import { Alert } from '@/ui/alert';
 import { ActivitySetupCard } from '../actions/ActivitySetupCard';
 import { PracticeSetupCard } from '../actions/PracticeSetupCard';
-import { RecordMoodSetupCard, type RecordMoodSessionState } from '../actions/RecordMoodSetupCard';
+import { RecordMoodSetupCard } from '../actions/RecordMoodSetupCard';
 import { TodoSetupCard } from '../actions/TodoSetupCard';
 import { todoTitle } from '../actions/todoTypes';
 import {
-  confirmActionReviews, getActionReviewConfirmation, getActivityCandidateResolution,
-  getPracticeCandidateResolution, getRatingCandidateResolution, getTodoCandidateResolution, isMissingRecordingForActionReview,
+  confirmActionReviews, getActionReviewConfirmation, isMissingRecordingForActionReview,
 } from '../actions/actionsApi';
 import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
 import { activityTitle, agreedRhythm } from '../actions/actionPresentation';
@@ -37,34 +36,19 @@ import { useTherapistReview } from './useTherapistReview';
 import { SummaryPoints } from './SummaryPoints';
 import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
 import { formatDuration, hasSessionTranscript, isProcessing, sessionDate, sessionProcessingMessage, summaryFolds } from './sessionPresentation';
-import { actionReviewComplete, activityCandidates, isActionResolved, reviewableActionCandidates, summaryReviewRequest } from './sessionReviewDomain';
+import { loadActionReview, type ActionReview, type ActionState, type Candidate } from './actionReview';
+import { actionReviewComplete, activityCandidates, isActionResolved, pendingActions, reviewableActionCandidates, summaryReviewRequest } from './sessionReviewDomain';
 
-type Candidate = ReturnType<typeof reviewableActionCandidates>[number];
 const candidateKinds = {
   record_mood: 'mood', do_enjoyable_or_meaningful_activity: 'activity',
   practise_relaxation_breathing: 'practice', todo: 'todo',
 } as const;
-type ActionState = RecordMoodSessionState;
-type ActionReview = { status: ActionState; approvedTitle?: string; schedule?: ActionSchedule };
 
 function actionTitle(candidate: Candidate) {
   if (candidate.type === 'record_mood') return 'Record mood';
   if (candidate.type === 'practise_relaxation_breathing') return practiceTitle(candidate);
   if (candidate.type === 'todo') return todoTitle(candidate.title, candidate.exact_task);
   return activityTitle(candidate);
-}
-
-async function loadActionReview(recordingId: string, candidate: Candidate): Promise<ActionReview> {
-  const result = await (candidate.type === 'record_mood' ? getRatingCandidateResolution(recordingId, candidate.id) :
-    candidate.type === 'practise_relaxation_breathing' ? getPracticeCandidateResolution(recordingId, candidate.id) :
-    candidate.type === 'todo' ? getTodoCandidateResolution(recordingId, candidate.id) :
-      getActivityCandidateResolution(recordingId, candidate.id));
-  return {
-    status: result.status === 'activated' ? 'active' : result.status === 'rejected' ? 'not_added' : result.status,
-    approvedTitle: result.action?.type === 'todo' ?
-      todoTitle(result.action.title, result.action.settings.exact_task) : undefined,
-    schedule: result.action?.schedule,
-  };
 }
 
 /** The approved schedule, else the suggested one. Older summaries have only the agreed wording. */
@@ -141,7 +125,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
   const actionsOffset = useRef(0);
   const returnToActions = useRef(false);
 
-  const pending = candidates.filter(candidate => !isActionResolved(states[candidate.id]?.status));
+  const pending = pendingActions(candidates, states);
   const selected = candidates.find(candidate => candidate.id === selectedId);
   const sourceOpen = selected !== undefined && selected.id === sourceId;
   const actionsReady = Boolean(recordingId && draftId && loaded && !loadError);
