@@ -264,12 +264,12 @@ const flows = {
     await said(/^That’s okay\. .* I haven’t logged one\.$/).waitFor();
     assert.deepEqual(await app.replies(), []);
     await app.say('I just wanted to tell someone I got through the team meeting.');
-    await said('Getting through that meeting is good to hear.').waitFor();
+    await said('I’m glad you told me.').waitFor();
     assert.deepEqual(await app.replies(), [], 'Sharing is answered, not turned into a form');
     await app.fits('sharing'); await app.shot('sharing');
 
     await app.say('Mood 5 out of 10, energy 3 out of 10. Omar cancelled on me.');
-    await said(/^A cancelled plan can change a whole day\. Does this look right\?/).waitFor();
+    await said(/^Thanks for telling me\. Does this look right\?/).waitFor();
     const mood = app.draft('Mood check-in');
     await mood.getByText('Omar cancelled on me', { exact: true }).waitFor();
     await app.say('I did take the walk, and felt lighter.');
@@ -675,7 +675,7 @@ const flows = {
     const { page, button, input } = app;
     await app.launch();
     for (const index of [1, 2, 3]) {
-      await app.say(`A long story, part ${index}`);
+      await app.say(`A long story, part ${index}?`);
       await app.chat().getByText(/That sounds like a lot/).nth(index - 1).waitFor();
     }
     // The list measures a new message a moment after its words appear.

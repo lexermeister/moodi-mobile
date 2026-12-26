@@ -102,23 +102,23 @@ async function check(browser, scenario = 'ordinary') {
         await page.getByText('Thanks for telling me.', { exact: true }).waitFor();
         const originalRun = page.waitForRequest(request =>
           request.method() === 'POST' && request.url().includes('/agent/wave/') &&
-          request.postDataJSON().message === 'History check 26');
+          request.postDataJSON().message === 'History check 26?');
         for (let index = 1; index <= 26; index++) {
-          await send(`History check ${index}`);
+          await send(`History check ${index}?`);
           await page.getByText(`Saw history check ${index}.`, { exact: true }).waitFor();
         }
-        assert.equal(await page.getByText('History check 1', { exact: true }).count(), 0);
-        assert.equal(await page.getByText('History check 2', { exact: true }).count(), 1);
-        assert.equal(await page.getByText('History check 26', { exact: true }).count(), 1);
+        assert.equal(await page.getByText('History check 1?', { exact: true }).count(), 0);
+        assert.equal(await page.getByText('History check 2?', { exact: true }).count(), 1);
+        assert.equal(await page.getByText('History check 26?', { exact: true }).count(), 1);
         await inspector.getByText(/log_wave_mood\(\)/).waitFor();
         await page.clock.fastForward('05:01');
         await page.getByText(/I archived our last chat/).waitFor();
-        assert.equal(await page.getByText('History check 26', { exact: true }).count(), 0);
+        assert.equal(await page.getByText('History check 26?', { exact: true }).count(), 0);
         await page.clock.setSystemTime(new Date());
         const freshRun = page.waitForRequest(request =>
           request.method() === 'POST' && request.url().includes('/agent/wave/') &&
-          request.postDataJSON().message === 'History check 27');
-        await send('History check 27');
+          request.postDataJSON().message === 'History check 27?');
+        await send('History check 27?');
         await page.getByText('Saw history check 27.', { exact: true }).waitFor();
         const fresh = await freshRun;
         assert.notEqual(fresh.url(), (await originalRun).url());
