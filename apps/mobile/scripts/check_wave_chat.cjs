@@ -306,10 +306,19 @@ const flows = {
     await app.page.evaluate(() => getSelection().removeAllRanges());
     await app.fits('back again'); await app.shot('back-again');
 
-    await app.say('Who can see this?');
-    await said('Only you can see what you save here.').waitFor();
-    await mood.getByText('5/10', { exact: true }).waitFor();
-    assert.deepEqual(await app.replies(), ['Save', 'Change it', 'Don’t save']);
+    // Questions leave the draft where it is. The app answers from what is stored, and never with the planner's guess.
+    for (const [question, reply] of [
+      ['What does 10 mean again?', 'On your scale, 0 is very low and 10 is very good.'],
+      ['Did it go through?', 'Your mood check-in isn’t saved yet.'],
+      ['Did I do my walk?', 'You last logged “Take a five-minute walk” today, as complete.'],
+      ['Who can see this?', 'That’s not something I can answer, but I’m glad you brought it up.'],
+    ]) {
+      await app.say(question);
+      await said(reply).waitFor();
+      await mood.getByText('5/10', { exact: true }).waitFor();
+      assert.deepEqual(await app.replies(), ['Save', 'Change it', 'Don’t save']);
+    }
+    assert.equal(await app.chat().getByText(/Only you can see|went through/).count(), 0);
     await app.fits('side question'); await app.shot('side-question');
     await app.say('Mood was 4, not 5');
     await mood.getByText('4/10', { exact: true }).waitFor();
@@ -329,6 +338,13 @@ const flows = {
     const { page, button, input } = app;
     const notes = async () => (await app.api('/journey-notes')).notes;
     await app.launch();
+    // A question for a person, not for an app: no verdict, and a note only if they want one.
+    await app.say('Was my boss unfair');
+    await app.chat().getByText(/^That’s not something I can answer, .* I can keep it as a note for your next session/).waitFor();
+    assert.deepEqual(await app.replies(), ['Make a note', 'Just sharing']);
+    assert.equal(await app.chat().getByText(/cruel/).count(), 0);
+    assert.deepEqual(await notes(), []);
+    await app.fits('question'); await app.shot('question');
     await app.say('I just had a fight with my boyfriend.');
     await app.chat().getByText(/^I’m sorry that happened\. If you’d like, I can help you note/).waitFor();
     assert.deepEqual(await app.replies(), ['Make a note', 'Just sharing']);
@@ -478,7 +494,7 @@ const flows = {
     await app.fits('edited'); await app.shot('edited');
 
     await app.say('Was I too harsh on the way home?');
-    await app.chat().getByText('You wrote: we made up on the way home.').waitFor();
+    await app.chat().getByText('That’s not something I can answer, but I’m glad you brought it up.').waitFor();
     await app.say('Hello there');
     await app.chat().getByText('Thanks for telling me. I’m here to listen.').waitFor();
     assert.doesNotMatch(sent(), /argued|made up/);
@@ -675,7 +691,7 @@ const flows = {
     const { page, button, input } = app;
     await app.launch();
     for (const index of [1, 2, 3]) {
-      await app.say(`A long story, part ${index}?`);
+      await app.say(`A long story, part ${index}. ` + 'It was hard and it went on for quite some time. '.repeat(3).trim());
       await app.chat().getByText(/That sounds like a lot/).nth(index - 1).waitFor();
     }
     // The list measures a new message a moment after its words appear.
