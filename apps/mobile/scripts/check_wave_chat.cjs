@@ -190,6 +190,13 @@ const flows = {
     await button('Don’t log it').click();
     await button('Finished').waitFor({ state: 'detached' });
     assert.deepEqual((await app.api(`/actions/${ids.activity}/activity-attempts`)).attempts, []);
+    // The same activity from the tools: its question comes into view, not behind the menu.
+    await button('Open tools').click();
+    await page.getByRole('group', { name: 'Tools' }).getByRole('button', { name: /five-minute walk/i }).click();
+    await button('Finished').waitFor();
+    await button('Open tools').waitFor();
+    await button('Don’t log it').click();
+    await button('Finished').waitFor({ state: 'detached' });
     await button('Minimize Moodi').click();
     await button(/^Take a five-minute walk/).click();
     await button('Finished').click();

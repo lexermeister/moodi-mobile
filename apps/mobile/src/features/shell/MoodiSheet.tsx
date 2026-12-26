@@ -33,6 +33,7 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   const [newRecordingForId, setNewRecordingForId] = useState<string | null>(null);
   const [startWithSample, setStartWithSample] = useState(false);
   const [toolsRequested, setToolsOpen] = useState(false);
+  const [answering, setAnswering] = useState(false);
   const [breathingGuide, setBreathingGuide] = useState<BreathingGuide | null>(null);
   const guide = open ? breathingGuide : null;
   // Defer teardown until the reverse motion ends. A save can also resolve while minimized.
@@ -45,6 +46,11 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   if (!present && newRecordingForId !== null) setNewRecordingForId(null);
   if (!present && startWithSample) setStartWithSample(false);
   if (!present && toolsRequested) setToolsOpen(false);
+  // A turn can start from the tools or a reminder too. Its question always comes into view, never behind the menu.
+  if (waveConversation.busy !== answering) {
+    setAnswering(waveConversation.busy);
+    if (waveConversation.busy) setToolsOpen(false);
+  }
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [waveformProgress] = useState(() => new Animated.Value(0));
   const active = library.hasActiveSession || library.isBusy;
