@@ -70,7 +70,7 @@ function errorMessage(body: string, fallback: string) {
   }
 }
 
-async function requestJson(path: string, init?: RequestInit): Promise<unknown> {
+export async function requestJson(path: string, init?: RequestInit): Promise<unknown> {
   let response: Response;
   try {
     response = await moodiFetch(`${getApiUrl()}${path}`, init);

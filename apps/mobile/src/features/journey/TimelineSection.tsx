@@ -47,7 +47,7 @@ function ActionRow({ item, previous, onSelect, practiceTitle, past, last }: {
   past: boolean;
   last?: boolean;
 }) {
-  const title = item.kind === 'mood' ? 'Mood check-in' : item.kind === 'practice' ? practiceTitle(item.attempt.action_id) :
+  const title = item.kind === 'note' ? 'Note' : item.kind === 'mood' ? 'Mood check-in' : item.kind === 'practice' ? practiceTitle(item.attempt.action_id) :
     item.kind === 'activity' ? item.attempt.selection.label : todoTitle(item.action.title, item.action.settings.exact_task);
   const result = item.kind === 'activity' || item.kind === 'practice' ? item.attempt.outcome : null;
   const todo = item.kind === 'todo' ? item.reports?.at(-1) : undefined;
@@ -55,7 +55,7 @@ function ActionRow({ item, previous, onSelect, practiceTitle, past, last }: {
   const outcome = item.kind === 'todo' ? todoOutcomeLabels[todo?.outcome ?? 'completed'] : result && outcomeLabels[result];
   const dateLabel = todoDate ? todoDueDateLabel(todoDate) : actionTimeLabel(item, previous);
   const preview = journalPreview(item, title);
-  const label = item.kind === 'mood'
+  const label = item.kind === 'note' ? `${title}, ${actionTimeLabel(item)}${item.note.for_session ? ', to bring up next session' : ''}` : item.kind === 'mood'
     ? `${title}, ${item.entry.values.mood_value} out of 10, ${entryTimeLabel(item.entry)}${hasRecordedThought(item) ? ', saved note' : ''}`
     : `${item.kind === 'todo' ? 'To-do, ' : ''}${title}, ${outcome ? outcome + ', ' : ''}${todoDate ? dateLabel : new Date(item.occurredAt).toLocaleString()}`;
 
@@ -69,7 +69,7 @@ function ActionRow({ item, previous, onSelect, practiceTitle, past, last }: {
           <Text style={styles.name}>{title}</Text>
           {item.kind === 'mood' ? <Text style={styles.score}>{item.entry.values.mood_value}<Text style={styles.outOf}>/10</Text></Text> : null}
         </View>
-        <Text style={styles.date}>{dateLabel}
+        <Text style={styles.date}>{dateLabel}{item.kind === 'note' && item.note.for_session ? ' · Next session' : ''}
           {outcome && (item.kind === 'todo' || result !== 'completed') ? ` · ${outcome}` : ''}
         </Text>
       </View>

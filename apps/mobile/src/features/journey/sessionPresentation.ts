@@ -1,7 +1,9 @@
 import { capturedEntryDate } from '../actions/moodEntryPresentation.ts';
+import { otherMeasures } from '../actions/moodMeasures.ts';
 import type { listActions } from '../actions/actionsApi';
 import type { JourneyActionEntry } from './completedActionTimeline';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
+import { writtenThatDay } from './journeyNotes.ts';
 
 // Bound the excerpt for screen readers too. The row fits it to one line at the available width.
 const previewLength = 42;
@@ -19,7 +21,8 @@ export function journalPreview(item: JourneyActionEntry, title: string): string 
       const { ai_summary, values } = item.entry;
       const summary = ai_summary?.status === 'ready' ? distinct(ai_summary.text) : null;
       const useful = summary && normalize(summary) !== `mood ${values.mood_value}/10` ? summary : null;
-      text = useful && [...useful].length <= previewLength ? useful : distinct(values.session_note) || useful;
+      text = useful && [...useful].length <= previewLength ? useful : distinct(values.session_note) || useful ||
+        otherMeasures(values).join(' · ') || null;
       break;
     }
     case 'practice':
@@ -29,8 +32,11 @@ export function journalPreview(item: JourneyActionEntry, title: string): string 
       text = distinct(item.attempt.how_it_went_summary) || distinct(item.attempt.how_it_went) || distinct(item.attempt.feelings_after);
       break;
     case 'todo':
-      // Without an explicit title the row already uses the task description.
-      text = distinct(item.reports?.at(-1)?.note) || (item.action.title?.trim() ? distinct(item.action.settings.exact_task) : null);
+      // The row already names the to-do and its outcome. Its instructions are not something that happened.
+      text = distinct(item.reports?.at(-1)?.note);
+      break;
+    case 'note':
+      text = distinct(item.note.text);
       break;
   }
   if (!text) return null;
@@ -56,6 +62,7 @@ function actionTimestamp(item: JourneyActionEntry) {
 
 export function actionTimeLabel(item: JourneyActionEntry, previous?: JourneyActionEntry) {
   const { day, date, timeZone } = actionTimestamp(item);
+  if (item.kind === 'note' && !writtenThatDay(item.note)) return day;
   const time = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone });
   return previous && actionTimestamp(previous).day === day ? time : `${day} · ${time}`;
 }

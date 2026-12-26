@@ -115,6 +115,9 @@ test('uses a concise saved summary before the note and never previews drafts or 
   assert.equal(preview(), null);
   entry.ai_summary = { status: 'ready', text: 'Mood 7/10' };
   assert.equal(preview(), null);
+  // Without words, the other scores say more than nothing.
+  Object.assign(entry.values, { energy_value: 3, sleep_quality_value: 0 });
+  assert.equal(preview(), 'Energy 3/10 · Sleep quality 0/10');
 });
 
 test('keeps one brief excerpt without changing the original', () => {
@@ -126,17 +129,18 @@ test('keeps one brief excerpt without changing the original', () => {
   assert.equal(item.entry.values.session_note, original);
 });
 
-test('uses actual reflections and distinct task descriptions, avoiding duplicate titles', () => {
+test('uses what the person recorded and never repeats the instructions', () => {
   const activity = { kind: 'activity', attempt: { how_it_went: '  Walked slowly.  ', feelings_after: 'Calmer' } };
   assert.equal(journalPreview(activity, 'Walk'), 'Walked slowly.');
   activity.attempt.how_it_went = 'Walk';
   assert.equal(journalPreview(activity, 'Walk'), 'Calmer');
   assert.equal(journalPreview({ kind: 'practice', attempt: { notes: 'My shoulders relaxed.' } }, 'Breathing practice'), 'My shoulders relaxed.');
   assert.equal(journalPreview({ kind: 'practice', attempt: { notes: ' ' } }, 'Breathing practice'), null);
-  const action = { title: 'Read', settings: { exact_task: ' Read. ' }, source_excerpt: 'Unrelated text' };
+  const action = { title: 'Read', settings: { exact_task: 'One chapter on the train.' }, source_excerpt: 'Unrelated text' };
   assert.equal(journalPreview({ kind: 'todo', action }, 'Read'), null);
-  action.settings.exact_task = 'One chapter on the train.';
-  assert.equal(journalPreview({ kind: 'todo', action }, 'Read'), 'One chapter on the train.');
+  const reports = [{ note: 'Older words' }, { note: 'I read two pages.' }];
+  assert.equal(journalPreview({ kind: 'todo', action, reports }, 'Read'), 'I read two pages.');
+  assert.equal(journalPreview({ kind: 'note', note: { text: 'We argued.\nThen we talked.' } }, 'Note'), 'We argued. Then we talked.');
 });
 test('opens every section of a short summary and folds only a long one', () => {
   const summary = (sections, bullets, length) =>

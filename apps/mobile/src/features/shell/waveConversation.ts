@@ -21,8 +21,15 @@ export type WaveChoice = {
 };
 export type WaveOffer = {
   id: string;
-  kind: 'mood_consent' | 'mood_details' | 'outcome' | 'report_details' | 'action' | 'reminder';
+  kind: 'mood_consent' | 'note_consent' | 'confirm' | 'outcome' | 'action' | 'reminder';
   choices: WaveChoice[];
+};
+/** What a yes would save. Nothing in it is stored yet. */
+export type WaveDraft = {
+  kind: ActionKind | 'note';
+  title: string;
+  day: string;
+  lines: { label: string; value: string }[];
 };
 export type WaveDestination = 'recording' | 'review' | 'brief' | 'reminders' | ActionKind;
 
@@ -35,6 +42,9 @@ export type WaveReply = {
   destination: WaveDestination | null;
   action_id: string | null;
   offer?: WaveOffer | null;
+  draft?: WaveDraft | null;
+  /** The next message is the text of a note. This is what it says so far. */
+  compose?: string | null;
   receipt?: WaveReceipt | null;
   failed?: boolean;
 };
@@ -44,6 +54,9 @@ export type WaveMessage = {
   role: 'user' | 'assistant';
   text: string;
   offer?: WaveOffer | null;
+  draft?: WaveDraft | null;
+  /** The message box is for the text of a note. */
+  writing?: boolean;
   receipt?: WaveReceipt | null;
   destination?: WaveDestination | null;
   actionId?: string | null;
@@ -106,6 +119,8 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
   // The turn behind "Try again". With a sequence, the server may already have handled it.
   let failed: { turn: WaveTurn; history: HistoryItem[]; sequence?: number } | null = null;
   let messageCount = 0;
+  // Note text Moodi put in the message box. Anything the person typed there is theirs to keep.
+  let composed = '';
   let idleDeadline: number | undefined;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
@@ -191,7 +206,12 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
       if (turn.reminder && reply.failed) throw new Error('Wave request failed');
       archiveAfter = reply.archive_after;
       if (reply.failed) failed = { turn, history: context };
-      append({ role: 'assistant', reminder: turn.reminder, offer: reply.offer,
+      const writing = typeof reply.compose === 'string';
+      if (reply.compose && !state.draft.trim()) {
+        composed = reply.compose;
+        update({ draft: composed });
+      }
+      append({ role: 'assistant', reminder: turn.reminder, offer: reply.offer, draft: reply.draft, writing,
         text: turn.reminder ? formatMoodOpening(reply.message, turn.reminder.time_zone ?? timeZone()) : reply.message,
         receipt: reply.receipt, destination: reply.destination, actionId: reply.action_id,
         canSkip: reply.waiting && reply.can_skip, failed: reply.failed });
@@ -226,6 +246,8 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
       if (!turn.message || active) return;
       const expired = archiveIfIdle();
       if (expired && (turn.cancel || turn.choice)) return;
+      if (composed && (turn.cancel || turn.choice) && state.draft === composed) update({ draft: '' });
+      composed = '';
       const context = history(state.messages);
       if (!turn.quiet) append({ role: 'user', text: turn.message });
       return deliver(turn, context);

@@ -19,7 +19,6 @@ export function TodoOutcomeDetail({ item, onClose }: {
     <Text style={typography.secondary}>
       {date ? todoDueDateLabel(date) : new Date(item.occurredAt).toLocaleDateString(undefined, { dateStyle: 'long' })}
     </Text>
-    {action.settings.exact_task.trim() !== title ? <Text style={typography.body}>{action.settings.exact_task}</Text> : null}
     <Text style={typography.heading}>{todoOutcomeLabels[latest?.outcome ?? 'completed']}</Text>
     {latest?.note ? <Text style={typography.body} selectable>{latest.note}</Text> : null}
     {reports && reports.length > 1 ? <View style={styles.history}>
@@ -28,6 +27,10 @@ export function TodoOutcomeDetail({ item, onClose }: {
         <Text style={typography.secondary}>{todoOutcomeLabels[report.outcome]} · {todoDueDateLabel(report.relevant_date)}</Text>
         {report.note ? <Text style={typography.body} selectable>{report.note}</Text> : null}
       </View>)}
+    </View> : null}
+    {action.settings.exact_task.trim() !== title ? <View style={styles.history}>
+      <Text style={typography.secondary}>From your plan</Text>
+      <Text style={typography.secondary}>{action.settings.exact_task}</Text>
     </View> : null}
   </EntrySheet>;
 }

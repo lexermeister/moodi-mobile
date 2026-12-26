@@ -1,10 +1,12 @@
 import { calendarDateValue, localCalendarDate, sessionTimeLabel } from '../journey/upcomingSessionDateTime.ts';
+import { otherMeasures } from '../actions/moodMeasures.ts';
 import { todoOutcomeLabels } from '../actions/todoTypes.ts';
 
 /** What the server stored, copied from the saved record. */
 export type WaveReceipt = {
-  kind: 'mood' | 'activity' | 'practice' | 'todo' | 'reminder';
-  action_id: string;
+  kind: 'mood' | 'activity' | 'practice' | 'todo' | 'reminder' | 'note';
+  /** Every receipt except a note is about an agreed action. */
+  action_id: string | null;
   entry_id: string | null;
   title: string;
   day: string | null;
@@ -14,11 +16,14 @@ export type WaveReceipt = {
   actual_minutes: number | null;
   mood_value: number | null;
   mood_label: string | null;
+  energy_value?: number | null;
+  sleep_quality_value?: number | null;
+  motivation_value?: number | null;
 };
 
 const outcomeLabels = { ...todoOutcomeLabels, skipped: 'Skipped' } as const;
 
-function dayLabel(day: string, today: string) {
+export function dayLabel(day: string, today = calendarDateValue(new Date())) {
   const date = localCalendarDate(day);
   const days = Math.round((date.getTime() - localCalendarDate(today).getTime()) / 86_400_000);
   if (days === 0) return 'Today';
@@ -37,9 +42,12 @@ export function receiptSummary(receipt: WaveReceipt, today = calendarDateValue(n
   }
   if (kind === 'mood') {
     const rated = receipt.mood_value !== null;
+    const others = otherMeasures(receipt);
+    const mood = rated ? `${others.length ? 'Mood ' : ''}${receipt.mood_value}/10` : receipt.mood_label;
     return { title: 'Mood logged', entry: rated && entry ? `mood:${entry}` : null,
-      detail: [rated ? `${receipt.mood_value}/10` : receipt.mood_label, when].filter(Boolean).join(' · ') };
+      detail: [mood, ...others, when].filter(Boolean).join(' · ') };
   }
+  if (kind === 'note') return { title: 'Note saved', detail: when ?? '', entry: entry && `note:${entry}` };
   const label = outcome && (kind === 'todo' ? todoOutcomeLabels : outcomeLabels)[outcome];
   const minutes = receipt.actual_minutes === null ? null : `${receipt.actual_minutes} min`;
   return { title, detail: [label, minutes, when].filter(Boolean).join(' · '),
