@@ -17,6 +17,8 @@ const destinationLabels: Record<WaveDestination, string> = {
   mood: 'Open mood check-in', activity: 'Open check-in', practice: 'Open practice', todo: 'Open to-do',
 };
 
+const SECOND_TAP_MS = 700;
+
 type Handlers = {
   onTurn: (turn: WaveTurn) => void;
   onRetry: () => void;
@@ -88,8 +90,9 @@ export function WaveMessages({ conversation, reduceMotion, hidden, ...handlers }
         {message.role === 'user' ? <Text style={[styles.text, styles.user]}>{message.text}</Text>
           : <MoodiLine>
             <Text accessibilityLiveRegion={message === last ? 'polite' : 'none'} style={styles.text}>{message.text}</Text>
-            {message.draft ? <Draft draft={message.draft} open={message === last} /> : null}
             {message.receipt ? <Receipt receipt={message.receipt} onOpen={handlers.onReceipt} /> : null}
+            {/* Next to the buttons that save it, also when something else was just saved. */}
+            {message.draft ? <Draft draft={message.draft} open={message === last} /> : null}
             {message === last && !busy ? <Replies message={message} {...handlers} /> : null}
           </MoodiLine>}
       </FadeIn>)}
@@ -170,7 +173,14 @@ function Receipt({ receipt, onOpen }: { receipt: WaveReceipt; onOpen: Handlers['
 function Replies({ message, onTurn, onRetry, onOpen }: Handlers & { message: WaveMessage }) {
   const { offer, failed, destination, canSkip, writing } = message;
   const leave = writing ? 'Don’t save' : 'Don’t log it';
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), SECOND_TAP_MS);
+    return () => clearTimeout(timer);
+  }, []);
   function choose(from: WaveOffer, choice: WaveChoice) {
+    // This draft's Save appears where the one just tapped was. A second tap was meant for that one.
+    if (message.receipt && message.draft && !settled) return;
     if (choice.destination) onOpen(choice.destination, choice.action_id, message.reminder);
     else onTurn({ message: choice.label, choice: { offer_id: from.id, choice_id: choice.id } });
   }

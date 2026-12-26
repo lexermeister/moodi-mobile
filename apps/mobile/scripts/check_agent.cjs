@@ -91,7 +91,7 @@ async function check(browser, scenario = 'ordinary') {
         await inspector.getByText('Only one action matched.', { exact: true }).waitFor();
         await inspector.getByText('Verify', { exact: true }).waitFor();
         await send('What did I rate it?');
-        await page.getByText('You rated it four.', { exact: true }).waitFor();
+        await page.getByText('You said: “Four out of ten”', { exact: true }).waitFor();
         await inspector.getByText(/log_wave_mood\(\)/).waitFor();
         await inspector.getByText('Waiting for clarification', { exact: true }).first().waitFor();
         await send('I called my sister');
@@ -102,24 +102,28 @@ async function check(browser, scenario = 'ordinary') {
         await page.getByText('Thanks for telling me.', { exact: true }).waitFor();
         const originalRun = page.waitForRequest(request =>
           request.method() === 'POST' && request.url().includes('/agent/wave/') &&
-          request.postDataJSON().message === 'History check 26');
+          request.postDataJSON().message === 'History check 26?');
         for (let index = 1; index <= 26; index++) {
-          await send(`History check ${index}`);
-          await page.getByText(`Saw history check ${index}.`, { exact: true }).waitFor();
+          const replied = page.waitForResponse(response =>
+            response.request().method() === 'POST' && response.url().includes('/agent/wave/') &&
+            response.request().postDataJSON().message === `History check ${index}?`);
+          await send(`History check ${index}?`);
+          assert.equal((await replied).status(), 200);
+          await page.getByRole('status', { name: 'Moodi is replying' }).waitFor({ state: 'detached' });
         }
-        assert.equal(await page.getByText('History check 1', { exact: true }).count(), 0);
-        assert.equal(await page.getByText('History check 2', { exact: true }).count(), 1);
-        assert.equal(await page.getByText('History check 26', { exact: true }).count(), 1);
+        assert.equal(await page.getByText('History check 1?', { exact: true }).count(), 0);
+        assert.equal(await page.getByText('History check 2?', { exact: true }).count(), 1);
+        assert.equal(await page.getByText('History check 26?', { exact: true }).count(), 1);
         await inspector.getByText(/log_wave_mood\(\)/).waitFor();
         await page.clock.fastForward('05:01');
         await page.getByText(/I archived our last chat/).waitFor();
-        assert.equal(await page.getByText('History check 26', { exact: true }).count(), 0);
+        assert.equal(await page.getByText('History check 26?', { exact: true }).count(), 0);
         await page.clock.setSystemTime(new Date());
         const freshRun = page.waitForRequest(request =>
           request.method() === 'POST' && request.url().includes('/agent/wave/') &&
-          request.postDataJSON().message === 'History check 27');
-        await send('History check 27');
-        await page.getByText('Saw history check 27.', { exact: true }).waitFor();
+          request.postDataJSON().message === 'History check 27?');
+        await send('History check 27?');
+        await page.getByText('I hear you.', { exact: true }).waitFor();
         const fresh = await freshRun;
         assert.notEqual(fresh.url(), (await originalRun).url());
         assert.deepEqual(fresh.postDataJSON().history, []);

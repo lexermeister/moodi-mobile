@@ -16,7 +16,7 @@ export type WaveSuggestionState = {
   /** Null until it is known. A review is never offered on a guess. */
   needsReview: boolean | null;
   mood: { id: string; draft: boolean }[];
-  activities: { id: string; title: string }[];
+  activities: { id: string; title: string; draft?: boolean }[];
   practices: { id: string; breathing: boolean; draft: boolean }[];
   todos: { id: string; title: string; overdue: boolean }[];
 };
@@ -52,21 +52,29 @@ export function waveSuggestions({ now, schedule, needsReview, mood, activities, 
   const todoItems = (overdue: boolean) => todos.filter(item => item.overdue === overdue)
     .map((item): WaveSuggestion => ({ id: `todo:${item.id}`, target: { kind: 'todo', id: item.id }, icon: 'todo',
       label: logLabel(item.title) }));
+  const moodItems = (draft: boolean) => mood.filter(item => item.draft === draft)
+    .map((item): WaveSuggestion => ({ id: `mood:${item.id}`, target: { kind: 'mood', id: item.id }, icon: 'mood',
+      label: draft ? 'Finish my mood check-in' : 'Record my mood' }));
+  const activityItems = (draft: boolean) => activities.filter(item => Boolean(item.draft) === draft)
+    .map((item): WaveSuggestion => ({ id: `activity:${item.id}`, target: { kind: 'activity', id: item.id }, icon: 'activity',
+      label: draft ? `Resume “${item.title.trim()}”` : logLabel(item.title) }));
+  const practiceItems = (draft: boolean) => practices.filter(item => item.draft === draft).map((item): WaveSuggestion => {
+    const name = item.breathing ? 'breathing' : 'relaxation';
+    return { id: `practice:${item.id}`, target: { kind: 'practice', id: item.id }, icon: 'practice',
+      label: draft ? `Finish my ${name} check-in` : `Do my ${name} practice` };
+  });
   const items: WaveSuggestion[] = [
     ...(isSessionStarting(schedule, now) ? [{ id: 'record', target: { kind: 'record' }, icon: 'recording',
       label: 'Record my session', detail: 'Now' } as const] : []),
     ...(needsReview ? [{ id: 'review', target: { kind: 'review' }, icon: 'session', label: 'Review my session' } as const] : []),
     ...(session?.days === 0 ? prepare : []),
-    ...mood.map((item): WaveSuggestion => ({ id: `mood:${item.id}`, target: { kind: 'mood', id: item.id }, icon: 'mood',
-      label: item.draft ? 'Finish my mood check-in' : 'Record my mood' })),
+    ...moodItems(true),
+    ...activityItems(true),
+    ...practiceItems(true),
+    ...moodItems(false),
     ...todoItems(true),
-    ...activities.map((item): WaveSuggestion => ({ id: `activity:${item.id}`, target: { kind: 'activity', id: item.id },
-      icon: 'activity', label: logLabel(item.title) })),
-    ...practices.map((item): WaveSuggestion => {
-      const name = item.breathing ? 'breathing' : 'relaxation';
-      return { id: `practice:${item.id}`, target: { kind: 'practice', id: item.id }, icon: 'practice',
-        label: item.draft ? `Finish my ${name} check-in` : `Do my ${name} practice` };
-    }),
+    ...activityItems(false),
+    ...practiceItems(false),
     ...todoItems(false),
   ];
   // Tomorrow's session keeps the last place. A later one only uses a place that is free.
