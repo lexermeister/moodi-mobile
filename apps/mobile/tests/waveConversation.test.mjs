@@ -153,3 +153,120 @@ test('reset forgets the chat and ignores a reply that arrives late', async t => 
   assert.equal(await sent, undefined);
   assert.deepEqual(chat.get(), { messages: [], busy: false, archived: false, draft: '' });
 });
+
+const walk = { kind: 'activity', reminder_id: 'walk-today', action_id: 'walk', local_date: '2026-12-26', time_zone: 'Europe/Belgrade' };
+const walkOffer = { id: 'offer-2', kind: 'outcome', choices: [
+  { id: 'completed', label: 'Finished', role: 'option' },
+  { id: 'open_reminder', label: 'Open activity', role: 'option', kind: 'activity', destination: 'activity', action_id: 'walk' }] };
+const walkOpening = () => json(reply('10-minute walk', { waiting: true, offer: walkOffer }));
+
+test('a reminder sends only its identity and shows Moodi speaking first', async t => {
+  const { chat, posts } = setup(walkOpening());
+  t.after(chat.dispose);
+  assert.equal(await chat.openReminder(walk), true);
+  const { message, reminder, history, choice, cancel, activity_action_id: activity } = posts[0];
+  assert.deepEqual({ message, reminder, history, choice, cancel, activity },
+    { message: 'Open reminder', reminder: walk, history: [], choice: undefined, cancel: false, activity: undefined });
+  const [opening, ...others] = chat.get().messages;
+  assert.deepEqual(others, []);
+  assert.deepEqual([opening.role, opening.text, opening.offer, opening.reminder, opening.canSkip],
+    ['assistant', '10-minute walk', walkOffer, walk, false]);
+});
+
+test('a check-in reminder reads its dates in the timezone it was written for', async t => {
+  const { chat } = setup(json(reply('How did {{date:2020-03-01}} go?')));
+  t.after(chat.dispose);
+  await chat.openReminder({ ...walk, kind: 'check_in' });
+  assert.equal(texts(chat)[0], `How did ${new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', month: 'long', day: 'numeric',
+    year: 'numeric' }).format(new Date('2020-03-01T12:00:00Z'))} go?`);
+});
+
+test('opening the same reminder again shows its question without another turn', async t => {
+  const { chat, posts, advance } = setup(walkOpening(), json(reply('Want to add how it felt?')), walkOpening(), walkOpening());
+  t.after(chat.dispose);
+  await chat.openReminder(walk);
+  assert.equal(await chat.openReminder(walk), true);
+  assert.equal(posts.length, 1);
+  assert.equal(texts(chat).length, 1);
+  await chat.send({ message: 'Finished', choice: { offer_id: 'offer-2', choice_id: 'completed' } });
+  assert.equal(await chat.openReminder(walk), true);
+  assert.equal(posts.length, 3);
+  advance(5 * 60_000);
+  assert.equal(await chat.openReminder(walk), true);
+  assert.deepEqual(posts.map(item => item.runId), ['run-1', 'run-1', 'run-1', 'run-2']);
+  assert.deepEqual(texts(chat), ['10-minute walk']);
+});
+
+for (const [name, answer] of [
+  ['no connection', () => new Error('offline')],
+  ['a server that does not know reminders', () => json({ detail: [{ type: 'extra_forbidden' }] }, 422)],
+  ['a server error', () => json({}, 500)],
+  ['a turn the server could not finish', () => json(reply('I couldn’t finish that. Try again.', { failed: true }))],
+]) test(`${name} leaves the reminder to the guided screen without a failed message`, async t => {
+  const { chat, posts } = setup(json(reply('Log that as today’s mood?', { waiting: true, can_skip: true, offer: consent })),
+    answer(), json(reply('Hi.')));
+  t.after(chat.dispose);
+  await chat.send({ message: 'I feel calm' });
+  assert.equal(await chat.openReminder(walk), false);
+  assert.equal(chat.get().busy, false);
+  assert.deepEqual(texts(chat), ['I feel calm', 'Log that as today’s mood?']);
+  // The server may have replaced that question, so its buttons go and the next words start a new run.
+  assert.equal(chat.get().messages.at(-1).offer, null);
+  assert.equal(chat.get().messages.at(-1).canSkip, false);
+  assert.equal(await chat.retry(), undefined);
+  await chat.send({ message: 'Hello' });
+  assert.deepEqual(posts.map(item => [item.runId, item.sequence]), [['run-1', 1], ['run-1', 2], ['run-2', 1]]);
+  assert.equal(posts[2].reminder, undefined);
+});
+
+test('a chat left after a failed reminder still archives when it goes quiet', async t => {
+  const { chat, advance } = setup(json(reply('Hi.')), new Error('offline'));
+  t.after(chat.dispose);
+  await chat.send({ message: 'Hello' });
+  advance(60_000);
+  await chat.openReminder(walk);
+  advance(4 * 60_000);
+  assert.equal(chat.archiveIfIdle(), false);
+  advance(60_000);
+  assert.equal(chat.archiveIfIdle(), true);
+  assert.deepEqual(texts(chat), []);
+});
+
+test('a reminder waits only a few seconds for the chat', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const chat = createWaveConversation({ newId: () => 'run', now: () => 0,
+    post: (_run, _body, signal) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason)); }) });
+  t.after(chat.dispose);
+  const opened = chat.openReminder(walk);
+  t.mock.timers.tick(5_999);
+  assert.equal(chat.get().busy, true);
+  t.mock.timers.tick(1);
+  assert.equal(await opened, false);
+  assert.deepEqual([chat.get().busy, texts(chat)], [false, []]);
+});
+
+test('a reminder never interrupts a reply, and leaving the workspace drops it', async t => {
+  let release;
+  const later = () => new Promise(resolve => { release = () => resolve(walkOpening()); });
+  const { chat, posts } = setup(later, later);
+  t.after(chat.dispose);
+  const sent = chat.send({ message: 'Hello' });
+  assert.equal(await chat.openReminder(walk), false);
+  assert.equal(posts.length, 1);
+  release();
+  await sent;
+  const opened = chat.openReminder(walk);
+  chat.reset();
+  release();
+  assert.equal(await opened, false);
+  assert.deepEqual(chat.get().messages, []);
+});
+
+test('an archived chat starts a new one for the reminder', async t => {
+  const { chat, posts } = setup(json(reply('Hi.')), conflict({ code: 'wave_chat_archived' }), walkOpening());
+  t.after(chat.dispose);
+  await chat.send({ message: 'Hello' });
+  assert.equal(await chat.openReminder(walk), true);
+  assert.deepEqual(posts.map(item => item.runId), ['run-1', 'run-1', 'run-2']);
+  assert.deepEqual(texts(chat), ['10-minute walk']);
+});

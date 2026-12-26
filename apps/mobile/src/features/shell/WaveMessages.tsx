@@ -6,7 +6,7 @@ import { MoodiWave } from '@/ui/MoodiWave';
 import { theme } from '@/ui/theme';
 import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
 import type { useWaveConversation } from './useWaveConversation';
-import type { WaveChoice, WaveDestination, WaveMessage, WaveOffer, WaveTurn } from './waveConversation';
+import type { WaveChoice, WaveDestination, WaveMessage, WaveOffer, WaveReminderRef, WaveTurn } from './waveConversation';
 import { followsEnd } from './waveFollow';
 import { receiptSummary, type WaveReceipt } from './waveReceipt';
 
@@ -19,7 +19,7 @@ const destinationLabels: Record<WaveDestination, string> = {
 type Handlers = {
   onTurn: (turn: WaveTurn) => void;
   onRetry: () => void;
-  onOpen: (destination: WaveDestination, id?: string | null) => void;
+  onOpen: (destination: WaveDestination, id?: string | null, reminder?: WaveReminderRef) => void;
   onReceipt: (receipt: WaveReceipt) => void;
 };
 
@@ -33,8 +33,9 @@ export function WaveMessages({ conversation, reduceMotion, hidden, ...handlers }
   const following = useRef(true);
   const offset = useRef(0);
   const [behind, setBehind] = useState(false);
-  const [shownAtOpen] = useState(() => new Set(messages.map(item => item.id)));
   const last = messages.at(-1);
+  // A reminder's opening arrives just before the chat appears, so it is still new to the person.
+  const [shownAtOpen] = useState(() => new Set(messages.filter(item => item !== last || !item.reminder).map(item => item.id)));
   const newReply = last?.role === 'assistant' && !shownAtOpen.has(last.id) ? last.text : null;
   useRecordingAnnouncement(newReply);
 
@@ -146,7 +147,7 @@ function Receipt({ receipt, onOpen }: { receipt: WaveReceipt; onOpen: Handlers['
 function Replies({ message, onTurn, onRetry, onOpen }: Handlers & { message: WaveMessage }) {
   const { offer, failed, destination, canSkip } = message;
   function choose(from: WaveOffer, choice: WaveChoice) {
-    if (choice.destination) onOpen(choice.destination, choice.action_id);
+    if (choice.destination) onOpen(choice.destination, choice.action_id, message.reminder);
     else onTurn({ message: choice.label, choice: { offer_id: from.id, choice_id: choice.id } });
   }
   const declines = offer?.choices.some(choice => choice.role === 'decline');

@@ -12,6 +12,7 @@ import { loadReminderCheckIn } from './loadReminderCheckIn';
 import { currentReminders, dismissalLifetime, nextReminder, type Dismissals, type ReminderFeed } from './inAppReminderDomain';
 
 import { sendTestReminder, watchPushReminder } from './pushEnvironment';
+import { findReminder, reminderReference, type OpenedReminder } from './reminderHandoff';
 import type { ActionReminder, SessionReminderCard } from './reminderTypes';
 import { loadReminderDismissals, reminderKey, saveReminderDismissal, subscribeToReminderDismissals, watchReminderForeground } from './reminderEnvironment';
 
@@ -24,6 +25,8 @@ type ReminderContextValue = {
   error: string | null;
   dismiss: () => void;
   open: () => Promise<void>;
+  /** Opens the guided screen for a reminder in the chat. False means the reminder no longer applies. */
+  openGuided: (id: string) => Promise<boolean>;
   test: () => void;
 };
 
@@ -163,66 +166,95 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
     setError(null);
   }
 
+  async function dismissOpened(id: string) {
+    const key = current?.keys[id] ?? await reminderKey(scope, id);
+    if (reset === getActionResetVersion()) markDismissed(key);
+  }
+
+  /** The guided screens. Each one checks the reminder with the server again. False means there was nothing to open. */
+  async function openScreen(target: OpenedReminder | undefined, { isCurrent, onReady, preview: test = false }: {
+    isCurrent: () => boolean; onReady?: () => void; preview?: boolean;
+  }): Promise<boolean> {
+    if (target?.kind === 'session') {
+      await openSessionReminder(target.card);
+      if (!isCurrent()) return true;
+      void dismissOpened(target.card.id);
+      panel.setOpen(false);
+      router.navigate('/journey/pre-session-insights');
+      return true;
+    }
+    if (target?.kind === 'todo') {
+      const todo = await openTodoReminder(target.card);
+      if (!isCurrent()) return true;
+      onReady?.();
+      panel.openTodoAction(todo, target.card.local_date);
+      void dismissOpened(target.card.id);
+      return true;
+    }
+    if (target && target.kind !== 'check_in') {
+      const card = await openRecurringReminder(target);
+      if (!isCurrent()) return true;
+      onReady?.();
+      const day = { local_date: card.local_date, time_zone: card.time_zone };
+      if (target.kind === 'activity') panel.openActivityCheckIn(card.action_id, day);
+      else panel.openPracticeCheckIn(card.action_id, undefined, day);
+      void dismissOpened(card.id);
+      return true;
+    }
+    const checkIn = await loadReminderCheckIn(target?.card, test);
+    if (!isCurrent()) return true;
+    if (!checkIn) return false;
+    onReady?.();
+    if (await panel.openMoodCheckIn(checkIn)) {
+      if (checkIn.reminder) void dismissOpened(checkIn.reminder.id);
+      setPreviewReset(undefined);
+    }
+    return true;
+  }
+
+  async function openGuided(id: string) {
+    if (openingRef.current) return true;
+    openingRef.current = true;
+    setOpening(true);
+    try {
+      const target = findReminder(await listReminders(), id);
+      return Boolean(target) && await openScreen(target, { isCurrent: () => reset === getActionResetVersion() });
+    } catch (cause) {
+      if (cause instanceof ActionsApiError && cause.status === 410) return false;
+      throw cause;
+    } finally {
+      openingRef.current = false;
+      setOpening(false);
+    }
+  }
+
   async function open(pushId?: string) {
     if (openingRef.current || busyRef.current || (!pushId && !session && !action && !selected && !preview)) return;
     openingRef.current = true;
     setOpening(true);
     setError(null);
-    let targetSession = session;
-    let targetAction = action;
-    let targetCheckIn = selected;
+    let target: OpenedReminder | undefined = session ? { kind: 'session', card: session } : action ??
+      (selected ? { kind: 'check_in', card: selected } : undefined);
     const isCurrent = () => reset === getActionResetVersion() && !busyRef.current;
-    async function dismissOpened(id: string) {
-      const key = current?.keys[id] ?? await reminderKey(scope, id);
-      if (reset === getActionResetVersion()) markDismissed(key);
-    }
+    const onReady = () => { if (pushId) router.navigate('/moodi'); };
 
     try {
       if (pushId) {
         const latest = await listReminders();
         if (!isCurrent()) return;
-        targetSession = latest.session?.id === pushId ? latest.session : undefined;
-        targetAction = latest.actions.find(item => item.card.id === pushId);
-        targetCheckIn = currentReminders(latest.feed).find(item => item.id === pushId);
-        if (!targetSession && !targetAction && !targetCheckIn) return;
+        target = findReminder(latest, pushId);
+        if (!target) return;
       }
-
-      if (targetSession) {
-        await openSessionReminder(targetSession);
+      if (target && await panel.waveConversation.openReminder(reminderReference(target))) {
+        void dismissOpened(target.card.id);
+        setPreviewReset(undefined);
         if (!isCurrent()) return;
-        void dismissOpened(targetSession.id);
-        router.navigate('/journey/pre-session-insights');
+        onReady();
+        panel.openChat();
         return;
       }
-      if (targetAction?.kind === 'todo') {
-        const todo = await openTodoReminder(targetAction.card);
-        if (!isCurrent()) return;
-        if (pushId) router.navigate('/moodi');
-        panel.openTodoAction(todo, targetAction.card.local_date);
-        void dismissOpened(targetAction.card.id);
-        return;
-      }
-      if (targetAction) {
-        const card = await openRecurringReminder(targetAction);
-        if (!isCurrent()) return;
-        if (pushId) router.navigate('/moodi');
-        const day = { local_date: card.local_date, time_zone: card.time_zone };
-        if (targetAction.kind === 'activity') panel.openActivityCheckIn(card.action_id, day);
-        else panel.openPracticeCheckIn(card.action_id, undefined, day);
-        void dismissOpened(card.id);
-        return;
-      }
-      const checkIn = await loadReminderCheckIn(targetCheckIn, !pushId && preview);
       if (!isCurrent()) return;
-      if (checkIn) {
-        if (pushId) router.navigate('/moodi');
-        if (await panel.openMoodCheckIn(checkIn)) {
-          if (checkIn.reminder) void dismissOpened(checkIn.reminder.id);
-          setPreviewReset(undefined);
-        }
-        return;
-      }
-      if (!pushId) {
+      if (!await openScreen(target, { isCurrent, onReady, preview: !pushId && preview }) && !pushId) {
         dismiss();
         router.navigate('/moodi');
       }
@@ -231,11 +263,12 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
         if (!(cause instanceof ActionsApiError) || cause.status !== 410) {
           Alert.alert('Could not open the reminder', 'You can still find it in Moodi.');
         }
-      } else if ((targetSession || targetAction) && cause instanceof ActionsApiError && cause.status === 410) {
+      } else if (target && target.kind !== 'check_in' && cause instanceof ActionsApiError && cause.status === 410) {
         dismiss();
       } else {
-        setError(targetSession ? 'Could not open the summary. Please try again.' :
-          targetAction ? 'Could not open the action. Please try again.' : 'Could not open the check-in. Please try again.');
+        setError(target?.kind === 'session' ? 'Could not open the summary. Please try again.' :
+          target && target.kind !== 'check_in' ? 'Could not open the action. Please try again.' :
+            'Could not open the check-in. Please try again.');
       }
     } finally {
       openingRef.current = false;
@@ -265,7 +298,7 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
     }, 2000);
   }
 
-  return <ReminderContext.Provider value={{ feed: current?.feed, banner, opening, testing, error, dismiss, open: () => open(), test }}>
+  return <ReminderContext.Provider value={{ feed: current?.feed, banner, opening, testing, error, dismiss, open: () => open(), openGuided, test }}>
     {children}
   </ReminderContext.Provider>;
 }

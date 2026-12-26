@@ -16,11 +16,15 @@ async function open(browser, name, { seed, width = 390, height = 844, unavailabl
   page.setDefaultTimeout(9000);
   const errors = [];
   const posts = [];
+  const opened = [];
+  const generated = [];
   let workspace;
   page.on('pageerror', error => errors.push(error.message));
   page.on('request', request => {
     workspace ??= request.headers()['x-moodi-workspace'];
     if (request.method() === 'POST' && /\/wave\/[0-9a-f-]+$/.test(request.url())) posts.push(request.postDataJSON());
+    if (request.method() === 'POST' && /\/reminders\/.+\/open$/.test(request.url())) opened.push(new URL(request.url()).pathname);
+    if (request.method() === 'POST' && request.url().endsWith('/pre-session-insights')) generated.push(request.url());
   });
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -45,11 +49,13 @@ async function open(browser, name, { seed, width = 390, height = 844, unavailabl
     await button('Ask Moodi').waitFor();
   }
   return {
-    page, context, errors, posts, ids, button, text, input,
+    page, context, errors, posts, opened, generated, ids, button, text, input,
+    replies: () => page.getByRole('log', { name: 'Chat with Moodi' }).getByRole('group', { name: 'Replies' }).getByRole('button').allTextContents(),
     // The accessible name, so an icon glyph never counts as a word.
     suggestions: () => page.getByRole('group', { name: 'Suggestions' }).getByRole('button')
       .evaluateAll(nodes => nodes.map(node => node.ariaLabel)),
     chat: () => page.getByRole('log', { name: 'Chat with Moodi' }),
+    workspace: () => workspace,
     async launch() { await button('Ask Moodi').click(); await input.waitFor(); },
     async say(message) { await input.fill(message); await input.press('Enter'); },
     api: async path => {
@@ -368,6 +374,183 @@ const flows = {
     await button('Not now').click();
     await button('Review summary draft').click();
     await page.waitForURL(/\/session\//);
+    return app;
+  },
+
+  // An activity reminder: a grounded opening, nothing saved until someone says how it went, and one save.
+  async reminder(browser) {
+    const app = await open(browser, 'reminder', { seed: { actions: ['activity'], remind: ['activity'] } });
+    const { button, ids } = app;
+    const attempts = async () => (await app.api(`/actions/${ids.activity}/activity-attempts`)).attempts;
+    await button(/^Open Activity/).waitFor();
+    await app.shot('card');
+    assert.equal(app.posts.length, 0, 'A reminder that nobody opened never reaches Moodi');
+    await button(/^Open Activity/).dblclick();
+    await button('Finished').waitFor();
+    await app.chat().getByText(/^Take a five-minute walk\s+Fresh air tends to clear your head\. Ready for it\? Let me know how it goes\.$/).waitFor();
+    assert.deepEqual(await app.replies(), ['Finished', 'Did part of it', 'Skipped it', 'Open activity']);
+    assert.equal(app.posts.length, 1);
+    const { reminder, message, history } = app.posts[0];
+    assert.deepEqual([Object.keys(reminder).sort(), reminder.kind, reminder.action_id, message, history],
+      [['action_id', 'kind', 'local_date', 'reminder_id', 'time_zone'], 'activity', ids.activity, 'Open reminder', []]);
+    assert.deepEqual([await attempts(), app.opened], [[], []]);
+    await app.fits('opening'); await app.shot('opening');
+    // The question waits when Moodi is closed, and the card does not come back.
+    await button('Minimize Moodi').click();
+    await app.input.waitFor({ state: 'detached' });
+    assert.equal(await button(/^Open Activity/).count(), 0);
+    await button('Ask Moodi').click();
+    await button('Finished').click();
+    await button('Just log it').waitFor();
+    assert.deepEqual(await attempts(), []);
+    await button('Just log it').dblclick();
+    await button(/^Take a five-minute walk\. Completed · Today\. View$/).waitFor();
+    assert.equal((await attempts()).length, 1);
+    assert.deepEqual((await app.api('/reminders')).reminders, []);
+    await app.page.evaluate(() => getSelection().removeAllRanges());
+    await app.shot('receipt');
+    return app;
+  },
+
+  // A check-in reminder: the prepared entry stays untouched until Check in, then the guided screen opens it.
+  async reminderMood(browser) {
+    const app = await open(browser, 'reminder-mood', { seed: { actions: ['mood'], remind: ['mood'] } });
+    const { page, button, ids } = app;
+    const entries = async () => (await app.api(`/actions/${ids.mood}/entries`)).entries;
+    // Home keeps its own button for the same check-in.
+    await page.locator('.moodi-reminder-open').click();
+    await button('Check in').waitFor();
+    await app.chat().getByText('Take a moment to notice how today went.').waitFor();
+    assert.deepEqual(await app.replies(), ['Check in']);
+    assert.deepEqual([await entries(), app.opened], [[], []]);
+    await app.fits('opening'); await app.shot('opening');
+    const [{ card }] = (await app.api('/reminders')).reminders;
+    await button('Check in').click();
+    await page.getByText('How did today feel?').waitFor();
+    assert.deepEqual((await entries()).map(entry => [entry.id, entry.status]), [[card.entry_id, 'draft']]);
+    assert.equal(app.posts.length, 1);
+    await app.shot('guided');
+    return app;
+  },
+
+  // A practice reminder on the smallest phone leads with the practice itself, for the same day.
+  async reminderPractice(browser) {
+    const app = await open(browser, 'reminder-practice', { width: 320, height: 640, seed: { actions: ['practice'], remind: ['practice'] } });
+    const { button, ids } = app;
+    await button(/^Open Practice/).click();
+    await button('Practice now').waitFor();
+    assert.deepEqual(await app.replies(), ['Practice now', 'Finished', 'Did part of it', 'Skipped it']);
+    await app.fits('opening'); await app.shot('opening');
+    await button('Practice now').click();
+    await button('Breathe with Moodi').waitFor();
+    assert.equal(app.opened.length, 1);
+    assert.deepEqual((await app.api(`/actions/${ids.practice}/practice-attempts`)).attempts, []);
+    return app;
+  },
+
+  // A To-do reminder on a desktop is finished with one explicit tap.
+  async reminderTodo(browser) {
+    const app = await open(browser, 'reminder-todo', { width: 1280, height: 900, seed: { actions: ['todo'], remind: ['todo'] } });
+    const { button, ids } = app;
+    const todo = async () => (await app.api('/actions?include_todos=true')).actions.find(item => item.id === ids.todo);
+    await button(/^Open To-do/).click();
+    await button('Left it undone').waitFor();
+    assert.deepEqual(Object.keys(app.posts[0].reminder).sort(), ['action_id', 'kind', 'reminder_id'], 'A one-off has no day of its own');
+    assert.equal((await todo()).completed_at, null);
+    await app.fits('opening'); await app.shot('opening');
+    await button('Finished').click();
+    await button(/^Send the form\. Completed/).waitFor();
+    assert.ok((await todo()).completed_at);
+    return app;
+  },
+
+  // A session reminder prepares the person. Opening the page never starts a new summary by itself.
+  async reminderSession(browser) {
+    const app = await open(browser, 'reminder-session', { seed: { session: 20 * 60, remind: ['session'] } });
+    const { page, button } = app;
+    await button(/^Open pre-session summary/).click();
+    await button('Prepare for session').waitFor();
+    await app.chat().getByText(/^Your next session is (today|tomorrow)\. Take a moment/).waitFor();
+    assert.match(page.url(), /\/moodi$/);
+    await app.fits('opening'); await app.shot('opening');
+    await button('Prepare for session').click();
+    await page.waitForURL(origin + '/journey/pre-session-insights');
+    await app.input.waitFor({ state: 'detached' });
+    assert.deepEqual([app.generated, app.posts.length], [[], 1]);
+    return app;
+  },
+
+  // When the chat is off, too old or failing, the guided screen logs the same reminder and the chat stays clean.
+  async reminderGuided(browser) {
+    for (const [name, status] of [['off'], ['old', 422], ['failing', 500], ['lost', 0]]) {
+      const app = await open(browser, 'reminder-guided-' + name, { unavailable: name === 'off',
+        seed: { actions: ['activity'], remind: ['activity'] } });
+      const { page, button, ids } = app;
+      if (status !== undefined) await page.route(/\/wave\/[0-9a-f-]+$/, route => status ? route.fulfill({ status, json: {} }) : route.abort());
+      await button(/^Open Activity/).waitFor();
+      const day = (await app.api('/reminders')).reminders[0].card.local_date;
+      await button(/^Open Activity/).click();
+      await button('Continue with this activity').waitFor();
+      assert.equal(await app.input.count(), 0, 'The guided screen, not the chat');
+      assert.deepEqual([app.opened.length, app.posts.length], [1, name === 'off' ? 0 : 1]);
+      assert.deepEqual((await app.api(`/actions/${ids.activity}/activity-attempts`)).attempts, []);
+      await app.shot('guided');
+      await button('Continue with this activity').click();
+      await button('No set time').click();
+      await button('Log how it went').click();
+      await button('Completed').click();
+      await button('Continue').click();
+      await button('Skip this question').click();
+      await button('Save outcome').click();
+      await button('Done').click();
+      const { attempts } = await app.api(`/actions/${ids.activity}/activity-attempts`);
+      assert.deepEqual(attempts.map(item => [item.status, item.relevant_date]), [['confirmed', day]]);
+      assert.deepEqual((await app.api('/reminders')).reminders, []);
+      await page.unroute(/\/wave\/[0-9a-f-]+$/);
+      await app.launch();
+      assert.equal(await button('Try again').count(), 0);
+      assert.equal(await app.chat().count(), 0);
+      assert.deepEqual(app.errors, []);
+      await app.context.close();
+    }
+    return open(browser, 'reminder-guided-end');
+  },
+
+  // Dismissing says nothing to Moodi. A reminder that stopped applying offers nothing, before or after it was opened.
+  async reminderStale(browser) {
+    const app = await open(browser, 'reminder-stale', { seed: { actions: ['activity', 'practice'], remind: ['activity', 'practice'] } });
+    const { page, button, ids } = app;
+    const pause = enabled => page.evaluate(async ([workspace, value]) => (await fetch('/api/reminders/preferences/actions', { method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Moodi-Workspace': workspace }, body: JSON.stringify({ enabled: value }) })).status,
+    [app.workspace(), enabled]);
+    const first = button(/^Open (Activity|Practice)/);
+    await first.waitFor();
+    const dismissed = await first.textContent();
+    await button('Dismiss reminder').click();
+    await page.waitForFunction(old => {
+      const next = document.querySelector('.moodi-reminder-open');
+      return next && next.textContent !== old;
+    }, dismissed);
+    assert.deepEqual([app.posts, app.opened], [[], []]);
+
+    // Opened in the chat, then switched off before the guided screen is chosen.
+    await first.click();
+    const screen = button(/^(Open activity|Practice now)$/);
+    await screen.waitFor();
+    assert.equal(await pause(false), 200);
+    await screen.click();
+    await page.getByRole('alert').getByText('That reminder has passed or changed.').waitFor();
+    assert.equal(app.opened.length, 0);
+    await app.fits('changed'); await app.shot('changed');
+
+    // The server also refuses the reference itself, with no choices to tap.
+    const reply = await page.evaluate(async ([workspace, body]) => (await fetch('/api/wave/' + crypto.randomUUID(), { method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Moodi-Workspace': workspace }, body: JSON.stringify(body) })).json(),
+    [app.workspace(), { ...app.posts[0], sequence: 1 }]);
+    assert.deepEqual([reply.message, reply.offer], ['That reminder has passed or changed, so I haven’t logged anything.', null]);
+    for (const [kind, path] of [['activity', 'activity-attempts'], ['practice', 'practice-attempts']]) {
+      assert.deepEqual((await app.api(`/actions/${ids[kind]}/${path}`)).attempts, []);
+    }
     return app;
   },
 

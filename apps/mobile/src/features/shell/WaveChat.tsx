@@ -52,7 +52,7 @@ export function WaveChat({ conversation, tools, toolsOpen, setToolsOpen, toolsBu
     {notice && !toolsOpen ? <Text accessibilityRole="alert" aria-live="assertive" style={styles.notice}>{notice}</Text> : null}
     {history ? <WaveMessages conversation={conversation} reduceMotion={reduceMotion} hidden={toolsOpen}
       onTurn={turn => void send(turn)} onRetry={() => void retry()}
-      onOpen={(destination, id) => void tools.openDestination(destination, id)} onReceipt={tools.openReceipt} /> : null}
+      onOpen={(destination, id, reminder) => void tools.openDestination(destination, id, reminder)} onReceipt={tools.openReceipt} /> : null}
     {toolsOpen ? <WaveToolsMenu tools={tools} canRecord={canRecord} onRecord={onRecord} onSample={onSample} /> : null}
     {!talking && !toolsOpen && !update ? <WaveSuggestions tools={tools} inPanel={inPanel} reduceMotion={reduceMotion} /> : null}
     <WaveComposer key="composer" conversation={conversation} toolsOpen={toolsOpen} toolsButton={toolsButton} inPanel={inPanel}

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { AppState } from 'react-native';
 import { clearWaveTrace, publishWaveTrace, showAgentSample } from '../agent/inspectSession';
 import { moodiFetch, workspaceApiUrl } from '../demo/workspaceSession';
-import { createWaveConversation, type WaveTurn } from './waveConversation';
+import { createWaveConversation, type WaveReminderRef, type WaveTurn } from './waveConversation';
 import { waveEndpoint } from './waveTransport';
 
 function waveBase() {
@@ -32,7 +32,7 @@ export function useWaveConversation() {
   const probe = useRef<AbortController | null>(null);
   const refreshAvailability = useCallback(async () => {
     probe.current?.abort();
-    if (inspector || !base) return;
+    if (inspector || !base) return inspector;
     const controller = new AbortController();
     probe.current = controller;
     let available = false;
@@ -41,6 +41,7 @@ export function useWaveConversation() {
       available = response.ok && (await response.json()).available === true;
     } catch { /* No answer means the chat is not available. The guided tools still work. */ }
     if (!controller.signal.aborted) setProbed({ base, available });
+    return available;
   }, [base, inspector]);
   useEffect(() => {
     const timer = setTimeout(() => { void refreshAvailability(); }, 0);
@@ -57,6 +58,9 @@ export function useWaveConversation() {
   return { ...state, status, available: status === 'ready', refreshAvailability, setDraft: chat.setDraft, reset: chat.reset,
     // Someone can type faster than the first check. If the chat is off after all, their words stay with “Try again”.
     send: async (turn: WaveTurn) => status === 'offline' ? undefined : chat.send(turn),
+    // A notification can open Moodi before the first check has answered.
+    openReminder: async (reminder: WaveReminderRef) =>
+      (status === 'ready' || await refreshAvailability()) && chat.openReminder(reminder),
     retry() {
       if (status === 'offline') void refreshAvailability();
       return chat.retry();
