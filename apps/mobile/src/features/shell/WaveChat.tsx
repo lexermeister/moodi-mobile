@@ -1,78 +1,72 @@
-import { useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { ComponentRef, ReactNode, Ref } from 'react';
+import { Keyboard, StyleSheet, Text, View, type Pressable } from 'react-native';
 import { theme } from '@/ui/theme';
-import { MoodiWave } from '@/ui/MoodiWave';
-import type { useWaveConversation, WaveReply } from './useWaveConversation';
+import type { useWaveConversation } from './useWaveConversation';
+import type { WaveTools } from './useWaveTools';
+import type { WaveReply, WaveTurn } from './waveConversation';
+import { WaveComposer } from './WaveComposer';
+import { WaveSuggestions, WaveToolsMenu } from './WaveMenu';
+import { WaveMessages } from './WaveMessages';
 
-function MoodiMessage({ text, waiting = false }: { text: string; waiting?: boolean }) {
-  return <View style={styles.moodiRow}>
-    <View accessible={false} aria-hidden style={styles.avatar}>
-      <MoodiWave width={15} color={theme.colors.panelAccent} />
-    </View>
-    <Text style={[styles.message, styles.moodi]} accessibilityLiveRegion="polite"
-      accessibilityLabel={waiting ? 'Moodi is replying' : undefined}>{text}</Text>
-  </View>;
-}
-
-export function WaveChat({ conversation, onReply }: {
+/**
+ * One surface with the composer at its foot. At rest the suggestions float above it. A conversation, a recording
+ * update or the tools turn the same surface into a panel, and the composer never remounts in between.
+ */
+export function WaveChat({ conversation, tools, toolsOpen, setToolsOpen, toolsButton, update, notice, canRecord, reduceMotion,
+  onRecord, onSample, onReply }: {
   conversation: ReturnType<typeof useWaveConversation>;
-  onReply: (reply: WaveReply) => void | Promise<void>;
+  tools: WaveTools;
+  toolsOpen: boolean;
+  setToolsOpen: (open: boolean) => void;
+  toolsButton: Ref<ComponentRef<typeof Pressable>>;
+  /** The latest recording's progress, above the conversation. */
+  update: ReactNode;
+  notice: string | null;
+  canRecord: boolean;
+  reduceMotion: boolean;
+  onRecord: () => void;
+  onSample?: () => void;
+  onReply: (reply: WaveReply | undefined) => void;
 }) {
-  const [text, setText] = useState('');
-  const { messages, busy, canSkip, archived, send } = conversation;
-  const history = useRef<ComponentRef<typeof ScrollView>>(null);
+  const talking = conversation.messages.length > 0 || conversation.busy;
+  const history = talking || conversation.archived;
+  const inPanel = history || toolsOpen || Boolean(update) || Boolean(notice);
 
-  async function submit(cancel = false) {
-    const message = cancel ? 'Don’t log it' : text.trim();
-    if (!message || busy) return;
-    setText('');
-    const reply = await send(message, cancel);
-    if (reply) await onReply(reply);
+  async function send(turn: WaveTurn) {
+    if (conversation.busy) return;
+    setToolsOpen(false);
+    tools.clearError();
+    onReply(await conversation.send(turn));
   }
+  function sendDraft(message: string) {
+    conversation.setDraft('');
+    void send({ message });
+  }
+  async function retry() { onReply(await conversation.retry()); }
 
-  return <View style={styles.chat}>
-    <ScrollView ref={history} style={styles.history}
-      contentContainerStyle={styles.messages} keyboardShouldPersistTaps="handled"
-      onContentSizeChange={() => history.current?.scrollToEnd({ animated: false })}>
-      {messages.length === 0 && <MoodiMessage text={archived ? "I archived our last chat. What’s on your mind now?" : "Hey, how’s your day going?"} />}
-      {messages.map(message => message.role === 'assistant'
-        ? <MoodiMessage key={message.id} text={message.text} />
-        : <Text key={message.id} style={[styles.message, styles.user]}>{message.text}</Text>)}
-      {busy && <MoodiMessage text="•••" waiting />}
-    </ScrollView>
-    {canSkip && <Pressable accessibilityRole="button" disabled={busy}
-      onPress={() => void submit(true)} style={styles.skip}>
-      <Text style={styles.skipText}>Don’t log it</Text>
-    </Pressable>}
-    <View style={styles.composer}>
-      <TextInput style={styles.input} accessibilityLabel="Message Moodi" placeholder={messages.length ? 'Reply to Moodi' : 'Tell me what you’ve been up to'}
-        placeholderTextColor={theme.colors.panelMuted} value={text} onChangeText={setText} maxLength={1500}
-        returnKeyType="send" onSubmitEditing={() => void submit()} submitBehavior="submit" />
-      <Pressable accessibilityRole="button" accessibilityLabel="Send" disabled={!text.trim() || busy}
-        onPress={() => void submit()} style={[styles.send, (!text.trim() || busy) && styles.disabled]}>
-        <Text style={styles.arrow}>↑</Text>
-      </Pressable>
-    </View>
+  // A shadow decides whether a native view is a real parent. This one and the composer change theirs when the panel appears,
+  // so both stay real with `collapsable`. Otherwise the text field moves, and the keyboard closes on the first message.
+  return <View collapsable={false} pointerEvents={inPanel ? 'auto' : 'box-none'}
+    style={[styles.surface, inPanel && styles.panel, history && !toolsOpen && !update && !notice && styles.panelToEdge]}>
+    {update && !toolsOpen ? <View style={[styles.update, history && styles.updateAbove]}>{update}</View> : null}
+    {notice && !toolsOpen ? <Text accessibilityRole="alert" aria-live="assertive" style={styles.notice}>{notice}</Text> : null}
+    {history ? <WaveMessages conversation={conversation} reduceMotion={reduceMotion} hidden={toolsOpen}
+      onTurn={turn => void send(turn)} onRetry={() => void retry()}
+      onOpen={(destination, id, reminder) => void tools.openDestination(destination, id, reminder)} onReceipt={tools.openReceipt} /> : null}
+    {toolsOpen ? <WaveToolsMenu tools={tools} canRecord={canRecord} onRecord={onRecord} onSample={onSample} /> : null}
+    {!talking && !toolsOpen && !update ? <WaveSuggestions tools={tools} inPanel={inPanel} reduceMotion={reduceMotion} /> : null}
+    <WaveComposer key="composer" conversation={conversation} toolsOpen={toolsOpen} toolsButton={toolsButton} inPanel={inPanel}
+      onToggleTools={() => { Keyboard.dismiss(); setToolsOpen(!toolsOpen); }} onSend={sendDraft} />
   </View>;
 }
 
 const styles = StyleSheet.create({
-  chat: { flexShrink: 1, minHeight: 0, gap: 6, borderTopWidth: 1, borderColor: theme.colors.panelLine, paddingTop: 8 },
-  history: { flexGrow: 0, flexShrink: 1, maxHeight: 320 },
-  messages: { gap: 8, paddingBottom: 4 },
-  moodiRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
-  avatar: { width: 24, height: 24, borderRadius: 12, marginTop: 5, backgroundColor: '#3B3549',
-    alignItems: 'center', justifyContent: 'center' },
-  moodi: { flexShrink: 1, backgroundColor: '#36313F', borderRadius: 13, paddingHorizontal: 10, paddingVertical: 7 },
-  message: { fontSize: 14, lineHeight: 20, color: theme.colors.panelText, alignSelf: 'flex-start', maxWidth: '94%' },
-  user: { alignSelf: 'flex-end', backgroundColor: '#454052', borderRadius: 15, paddingHorizontal: 12, paddingVertical: 8 },
-  composer: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  input: { flex: 1, minWidth: 0, minHeight: 46, paddingHorizontal: 12, borderRadius: 16,
-    borderWidth: 1, borderColor: theme.colors.panelLine, color: theme.colors.panelText, fontSize: 14 },
-  send: { minWidth: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: theme.colors.panelAccent },
-  disabled: { opacity: 0.45 },
-  skip: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
-  skipText: { fontSize: 13, color: theme.colors.panelAccent },
-  arrow: { fontSize: 22, fontWeight: '600', color: theme.colors.panelInk },
+  surface: { flexShrink: 1, minHeight: 0, width: '100%', gap: theme.spacing.small, justifyContent: 'flex-end' },
+  panel: { backgroundColor: theme.colors.panel, borderRadius: 34, padding: 7, borderWidth: 1, borderColor: theme.colors.panelLine,
+    shadowColor: theme.colors.ink, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.22, shadowRadius: 16, elevation: 10 },
+  // Older messages scroll out under the panel's own edge.
+  panelToEdge: { paddingTop: 0 },
+  update: { gap: theme.spacing.compact, paddingHorizontal: theme.spacing.compact, paddingTop: theme.spacing.compact },
+  updateAbove: { borderBottomWidth: 1, borderColor: theme.colors.panelLine, paddingBottom: theme.spacing.compact },
+  notice: { ...theme.type.secondary, color: theme.colors.panelError, paddingHorizontal: theme.spacing.compact, paddingTop: theme.spacing.small },
 });

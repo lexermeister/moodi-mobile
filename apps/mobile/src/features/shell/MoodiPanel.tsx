@@ -20,6 +20,7 @@ type PanelState = {
   practiceSaved: () => void;
   open: boolean;
   setOpen: (value: boolean) => void;
+  openChat: () => void;
   openRecordingPrompt: () => void;
   refreshActions: () => void;
   recordingRequested: boolean;
@@ -34,8 +35,7 @@ type PanelState = {
   moodOpening: boolean;
   moodOpenError: string | null;
   openActivityCheckIn: (actionId: string, reminderDay?: ScheduledReminderDay) => void;
-  openActivityConversation: (actionId: string, reminderDay?: ScheduledReminderDay) => void;
-  activityConversation: boolean;
+  openActivityConversation: (actionId: string, reminderDay?: ScheduledReminderDay, words?: string) => void;
   todoAction: TodoAction | null;
   todoOccurrenceDate: string | null;
   openTodoAction: (action: TodoAction, occurrenceDate?: string | null) => void;
@@ -54,7 +54,6 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   const [finishing, setFinishing] = useState(false);
   const [recordingRequested, setRecordingRequested] = useState(false);
   const [moodSession, setMoodSession] = useState<MoodSession | null>(null);
-  const [activityConversation, setActivityConversation] = useState(false);
   const [activityActionId, setActivityActionId] = useState<string | null>(null);
   const [activityReminderDay, setActivityReminderDay] = useState<ScheduledReminderDay>();
   const [activityStep, showActivityStep] = useState<ActivityFlowStep>('agreement');
@@ -90,7 +89,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     return (await switchTask(() => loadMood(session))) === true;
   };
   async function loadMood(session: MoodSession) {
-    setPracticeSession(null); setActivityActionId(null); setActivityConversation(false); setMoodSession(null);
+    setPracticeSession(null); setActivityActionId(null); setMoodSession(null);
     const request = ++moodRequest.current;
     setMoodOpening(true); setMoodOpenError(null); setTodoAction(null); setOpen(true);
     try {
@@ -112,17 +111,18 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
       setActivityStep('agreement'); setActivityActionId(actionId); setActivityReminderDay(reminderDay); setOpen(true);
     });
   };
-  const openActivityConversation = (actionId: string, reminderDay?: ScheduledReminderDay) => {
-    if (!waveConversation.available) {
+  const openActivityConversation = (actionId: string, reminderDay?: ScheduledReminderDay, words?: string) => {
+    // The guided check-in always works, also when the chat is away or still answering.
+    if (!waveConversation.available || waveConversation.busy) {
       openActivityCheckIn(actionId, reminderDay);
       return;
     }
     void switchTask(() => {
       clearPanelFlow();
       setRecordingRequested(false);
-      setActivityConversation(true);
       setOpen(true);
-      void waveConversation.send('Open an activity check-in', false, actionId, reminderDay?.time_zone);
+      void waveConversation.send({ message: words ?? 'Open an activity check-in', quiet: !words,
+        activityActionId: actionId, timeZone: reminderDay?.time_zone });
     });
   };
   const openPracticeCheckIn = (actionId: string, attemptId?: string, reminderDay?: ScheduledReminderDay) => {
@@ -144,11 +144,12 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     setPracticeSession(null);
     setMoodSession(null);
     setActivityActionId(null);
-    setActivityConversation(false);
     setActivityReminderDay(undefined);
     setTodoAction(null);
     setTodoOccurrenceDate(null);
   }, []);
+  /** Show the chat where Moodi just picked up a reminder. */
+  const openChat = () => { clearPanelFlow(); setRecordingRequested(false); setOpen(true); };
   const openTodoAction = (action: TodoAction, occurrenceDate?: string | null) => switchTask(() => {
     clearPanelFlow(); setTodoAction(action); setTodoOccurrenceDate(occurrenceDate ?? null); setOpen(true);
   });
@@ -161,9 +162,9 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   }), [clearPanelFlow, switchTask]);
   const refreshActions = () => setEntryVersion(value => value + 1);
   const resetPanel = () => { waveConversation.reset(); clearPanelFlow(); setOpen(false); setEntryVersion(value => value + 1); };
-  return <PanelContext.Provider value={{ practiceSession, practiceStep, setPracticeStep, openPracticeCheckIn, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt,
+  return <PanelContext.Provider value={{ practiceSession, practiceStep, setPracticeStep, openPracticeCheckIn, finishCheckIn, finishing, practiceSaved, open, setOpen, openChat, openRecordingPrompt,
     recordingRequested, setRecordingRequested, checkInUntouched, moodSession, activityActionId, activityReminderDay, activityStep, setActivityStep, openMoodCheckIn,
-    openActivityCheckIn, openActivityConversation, activityConversation, todoAction, todoOccurrenceDate, openTodoAction, clearPanelFlow, todoSaved,
+    openActivityCheckIn, openActivityConversation, todoAction, todoOccurrenceDate, openTodoAction, clearPanelFlow, todoSaved,
     resetPanel, entryVersion, moodOpening, moodOpenError, refreshActions, waveConversation }}>{children}</PanelContext.Provider>;
 }
 export function useMoodiPanel() {

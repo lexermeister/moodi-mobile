@@ -9,7 +9,7 @@ import { isTodoAction } from './todoTypes';
 import { useFocusedActionData } from './useFocusedActionData';
 import { useLocalDay } from './useLocalDay';
 
-/** Everything the patient could check in on now. Home and the agent's sheet read the same list. */
+/** Everything the patient could check in on now. Home, Moodi's suggestions and its tools read the same list. */
 export function usePendingCheckIns(refreshKey: number) {
   // What is pending depends on the day, so an app left open overnight reads it again.
   const key = `${useLocalDay()}:${refreshKey}`;
@@ -23,16 +23,18 @@ export function usePendingCheckIns(refreshKey: number) {
     refreshKey, actions, mood, activities, practices, todos,
     count: (mood.data?.items.length ?? 0) + (activities.data?.length ?? 0) + (practices.data?.length ?? 0) + todos.length,
     loading: results.some(result => result.loading),
+    settled: results.every(result => result.settled),
     ready: results.every(result => result.settled && !result.error),
+    retry: () => results.forEach(result => result.retry()),
   };
 }
 
-export function PendingCheckIns({ pending, agent }: { pending: ReturnType<typeof usePendingCheckIns>; agent?: boolean }) {
+export function PendingCheckIns({ pending }: { pending: ReturnType<typeof usePendingCheckIns> }) {
   const { openTodoAction } = useMoodiPanel();
   return <>
-    <TodayMoodActions agent={agent} result={pending.mood} refreshKey={pending.refreshKey} />
-    <TodayActivityActions agent={agent} result={pending.activities} />
-    <TodayPracticeActions agent={agent} result={pending.practices} />
-    {pending.todos.length ? <TodoActionsSections agent={agent} actions={pending.todos} onOpen={openTodoAction} embedded /> : null}
+    <TodayMoodActions result={pending.mood} refreshKey={pending.refreshKey} />
+    <TodayActivityActions result={pending.activities} />
+    <TodayPracticeActions result={pending.practices} />
+    {pending.todos.length ? <TodoActionsSections actions={pending.todos} onOpen={openTodoAction} embedded /> : null}
   </>;
 }

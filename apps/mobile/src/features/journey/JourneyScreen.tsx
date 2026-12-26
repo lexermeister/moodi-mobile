@@ -2,7 +2,7 @@ import { loadRecordedActions } from '../actions/loadRecordedActions';
 import { practiceEntryTitle } from '../actions/practiceFlowDomain';
 import { isPracticeAction } from '../actions/practiceTypes';
 import { PracticeAttemptDetail } from './PracticeAttemptDetail';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { Button, Card, Page, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
@@ -30,7 +30,9 @@ export function JourneyScreen() {
   const library = useSharedRecordingLibrary();
   const { entryVersion, openPracticeCheckIn } = useMoodiPanel();
   const router = useRouter();
-  const [selected, setSelected] = useState<JourneyActionEntry | null>(null);
+  // A saved entry opened from the chat. It shows once Journey has loaded it, and closing it clears the link.
+  const { entry: linkedId } = useLocalSearchParams<{ entry?: string }>();
+  const [chosen, setSelected] = useState<JourneyActionEntry | null>(null);
   const { data, error, loading: actionsLoading, settled, retry } = useFocusedActionData(loadRecordedActions, entryVersion);
   const actionsError = error || data?.incomplete;
   const showHistoryFeedback = library.isLoading || actionsLoading || actionsError || library.error;
@@ -39,6 +41,11 @@ export function JourneyScreen() {
   const actionCounts = activeSessionActionCounts(sessions, settled && !error ? data?.actions ?? [] : []);
   const groups = completedActionTimeline(sessions, data?.entries ?? [], data?.activityAttempts ?? [],
     data?.practiceAttempts ?? [], data?.actions.filter(action => action.type === 'todo') ?? []);
+  const selected = chosen ?? (linkedId ? groups.flat().find(item => item.id === linkedId) : undefined);
+  function closeEntry() {
+    setSelected(null);
+    if (linkedId) router.setParams({ entry: undefined });
+  }
   const practices = new Map(data?.actions.filter(isPracticeAction).map(action => [action.id, action.settings]));
   const practiceTitle = (actionId: string) => practiceEntryTitle(practices.get(actionId));
   const beforeFirst = groups[sessions.length];
@@ -81,14 +88,14 @@ export function JourneyScreen() {
       <Text style={typography.heading}>Your journey starts here</Text>
       <Text style={typography.body}>Use the Moodi button to record a session. Saved sessions appear here.</Text>
     </Card> : null}
-    {selected?.kind === 'todo' ? <TodoOutcomeDetail item={selected} onClose={() => setSelected(null)} /> : null}
-    {selected?.kind === 'mood' ? <MoodEntryDetail entry={selected.entry} onClose={() => setSelected(null)} /> : null}
+    {selected?.kind === 'todo' ? <TodoOutcomeDetail item={selected} onClose={closeEntry} /> : null}
+    {selected?.kind === 'mood' ? <MoodEntryDetail entry={selected.entry} onClose={closeEntry} /> : null}
     {selected?.kind === 'practice' ? <PracticeAttemptDetail attempt={selected.attempt} title={practiceTitle(selected.attempt.action_id)}
-      onClose={() => setSelected(null)} onEdit={() => {
-        openPracticeCheckIn(selected.attempt.action_id, selected.attempt.id); setSelected(null);
+      onClose={closeEntry} onEdit={() => {
+        openPracticeCheckIn(selected.attempt.action_id, selected.attempt.id); closeEntry();
       }} /> : null}
     {selected?.kind === 'activity' ? <ActivityAttemptDetail attempt={selected.attempt}
-      occurredAt={selected.occurredAt} onClose={() => setSelected(null)} /> : null}
+      occurredAt={selected.occurredAt} onClose={closeEntry} /> : null}
   </Page>;
 }
 function ReviewedJourneySession({ recording, latest, last, count, onPress }: {

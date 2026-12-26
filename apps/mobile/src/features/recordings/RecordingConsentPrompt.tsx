@@ -12,13 +12,13 @@ import { useRecordingAnnouncement } from './useRecordingAnnouncement';
 const consentLabel = 'Everyone agrees to be recorded';
 const consentError = 'Confirm that everyone agrees to be recorded.';
 
-export function RecordingConsentPrompt({ onDismiss }: { onDismiss?: () => void }) {
+export function RecordingConsentPrompt({ onDismiss, startWithSample = false }: { onDismiss?: () => void; startWithSample?: boolean }) {
   const library = useSharedRecordingLibrary();
   const [openedAt] = useState(() => new Date());
   const [appointmentStarting, setAppointmentStarting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [attempted, setAttempted] = useState(false);
-  const [demoExpanded, setDemoExpanded] = useState(false);
+  const [demoExpanded, setDemoExpanded] = useState(startWithSample);
   const [invalid, setInvalid] = useState(false);
   const [webFocused, setWebFocused] = useState(false);
   const webCheckbox = useRef<HTMLInputElement>(null);
@@ -89,7 +89,7 @@ export function RecordingConsentPrompt({ onDismiss }: { onDismiss?: () => void }
   }
 
   const demoPicker = showDemo ? <DemoTranscriptPicker expanded={demoExpanded} busy={library.isLoading}
-    onToggle={() => setDemoExpanded(expanded => !expanded)}
+    onToggle={() => { if (startWithSample && onDismiss) onDismiss(); else setDemoExpanded(expanded => !expanded); }}
     onSelect={testCase => void library.startDemoTranscript(testCase)} /> : null;
   if (showDemo && demoExpanded) return demoPicker;
 

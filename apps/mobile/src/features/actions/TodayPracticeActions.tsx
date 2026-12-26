@@ -3,11 +3,10 @@ import { ActionLoadState } from './ActionLoadState';
 import { listPracticeActions, listPracticeAttempts } from './actionsApi';
 import { agreedRhythm } from './actionPresentation';
 import { scheduleSummary } from './actionSchedule';
-import { dayInZone } from './moodSchedule';
 import { isAttemptPending } from './pendingAttempts';
 import { practiceDraftLabel, practiceTitle } from './practiceFlowDomain';
 import type { PracticeAction, PracticeAttempt } from './practiceTypes';
-import { useMoodiPanel } from '../shell/MoodiPanel';
+import { useScheduledCheckInOpeners } from './useCheckInOpeners';
 import { useFocusedActionData } from './useFocusedActionData';
 
 function subtitle(action: PracticeAction, latest?: PracticeAttempt): string {
@@ -31,22 +30,16 @@ export function useTodayPracticeActions(refreshKey: number | string) {
   return useFocusedActionData(loadActions, refreshKey);
 }
 
-export function TodayPracticeActions({ result, agent }: { result: ReturnType<typeof useTodayPracticeActions>; agent?: boolean }) {
-  const { openPracticeCheckIn } = useMoodiPanel();
+export function TodayPracticeActions({ result }: { result: ReturnType<typeof useTodayPracticeActions> }) {
+  const { openPractice } = useScheduledCheckInOpeners();
   const { data: items = [], loading, error, retry } = result;
   const message = error instanceof Error ? error.message : error ? 'Could not load your practices.' : null;
 
-  function open(action: PracticeAction) {
-    const zone = action.schedule?.time_zone;
-    const day = zone ? { local_date: dayInZone(new Date(), zone).key, time_zone: zone } : undefined;
-    openPracticeCheckIn(action.id, undefined, day);
-  }
-
   return <>
-    <ActionLoadState agent={agent} loading={loading} loadingLabel="Loading practice actions" message={message}
+    <ActionLoadState loading={loading} loadingLabel="Loading practice actions" message={message}
       retryLabel="Retry practices" onRetry={retry} />
-    {items.map(({ action, latest }) => <TodoRow key={action.id} agent={agent} kind="practice"
+    {items.map(({ action, latest }) => <TodoRow key={action.id} kind="practice"
       title={practiceTitle(action.settings)} subtitle={subtitle(action, latest)}
-      onPress={() => open(action)} />)}
+      onPress={() => openPractice(action)} />)}
   </>;
 }
