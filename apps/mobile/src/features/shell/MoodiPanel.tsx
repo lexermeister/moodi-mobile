@@ -4,7 +4,7 @@ import { openDailyMoodEntry, openMoodReminder } from '../actions/actionsApi';
 import type { RatingAction, RatingEntry } from '../actions/actionTypes';
 import type { ActivityFlowStep } from '../actions/ActivityActionFlow';
 import type { MoodReminder } from '../actions/moodReminderDomain';
-import type { PracticeFlowStep } from '../actions/usePracticeCheckIn';
+import { nothingStarted, type PracticeFlowStep } from '../actions/usePracticeCheckIn';
 import { canReportTodoDate, todoDone, todoReportDate } from '../actions/todoDates';
 import { todoTitle, type TodoAction } from '../actions/todoTypes';
 import type { ScheduledReminderDay } from '../reminders/reminderTypes';
@@ -91,7 +91,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     if (step === 'saved') setEntryVersion(value => value + 1);
   }, []);
   const unfinished = chatTool ? toolStarted : Boolean(moodSession ||
-    (activityActionId && activityStep !== 'agreement' && activityStep !== 'saved') || (practiceSession && practiceStep !== 'agreement'));
+    (activityActionId && activityStep !== 'agreement' && activityStep !== 'saved') || (practiceSession && !nothingStarted(practiceStep)));
   // A reminder's check-in keeps the day it was sent for, so it stays open too.
   const checkInUntouched = !unfinished && Boolean((activityActionId && !activityReminderDay) ||
     (practiceSession && !practiceSession.reminderDay));

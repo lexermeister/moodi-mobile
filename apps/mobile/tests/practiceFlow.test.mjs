@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isBreathing, practiceDraftLabel, practiceSettings, practiceTitle, parsePracticeMinutes, timerSeconds, practiceSummary, practiceDateLabel, practiceTimeLabel, practiceLogTime } from '../src/features/actions/practiceFlowDomain.ts';
+import { breathedData, flipTension, isBreathing, newPracticeData, practiceDraftLabel, practiceSettings, practiceSteps, practiceTitle, parsePracticeMinutes, ratesAfterOnly, rateTension,
+  timerSeconds, practiceSummary, practiceDateLabel, practiceTimeLabel, practiceLogTime } from '../src/features/actions/practiceFlowDomain.ts';
 import { breathingRounds, breathResult, ROUND_MS } from '../src/features/actions/boxBreathing.ts';
 import { reviewableActionCandidates } from '../src/features/journey/sessionReviewDomain.ts';
 import { completedActionTimeline } from '../src/features/journey/completedActionTimeline.ts';
@@ -38,10 +39,16 @@ const saved = { relevant_date: '2026-11-25', outcome: 'completed', actual_minute
 const timed = (seconds, values = {}) => ({ ...saved, timer_used: true, timer_elapsed_seconds: seconds, ...values });
 const said = values => { const { result, timer } = practiceSummary(values); return timer ? `${result} | ${timer}` : result; };
 
+test('people rate how relaxed they feel, and the stored tension keeps its meaning', () => {
+  assert.deepEqual([0, 3, 5, 10].map(flipTension), [10, 7, 5, 0]);
+  assert.equal(flipTension(null), null, 'A missing rating never becomes a score');
+  for (let score = 0; score <= 10; score++) assert.equal(flipTension(flipTension(score)), score);
+});
+
 test('practice review preserves optional values and a real zero rating', () => {
-  const summary = practiceSummary({ ...saved, tension_before: 0 });
-  assert.deepEqual(summary.tension.map(({ label, value, spoken }) => [label, value, spoken]),
-    [['Before', 0, 'Tension before, 0 out of 10, recalled afterward'], ['After', null, 'Tension after, not rated']]);
+  const summary = practiceSummary({ ...saved, tension_before: 10 });
+  assert.deepEqual(summary.feeling.map(({ label, value, spoken }) => [label, value, spoken]),
+    [['Before', 0, 'Before, relaxed 0 out of 10, recalled afterward'], ['After', null, 'After, not rated']]);
   assert.equal(summary.date, practiceDateLabel('2026-11-25'));
   assert.equal(practiceSummary({ ...saved, notes: ' \n ' }).notes, null, 'Blank words are no note');
   assert.equal(practiceSummary({ ...saved, notes: ' Calmer. ' }).notes, 'Calmer.');
@@ -87,12 +94,59 @@ test('a skipped practice is not given a length, and its timer is not hidden', ()
 });
 
 test('only a before rating given afterward is marked as recalled', () => {
-  const captions = values => practiceSummary({ ...saved, tension_before: 7, tension_after: 4, ...values }).tension.map(item => item.caption);
+  const feeling = values => practiceSummary({ ...saved, tension_before: 7, tension_after: 4, ...values }).feeling;
+  const captions = values => feeling(values).map(item => item.caption);
   assert.deepEqual(captions({}), ['Recalled', null]);
   assert.deepEqual(captions({ before_rating_retrospective: false }), [null, null]);
   assert.deepEqual(captions({ tension_before: null }), [null, null], 'Nothing was recalled');
-  assert.deepEqual(practiceSummary({ ...saved, tension_before: 7, tension_after: 4, before_rating_retrospective: false }).tension.map(item => item.spoken),
-    ['Tension before, 7 out of 10', 'Tension after, 4 out of 10']);
+  assert.deepEqual(feeling({ before_rating_retrospective: false }).map(item => item.spoken),
+    ['Before, relaxed 3 out of 10', 'After, relaxed 6 out of 10'], 'Less tension reads as a higher score, before and after alike');
+});
+
+const finished = { outcome: 'completed', minutes: 2, seconds: 128 };
+
+test('a guided breath keeps the rating given before it, and asks only how it feels now', () => {
+  const draft = breathedData(newPracticeData(), finished, 7);
+  assert.deepEqual([draft.tension_before, draft.tension_after, draft.before_rating_retrospective, draft.current_step], [7, null, false, 'tension']);
+  assert.deepEqual([draft.outcome, draft.actual_minutes, draft.timer_used, draft.timer_elapsed_seconds], ['completed', 2, true, 128]);
+  assert.equal(ratesAfterOnly(draft, true), true);
+  assert.deepEqual(practiceSteps(draft, true), ['tension', 'outcome', 'notes', 'review']);
+});
+
+test('a skipped rating stays empty, and an earlier try never fills it in', () => {
+  const earlier = { ...newPracticeData(), tension_before: 7, tension_after: 4, notes: 'My words' };
+  const draft = breathedData(earlier, { outcome: 'stopped_early', minutes: 0.5, seconds: 20 }, null);
+  assert.deepEqual([draft.tension_before, draft.tension_after, draft.outcome, draft.timer_elapsed_seconds, draft.notes],
+    [null, null, 'stopped_early', 20, 'My words']);
+  assert.equal(draft.before_rating_retrospective, true, 'Nothing claims a rating was given before');
+  assert.equal(ratesAfterOnly(draft, true), true, 'The missing rating is not asked for afterward');
+});
+
+test('a practice Moodi did not guide looks back on both ratings, and a skipped one has nothing to rate', () => {
+  const told = { ...newPracticeData(), outcome: 'completed' };
+  assert.deepEqual(practiceSteps(told, true), ['outcome', 'tension', 'notes', 'review']);
+  assert.equal(ratesAfterOnly({ ...told, timer_used: true }, false), false, 'A plain relaxation timer asks nothing before it');
+  assert.deepEqual(practiceSteps({ ...told, outcome: 'skipped' }, true), ['outcome', 'notes', 'review']);
+  assert.deepEqual(practiceSteps({ ...told, outcome: 'skipped', tension_after: 3 }, true), ['outcome', 'tension', 'notes', 'review'],
+    'A rating that will be saved stays in reach');
+});
+
+test('drafts and entries from before keep both of their ratings in view', () => {
+  const recalled = { ...breathedData(newPracticeData(), finished, null), tension_before: 7, tension_after: 4 };
+  assert.equal(ratesAfterOnly(recalled, true), false);
+  assert.deepEqual(practiceSteps(recalled, true), ['outcome', 'tension', 'notes', 'review']);
+  assert.equal(ratesAfterOnly({ ...breathedData(newPracticeData(), finished, 7), status: 'confirmed' }, true), false, 'Correcting an entry shows both');
+});
+
+test('a before rating changed later is marked as recalled, until it is as given again', () => {
+  const entry = { ...breathedData(newPracticeData(), finished, 7), status: 'confirmed', tension_after: 4 };
+  const later = rateTension(entry, { tension_after: 3 }, entry);
+  assert.deepEqual([later.tension_after, later.before_rating_retrospective], [3, false]);
+  const changed = rateTension(entry, { tension_before: 8 }, entry);
+  assert.deepEqual([changed.tension_before, changed.before_rating_retrospective], [8, true]);
+  assert.equal(rateTension(changed, { tension_before: 7 }, entry).before_rating_retrospective, false);
+  assert.equal(rateTension(entry, { tension_before: null, tension_after: null }, entry).before_rating_retrospective, true);
+  assert.equal(rateTension(newPracticeData(), { tension_before: 5 }, null).before_rating_retrospective, true);
 });
 
 test('practice dates keep the recorded calendar day across time zones', () => {
@@ -147,7 +201,7 @@ test('practice amendments stay in the original Journey period', () => {
 });
 
 test('queued practice drafts and confirmation serialize revisions and recover lost responses', async () => {
-  const { newPracticeData, PracticeAttemptWriter } = await import('../src/features/actions/practiceFlowDomain.ts');
+  const { PracticeAttemptWriter } = await import('../src/features/actions/practiceFlowDomain.ts');
   let saved;
   let loseResponse = true;
   const revisions = [];
@@ -167,7 +221,7 @@ test('queued practice drafts and confirmation serialize revisions and recover lo
 });
 
 test('practice retries never overwrite a conflicting saved outcome', async () => {
-  const { newPracticeData, PracticeAttemptWriter } = await import('../src/features/actions/practiceFlowDomain.ts');
+  const { PracticeAttemptWriter } = await import('../src/features/actions/practiceFlowDomain.ts');
   const values = newPracticeData();
   const writer = new PracticeAttemptWriter({ save: async () => { throw new Error('Conflict'); },
     load: async () => ({ ...values, notes: 'Changed elsewhere', revision: 2 }) });

@@ -4,7 +4,8 @@ import { appNow } from '../src/features/demo/appClock.ts';
 import { calendarDateValue } from '../src/features/journey/upcomingSessionDateTime.ts';
 import { createWaveConversation } from '../src/features/shell/waveConversation.ts';
 import { moodReceipt, practiceReceipt, receiptSummary, savedInstead, todoReceipt } from '../src/features/shell/waveReceipt.ts';
-import { answeredWith, leftLine, moodLines, practiceOpening, practiceQuestion, savedLine, todoQuestion } from '../src/features/shell/waveTool.ts';
+import { answeredWith, leftLine, moodLines, practiceDone, practiceLines, practiceOpening, savedLine, todoQuestion } from '../src/features/shell/waveTool.ts';
+import { breathedData, newPracticeData } from '../src/features/actions/practiceFlowDomain.ts';
 
 const today = '2026-12-27';
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
@@ -203,18 +204,51 @@ test('practice wording names the plan and the measured time, and claims nothing 
     'Your plan has 2 minutes of box breathing. Start when you’re ready.');
   assert.equal(practiceOpening({ technique: null, duration_minutes: null }, true), 'Your plan has breathing practice. Start when you’re ready.');
   assert.equal(practiceOpening({ technique: 'PMR', duration_minutes: 1 }, false), 'Your plan has 1 minute of PMR. Start when you’re ready.');
-  const asked = (seconds, breathing = true, timed = true) => practiceQuestion({ timer_used: timed, timer_elapsed_seconds: seconds }, 2, breathing);
-  assert.equal(asked(128), 'That’s 2 minutes done. How was it?');
-  assert.equal(asked(20), 'You did 20 sec. How was it?', 'leaving the guide early is not a finished practice');
-  assert.equal(asked(400, false), 'You did 6 min 40 sec. How was it?', 'a plain timer has no end to reach');
-  assert.equal(asked(0), 'How did it go?');
-  assert.equal(asked(0, true, false), 'How did it go?');
+  const done = (seconds, breathing = true, timed = true) => practiceDone({ timer_used: timed, timer_elapsed_seconds: seconds }, 2, breathing);
+  assert.equal(done(128), 'That’s 2 minutes done.');
+  assert.equal(done(20), 'You did 20 sec.', 'leaving the guide early is not a finished practice');
+  assert.equal(done(400, false), 'You did 6 min 40 sec.', 'a plain timer has no end to reach');
+  assert.equal(done(0), null);
+  assert.equal(done(0, true, false), null);
   assert.equal(todoQuestion('Send the form'), 'How did it go with “Send the form”?');
   assert.equal(todoQuestion('Send the form', 'partly_completed'), 'You partly completed “Send the form”. How is it now?');
   assert.equal(answeredWith('Completed', ' Felt easier ').text, 'Completed. Felt easier');
   assert.equal(answeredWith('Completed', '  ').text, 'Completed');
   assert.equal(leftLine(true).text, 'Okay. I’ve kept your draft for later.');
   assert.equal(leftLine(false).text, 'Okay, not now.');
+});
+
+const settings = { technique: 'Box breathing', duration_minutes: 2 };
+const opening = 'Your plan has 2 minutes of box breathing. Start when you’re ready.';
+const breath = { outcome: 'completed', minutes: 2, seconds: 128 };
+const practice = (data, step, { breathing = true, justBreathed = true } = {}) =>
+  practiceLines(data, { settings, breathing, step, justBreathed }).map(line => `${line.role === 'user' ? '> ' : ''}${line.text}`);
+
+test('a guided breath asks once before and once after, on the scale where 10 is relaxed', () => {
+  const asked = 'Before we start, how do you feel?';
+  const now = 'That’s 2 minutes done. How do you feel now?';
+  assert.deepEqual(practice(newPracticeData(), 'agreement'), [opening]);
+  assert.deepEqual(practice(newPracticeData(), 'before'), [opening, asked]);
+  // Rated 3 before and 6 after. What is stored is the tension: 7, then 4.
+  const draft = breathedData(newPracticeData(), breath, 7);
+  assert.deepEqual(practice(draft, 'tension'), [opening, asked, '> 3/10', now]);
+  assert.deepEqual(practice({ ...draft, tension_after: 4 }, 'outcome'), [opening, asked, '> 3/10', now, '> 6/10', 'Does this look right?']);
+  assert.deepEqual(practice(draft, 'tension', { justBreathed: false }).at(-1), 'That’s 2 minutes done. How did you feel afterward?', 'A draft opened later is not “now”');
+});
+
+test('a skipped rating leaves no question behind and no answer that was never given', () => {
+  const stopped = breathedData(newPracticeData(), { outcome: 'stopped_early', minutes: 0.5, seconds: 20 }, null);
+  assert.deepEqual(practice(stopped, 'tension'), [opening, 'You did 20 sec. How do you feel now?']);
+  assert.deepEqual(practice(stopped, 'outcome'), [opening, 'You did 20 sec. Does this look right?']);
+  assert.deepEqual(practice({ ...stopped, tension_after: 10 }, 'outcome').slice(1), ['You did 20 sec. How do you feel now?', '> 0/10', 'Does this look right?'], 'Zero is an answer');
+});
+
+test('a practice Moodi did not guide is only asked how it went', () => {
+  const told = { ...newPracticeData(), outcome: 'completed', tension_before: 7, tension_after: 4 };
+  assert.deepEqual(practice(told, 'outcome'), [opening, 'How did it go?'], 'Recalled ratings are never written as something said before');
+  assert.deepEqual(practice({ ...told, timer_used: true, timer_elapsed_seconds: 400 }, 'outcome', { breathing: false }).at(-1), 'You did 6 min 40 sec. How was it?');
+  // Saved before this screen existed: the guide ran, and both ratings were given afterward.
+  assert.deepEqual(practice({ ...breathedData(newPracticeData(), breath, null), tension_before: 7 }, 'review'), [opening, 'That’s 2 minutes done. How was it?']);
 });
 
 test('only a receipt for the same entry replaces an open check-in', () => {

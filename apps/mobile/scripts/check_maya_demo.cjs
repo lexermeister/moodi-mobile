@@ -470,7 +470,7 @@ const flows = {
     const nextPractice = menu.getByRole('button', { name: /^Practice breathing, Later/ });
     await nextPractice.click();
     await page.getByText('Next occurrence', { exact: true }).waitFor();
-    assert.equal(await button('Start breathing').count(), 0);
+    assert.equal(await button('Start breathing practice').count(), 0);
     await app.shot('future-practice');
     await button('Done viewing action').click();
     await page.getByText('Next occurrence', { exact: true }).waitFor({ state: 'detached' });
@@ -899,7 +899,7 @@ const flows = {
     assert.deepEqual((await records(app)).ids, before);
 
     await earlyPractice.click();
-    await button('Start breathing').waitFor();
+    await button('Start breathing practice').waitFor();
     assert.deepEqual((await records(app)).ids, before, 'Opening an early practice saves nothing');
     await app.shot('practice-today');
     await button('I already did it').click();
@@ -928,7 +928,7 @@ const flows = {
     const [saved, writes] = [(await records(app)).ids, app.calls.length];
     await plannedPractice.click();
     await page.getByText('Next occurrence', { exact: true }).waitFor();
-    assert.equal(await button('Start breathing').count(), 0, 'Later practice cannot run today');
+    assert.equal(await button('Start breathing practice').count(), 0, 'Later practice cannot run today');
     await app.shot('later-practice-plan');
     await button('Done viewing action').click();
     assert.deepEqual(app.calls.slice(writes), [], 'Looking at the later practice saves nothing');

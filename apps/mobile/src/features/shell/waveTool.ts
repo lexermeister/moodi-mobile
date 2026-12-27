@@ -3,9 +3,10 @@ import { breathingRounds, breathResult } from '../actions/boxBreathing.ts';
 import { otherMeasures } from '../actions/moodMeasures.ts';
 import { formatMoodOpening } from '../actions/moodPreparationDomain.ts';
 import type { MoodStep } from '../actions/moodWizardDomain';
-import { measuredLabel } from '../actions/practiceFlowDomain.ts';
+import { feelingQuestions, flipTension, measuredLabel, ratesAfterOnly } from '../actions/practiceFlowDomain.ts';
 import type { PracticeAttemptData, PracticeSettings } from '../actions/practiceTypes';
 import type { TodoOutcomeStatus } from '../actions/todoTypes';
+import type { PracticeFlowStep } from '../actions/usePracticeCheckIn';
 import type { WaveLine } from './waveConversation';
 import { dayLabel, type WaveReceipt } from './waveReceipt.ts';
 
@@ -51,14 +52,35 @@ export function practiceOpening({ technique, duration_minutes: minutes }: Pick<P
 }
 const minutesLabel = (minutes: number) => minutes === 0.5 ? 'half a minute' : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
 
-/** After practising with Moodi it says what the timer measured. Otherwise it only asks. Later edits do not change it. */
-export function practiceQuestion({ timer_used: timed, timer_elapsed_seconds: seconds }: Pick<PracticeAttemptData, 'timer_used' | 'timer_elapsed_seconds'>,
+/** What the timer measured, or null for a practice it did not follow. Later edits do not change it. */
+export function practiceDone({ timer_used: timed, timer_elapsed_seconds: seconds }: Pick<PracticeAttemptData, 'timer_used' | 'timer_elapsed_seconds'>,
   agreedMinutes: number | null, breathing: boolean) {
-  if (!timed || !seconds) return 'How did it go?';
+  if (!timed || !seconds) return null;
   const { outcome, minutes } = breathResult(seconds * 1000, breathingRounds(agreedMinutes), agreedMinutes);
   // Only the breathing guide has an end to reach. A plain timer just ran for a while.
-  return breathing && outcome === 'completed' ? `That’s ${minutesLabel(minutes)} done. How was it?`
-    : `You did ${measuredLabel(seconds)}. How was it?`;
+  return breathing && outcome === 'completed' ? `That’s ${minutesLabel(minutes)} done.` : `You did ${measuredLabel(seconds)}.`;
+}
+
+/**
+ * What was said in a practice up to `step`. The last line is the question its control answers, except at the start. A
+ * rating that was skipped leaves no line behind, so nothing reads as an answer the person never gave.
+ */
+export function practiceLines(data: PracticeAttemptData, { settings, breathing, step, justBreathed }: {
+  settings: Pick<PracticeSettings, 'technique' | 'duration_minutes'>; breathing: boolean; step: PracticeFlowStep; justBreathed: boolean;
+}): WaveLine[] {
+  const lines: WaveLine[] = [{ role: 'assistant', text: practiceOpening(settings, breathing), seen: true }];
+  if (step === 'agreement' || step === 'timer') return lines;
+  if (step === 'before') return [...lines, moodiLine(feelingQuestions.before)];
+  const done = practiceDone(data, settings.duration_minutes, breathing);
+  const say = (question: string) => moodiLine(done ? `${done} ${question}` : question);
+  if (!ratesAfterOnly(data, breathing)) return [...lines, say(done ? 'How was it?' : 'How did it go?')];
+  const before = flipTension(data.tension_before);
+  const after = flipTension(data.tension_after);
+  if (before !== null) lines.push(moodiLine(feelingQuestions.before), personLine(`${before}/10`));
+  const asked = say(justBreathed ? feelingQuestions.now : feelingQuestions.afterward);
+  if (step === 'tension') return [...lines, asked];
+  const check = 'Does this look right?';
+  return after === null ? [...lines, say(check)] : [...lines, asked, personLine(`${after}/10`), moodiLine(check)];
 }
 
 /** A partial outcome can still change, so Moodi says what it has. */
