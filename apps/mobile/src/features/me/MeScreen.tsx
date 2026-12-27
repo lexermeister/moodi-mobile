@@ -9,7 +9,6 @@ import { useFocusedActionData } from '../actions/useFocusedActionData';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { useMoodiPanel } from '../shell/MoodiPanel';
 import { InAppReminderBanner } from '../reminders/InAppReminderBanner';
-import { TestReminderButton } from '../reminders/TestReminderButton';
 import { PlanSections } from './PlanSections';
 import { completedActionCount } from './completedActionCount';
 
@@ -64,7 +63,6 @@ export function MeScreen() {
       </Link>
     </View>
     <PlanSections history={error ? undefined : data} loading={loading} />
-    <TestReminderButton />
   </Page>;
 }
 

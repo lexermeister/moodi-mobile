@@ -48,6 +48,33 @@ async function check(browser, width, height) {
     await page.goto(origin + '/moodi');
     await demo.waitFor();
     await tab('Me').click();
+    if (!before) {
+      await heading('Me').waitFor();
+      await heading('Your therapy plan').waitFor();
+      await page.getByLabel('Sessions recorded, 0', { exact: true }).waitFor();
+      await page.getByLabel('Actions completed, 0', { exact: true }).waitFor();
+      const sections = page.getByRole('tablist', { name: 'Therapy plan sections' });
+      const skills = sections.getByRole('tab', { name: 'Skills', selected: true });
+      const tools = sections.getByRole('tab', { name: 'Tools' });
+      await skills.waitFor();
+      assert.deepEqual(await sections.getByRole('tab').allTextContents(), ['Skills', 'Tools']);
+      await text('No active skills yet.').waitFor();
+      assert.equal(await text('No goals added yet.').count(), 0);
+      assert.equal(await button('Test reminder').count(), 0);
+      await shot('me-skills');
+      await tools.press('Enter');
+      await sections.getByRole('tab', { name: 'Tools', selected: true }).waitFor();
+      await button(/^Session recorder\./).waitFor();
+      await button(/^Prepare for your next session\./).waitFor();
+      assert.equal(await text('No active skills yet.').count(), 0);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await shot('me-tools');
+      await sections.getByRole('tab', { name: 'Skills' }).tap();
+      await skills.waitFor();
+      await page.getByRole('link', { name: 'View Journey' }).click();
+      await heading('Journey').waitFor();
+      await tab('Me').click();
+    }
     await button('Settings').click();
     await heading('Reminders').waitFor();
     if (!before) {
@@ -152,8 +179,15 @@ async function check(browser, width, height) {
     }
     await shot('mood-detail');
     await done.click();
-    if (!before) assert.deepEqual(requests.slice(historyStart).filter(request =>
-      request.path.endsWith('/summary') || request.method !== 'GET'), [], 'History only reads the saved check-in');
+    if (!before) {
+      assert.deepEqual(requests.slice(historyStart).filter(request =>
+        request.path.endsWith('/summary') || request.method !== 'GET'), [], 'History only reads the saved check-in');
+      await tab('Me').click();
+      await page.getByLabel('Session recorded, 1', { exact: true }).waitFor();
+      await page.getByLabel(/^Actions completed, [1-9]\d*$/).waitFor();
+      await button('Record mood, Active').waitFor();
+      await shot('me-populated');
+    }
     assert.deepEqual(errors, []);
     console.log(`PASS Journey polish ${mode ?? 'after'} at ${width}px`);
   } finally {
