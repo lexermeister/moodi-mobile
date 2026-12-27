@@ -83,11 +83,11 @@ test('web and native open on the same welcome with the demo first', () => {
   const labels = [...welcome.matchAll(/<Button label="([^"]+)"( variant="tertiary")?/g)].map(match => [match[1], !!match[2]]);
   assert.deepEqual(labels, [['Try the demo', false], ['Sign in with an invitation', true]]);
   assert.match(welcome, /useReducedMotion\(\)/);
-  for (const [gate, guest] of [
-    ['AccountGate.web.tsx', "{ rememberDemo(); setMode('guest'); }"], ['AccountGate.tsx', "setMode('guest')"],
-  ]) {
+  for (const gate of ['AccountGate.web.tsx', 'AccountGate.tsx']) {
     const entry = source(gate);
-    assert.ok(entry.includes(`<WelcomeScreen onDemo={() => ${guest}} onSignIn={() => go('email')} />`), gate);
+    assert.match(entry, /<WelcomeScreen onDemo=\{\(\) => void enterDemo\(\)\}/, gate);
+    assert.match(entry, /await prepareWorkspaceEntry\(\);[\s\S]*setMode\('guest'\)/, gate);
+    assert.match(entry, /<WorkspaceGate prepared=\{prepared\}>/, gate);
     // Nothing about signing in loads until someone asks for a code.
     assert.doesNotMatch(entry, /^import .*privateAuth/m, gate);
     assert.equal(entry.match(/\{TESTING_NOTICE\}/g).length, 1, gate);

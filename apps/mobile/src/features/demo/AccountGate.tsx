@@ -1,10 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, typography } from '@/ui/components';
 import { fieldStyles } from '@/ui/fields';
 import { theme } from '@/ui/theme';
 import { MoodiBrand, TESTING_NOTICE, WelcomeScreen } from './WelcomeScreen';
-import { WorkspaceGate } from './WorkspaceGate';
+import { prepareWorkspaceEntry, WorkspaceGate } from './WorkspaceGate';
 import { privateEntryEnabled, subscribeWorkspaceClosing } from './workspaceSession.native';
 
 export function AccountGate({ children }: { children: ReactNode }) {
@@ -19,6 +19,25 @@ function NativeEntry({ children }: { children: ReactNode }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [prepared, setPrepared] = useState<Awaited<ReturnType<typeof prepareWorkspaceEntry>>>();
+  const demoOpening = useRef(false);
+
+  async function enterDemo() {
+    if (busy || demoOpening.current) return;
+    demoOpening.current = true;
+    setError('');
+    setBusy(true);
+    try {
+      const next = await prepareWorkspaceEntry();
+      setPrepared(next);
+      setMode('guest');
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not open the demo. Please try again.');
+    } finally {
+      demoOpening.current = false;
+      setBusy(false);
+    }
+  }
 
   useEffect(() => subscribeWorkspaceClosing(() => { setMode('closing'); setEmail(''); setCode(''); }), []);
 
@@ -38,8 +57,8 @@ function NativeEntry({ children }: { children: ReactNode }) {
 
   if (mode === 'closing') return <View style={styles.layout}><Text style={typography.body}>Closing this workspace…</Text></View>;
   if (mode === 'private') return children;
-  if (mode === 'guest') return <WorkspaceGate>{children}</WorkspaceGate>;
-  if (step === 'choose') return <WelcomeScreen onDemo={() => setMode('guest')} onSignIn={() => go('email')} />;
+  if (mode === 'guest') return <WorkspaceGate prepared={prepared}>{children}</WorkspaceGate>;
+  if (step === 'choose') return <WelcomeScreen onDemo={() => void enterDemo()} onSignIn={() => go('email')} busy={busy} error={error} />;
   return <ScrollView style={styles.page} contentContainerStyle={styles.layout} keyboardShouldPersistTaps="handled">
     <View style={styles.content}>
       <View style={styles.brand}><MoodiBrand /></View>

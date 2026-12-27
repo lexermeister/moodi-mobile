@@ -66,6 +66,9 @@ test('native guest session verifies the cookie and never sends a bearer token', 
   };
   await session.openWorkspaceSession();
   assert.equal(session.workspaceStorageKey('recordings'), `recordings.${id}`);
+  assert.equal(session.consumeFreshGuest(), true, 'A verified new guest can paint Today before demo controls load');
+  await session.openWorkspaceSession();
+  assert.equal(session.consumeFreshGuest(), false, 'A resumed guest must not assume real time');
   let writes = 0;
   const stop = session.watchWorkspaceWrites(() => { writes += 1; });
   assert.equal((await session.moodiFetch('/api/actions')).status, 204);

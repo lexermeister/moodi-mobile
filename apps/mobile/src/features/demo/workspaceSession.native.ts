@@ -5,6 +5,14 @@ import { resetActionReads } from '../actions/actionReadCache';
 
 type Account = { userId: string; accessToken: () => Promise<string | undefined>; signOut: () => Promise<void> };
 let guest: NativeGuest | undefined;
+let freshGuest = false;
+
+/** A newly verified native workspace is empty and has no simulated clock yet. */
+export function consumeFreshGuest() {
+  const fresh = freshGuest;
+  freshGuest = false;
+  return fresh;
+}
 let account: Account | undefined;
 let leaving = false;
 let startingOver = false;
@@ -103,6 +111,7 @@ export async function leaveWorkspace() {
   } catch { /* A failed revocation must not restore the old UI or credentials. */ }
   finally {
     guest = undefined;
+    freshGuest = false;
     account = undefined;
     resetActionReads();
     // Reload JS, as on web, so no stale asynchronous work can run under a new identity.
@@ -146,6 +155,7 @@ async function openGuest() {
   const check = await request(root + '/api/demo/session', undefined, scopedHeaders(root, undefined, next));
   if (check.status !== 204 || leaving) throw new Error('Could not resume your demo workspace.');
   guest = next;
+  freshGuest = true;
   nextGuestToken = undefined;
   resetActionReads();
   return false;
@@ -209,6 +219,7 @@ export function setStartingOver(value: boolean) {
 export function finishWorkspaceReset() {
   if (!guest || account || !resetCommitted) return;
   guest = undefined;
+  freshGuest = false;
   startingOver = false;
   resetCommitted = false;
   resetActionReads();

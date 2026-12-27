@@ -69,7 +69,17 @@ async function open(browser, name, { width = 1280, height = 900, ...options } = 
   await page.goto(origin + '/moodi');
   // A build that also has private sign-in asks first.
   await toggle.or(button('Try the demo')).first().waitFor();
-  if (await button('Try the demo').isVisible()) await button('Try the demo').click();
+  if (await button('Try the demo').isVisible()) {
+    // Simulate a slower link: stay on the welcome screen, no separate opening message.
+    const slowSession = async route => { await page.waitForTimeout(350); await route.continue(); };
+    await page.route('**/api/demo/session', slowSession);
+    await button('Try the demo').click();
+    await button('Try the demo').waitFor();
+    assert.equal(await button('Try the demo').isDisabled(), true);
+    assert.equal(await page.getByText('Opening your demo workspace…').count(), 0);
+    await toggle.waitFor();
+    await page.unroute('**/api/demo/session', slowSession);
+  }
   await toggle.waitFor();
   assert.equal(await button('Restart demo').count(), 0, 'One entry point for reset when Demo controls are available');
   const app = {

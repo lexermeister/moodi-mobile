@@ -2,34 +2,46 @@ import { theme } from '@/ui/theme';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { clearDemoCycle, loadDemoCycle } from './demoCycle';
-import { workspacesEnabled, openWorkspaceSession, privateEntryEnabled, leaveWorkspace, getWorkspaceRestartVersion, subscribeWorkspaceRestart } from './workspaceSession';
+import { workspacesEnabled, openWorkspaceSession, privateEntryEnabled, leaveWorkspace, getWorkspaceRestartVersion, subscribeWorkspaceRestart, consumeFreshGuest } from './workspaceSession';
 
-export function WorkspaceGate({ children }: { children: ReactNode }) {
-  const restart = useSyncExternalStore(subscribeWorkspaceRestart, getWorkspaceRestartVersion, getWorkspaceRestartVersion);
-  if (!workspacesEnabled()) return children;
-  return <WorkspaceStartup key={restart}>{children}</WorkspaceStartup>;
+type PreparedWorkspace = { changed: boolean; version: number };
+
+/** Stay on the welcome screen until the verified guest is ready. A fresh native demo can
+ * paint Home on real time while its optional controls load; a resumed browser must read its clock first. */
+export async function prepareWorkspaceEntry(): Promise<PreparedWorkspace> {
+  const version = getWorkspaceRestartVersion();
+  clearDemoCycle();
+  const changed = await openWorkspaceSession();
+  const fresh = consumeFreshGuest();
+  const clock = loadDemoCycle().catch(() => {});
+  if (!fresh) await clock;
+  return { changed, version };
 }
 
-function WorkspaceStartup({ children }: { children: ReactNode }) {
+export function WorkspaceGate({ children, prepared }: { children: ReactNode; prepared?: PreparedWorkspace }) {
+  const restart = useSyncExternalStore(subscribeWorkspaceRestart, getWorkspaceRestartVersion, getWorkspaceRestartVersion);
+  if (!workspacesEnabled()) return children;
+  return <WorkspaceStartup key={restart} prepared={prepared?.version === restart ? prepared : undefined}>{children}</WorkspaceStartup>;
+}
+
+function WorkspaceStartup({ children, prepared }: { children: ReactNode; prepared?: PreparedWorkspace }) {
   const [attempt, setAttempt] = useState(0);
-  const [ready, setReady] = useState(false);
-  const [changed, setChanged] = useState(false);
+  const [ready, setReady] = useState(Boolean(prepared));
+  const [changed, setChanged] = useState(prepared?.changed ?? false);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (prepared) return;
     let active = true;
-    clearDemoCycle();
-    openWorkspaceSession().then(async expired => {
-      // Know this workspace's date before anything asks what is due today.
-      await loadDemoCycle().catch(() => {});
+    prepareWorkspaceEntry().then(result => {
       if (!active) return;
-      setChanged(expired);
+      setChanged(result.changed);
       setReady(true);
     }).catch(failure => {
       if (active) setError(failure instanceof Error ? failure.message : 'Could not open the demo.');
     });
     return () => { active = false; };
-  }, [attempt]);
+  }, [attempt, prepared]);
 
   if (ready) {
     return <>
