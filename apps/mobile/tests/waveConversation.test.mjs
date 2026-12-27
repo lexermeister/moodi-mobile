@@ -349,3 +349,16 @@ test('mood handoff keeps meaningful explanations about another draft', async t =
   chat.startTool({ kind: 'mood', actionId: 'mood-1' });
   assert.deepEqual(texts(chat), ['Log my mood', message, '']);
 });
+
+test('a structured crisis reply keeps the plain message and human-help metadata', async t => {
+  const support = { kind: 'urgent_self_harm', acknowledgment: 'I’m glad you told me.' };
+  const message = 'I’m glad you told me. Call emergency services now. In the UAE call 998.';
+  const { chat } = setup(json(reply(message, { support })));
+  t.after(chat.dispose);
+  await chat.send({ message: 'I want to kill myself.' });
+  const latest = chat.get().messages.at(-1);
+  assert.equal(latest.text, message);
+  assert.deepEqual(latest.support, support);
+  assert.equal(latest.destination, null);
+  assert.equal(latest.offer, null);
+});

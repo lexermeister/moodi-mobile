@@ -47,6 +47,66 @@ function archiveFlow(name, size) {
 }
 
 const flows = {
+  async crisis(browser) {
+    const app = await open(browser, 'wave-crisis', { width: 320, height: 640, seed: { actions: ['mood'] } });
+    const { page, button, ids } = app;
+    await app.launch();
+    await app.say('I want to kill my self');
+    const card = app.chat().getByRole('group', { name: 'Reach human support' });
+    await card.waitFor();
+    await app.chat().getByText(/Please call emergency services now/).waitFor();
+    await card.getByRole('button', { name: 'Call UAE ambulance, 998' }).waitFor();
+    await card.getByText('Outside the UAE? Call your local emergency number.').waitFor();
+    assert.equal(await app.button('Log mood').count(), 0);
+    assert.equal(await app.button('Save').count(), 0);
+    assert.equal(await card.count(), 1);
+    await app.fits('crisis'); await app.shot('urgent');
+    // Never click or invoke the real emergency dialer. The exact tel target is
+    // covered by crisisActions.test.mjs with a fake callback.
+    await page.evaluate(() => {
+      window.__crisisShare = [];
+      Object.defineProperty(navigator, 'share', { configurable: true, value: async data => {
+        window.__crisisShare.push(data);
+      } });
+    });
+    assert.deepEqual(await page.evaluate(() => window.__crisisShare), []);
+    await card.getByRole('button', { name: 'Share a message with someone you trust' }).click();
+    await page.waitForFunction(() => window.__crisisShare.length === 1);
+    const [shared] = await page.evaluate(() => window.__crisisShare);
+    assert.match(shared.text, /Could you call me or come stay with me/);
+    assert.doesNotMatch(shared.text, /kill myself|Moodi|session|transcript/);
+    // The same card still works when the native share sheet is cancelled.
+    await page.evaluate(() => Object.defineProperty(navigator, 'share', { configurable: true,
+      value: async () => { throw new DOMException('cancelled', 'AbortError'); } }));
+    await card.getByRole('button', { name: 'Share a message with someone you trust' }).click();
+    assert.equal(await card.getByRole('textbox').count(), 0);
+    // Unsupported browsers permit a deliberate, editable copy instead.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+      window.__crisisCopy = [];
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => window.__crisisCopy.push(text) } });
+    });
+    await card.getByRole('button', { name: 'Share a message with someone you trust' }).click();
+    const draft = card.getByRole('textbox', { name: 'Message for someone you trust' });
+    await draft.waitFor();
+    assert.deepEqual(await page.evaluate(() => window.__crisisCopy), [], 'Copy is never automatic');
+    const edited = 'Could you please call me? I need support.';
+    await draft.fill(edited);
+    await app.shot('edit-message');
+    await card.getByRole('button', { name: 'Copy message' }).click();
+    assert.deepEqual(await page.evaluate(() => window.__crisisCopy), [edited]);
+    await card.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await draft.waitFor({ state: 'detached' });
+    await app.say('I still want to kill myself.');
+    await app.chat().getByText(/I hear that these feelings are still here/).waitFor();
+    await card.waitFor();
+    assert.equal(await card.count(), 1, 'Only the latest support reply shows the card');
+    assert.equal(await app.button('Log mood').count(), 0);
+    assert.equal(await app.button('Save').count(), 0);
+    assert.equal((await app.api(`/actions/${ids.mood}/entries`)).entries.length, 0);
+    await app.fits('repeated-crisis'); await app.shot('repeated');
+    return app;
+  },
   // Nothing waiting: one suggestion, stable tools, consent before recording, and a dismissal order that never skips a layer.
   async empty(browser) {
     const app = await open(browser, 'empty', { width: 320, height: 640 });

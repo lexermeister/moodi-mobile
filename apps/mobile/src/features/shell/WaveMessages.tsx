@@ -7,6 +7,7 @@ import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement
 import type { useWaveConversation } from './useWaveConversation';
 import type { WaveChoice, WaveDestination, WaveMessage, WaveOffer, WaveReminderRef, WaveTurn } from './waveConversation';
 import { followsEnd } from './waveFollow';
+import { WaveCrisisSupport } from './WaveCrisisSupport';
 import type { WaveReceipt } from './waveReceipt';
 import { FollowEnd, MoodiLine, PersonLine, Receipt, Draft, Reply, turnStyles, Typing } from './WaveTurn';
 
@@ -37,7 +38,10 @@ export function WaveMessages({ conversation, reduceMotion, hidden, tool, ...hand
   const following = useRef(true);
   const offset = useRef(0);
   const [behind, setBehind] = useState(false);
-  const last = messages.at(-1);
+  const lastConversation = messages.findLast(item => !item.tool);
+  const crisisNow = Boolean(lastConversation?.support);
+  const latestSupport = messages.findLast(item => item.support);
+  const last = crisisNow ? lastConversation : messages.at(-1);
   // A reminder's opening arrives just before the chat appears, so it is still new to the person.
   const [shownAtOpen] = useState(() => new Set(messages.filter(item => item !== last || !item.reminder).map(item => item.id)));
   const newReply = last?.role === 'assistant' && !last.tool && !shownAtOpen.has(last.id) ? last.text : null;
@@ -94,14 +98,20 @@ export function WaveMessages({ conversation, reduceMotion, hidden, tool, ...hand
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" scrollEventThrottle={32} onScroll={onScroll}
       onContentSizeChange={() => { keepPlace(); if (!following.current) setBehind(true); }} onLayout={keepPlace}>
       {messages.map(message => <FadeIn key={message.id} still={reduceMotion || message.seen || shownAtOpen.has(message.id)}>
-        {message.tool ? <FollowEnd value={followEnd}>{tool}</FollowEnd>
+        {message.tool ? <View style={crisisNow ? styles.hidden : undefined}><FollowEnd value={followEnd}>{tool}</FollowEnd></View>
           : message.role === 'user' ? <PersonLine>{message.text}</PersonLine>
           : <MoodiLine>
-            <Text accessibilityLiveRegion={message === last ? 'polite' : 'none'} style={turnStyles.text}>{message.text}</Text>
+            {message === latestSupport && message.support && !message.receipt ? <>
+              <Text accessibilityLiveRegion={message === last ? 'polite' : 'none'} style={turnStyles.text}>{message.support.acknowledgment}</Text>
+              <Text style={turnStyles.text}>{message.support.kind === 'urgent_self_harm'
+                ? 'Please call emergency services now and ask someone you trust to stay with you.'
+                : 'Please reach out to someone you trust. If you might hurt yourself, call emergency services now. If no one is available, seek urgent mental health care.'}</Text>
+            </> : <Text accessibilityLiveRegion={message === last ? 'polite' : 'none'} style={turnStyles.text}>{message.text}</Text>}
             {message.receipt ? <Receipt receipt={message.receipt} onOpen={handlers.onReceipt} /> : null}
             {/* Next to the buttons that save it, also when something else was just saved. */}
-            {message.draft ? <Draft draft={message.draft} open={message === last} /> : null}
-            {message === last && !busy ? <Replies message={message} {...handlers} /> : null}
+            {message === latestSupport ? <WaveCrisisSupport /> : null}
+            {!message.support && message.draft ? <Draft draft={message.draft} open={message === last} /> : null}
+            {message === last && !busy && !message.support ? <Replies message={message} {...handlers} /> : null}
           </MoodiLine>}
       </FadeIn>)}
       {busy ? <MoodiLine><Typing still={reduceMotion} /></MoodiLine> : null}

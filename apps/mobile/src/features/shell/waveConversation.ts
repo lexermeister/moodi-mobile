@@ -33,6 +33,8 @@ export type WaveDraft = {
 };
 export type WaveDestination = 'recording' | 'review' | 'brief' | 'reminders' | ActionKind;
 
+export type WaveCrisis = { kind: 'self_harm' | 'urgent_self_harm'; acknowledgment: string };
+
 export type WaveReply = {
   message: string;
   archive_after?: string | null;
@@ -49,6 +51,7 @@ export type WaveReply = {
   /** The text shows or draws on saved records. */
   recalled?: boolean;
   failed?: boolean;
+  support?: WaveCrisis | null;
 };
 
 /** A check-in open in the chat. One at a time, and its answers stay on the device until it saves them itself. */
@@ -78,6 +81,7 @@ export type WaveMessage = {
   actionId?: string | null;
   canSkip?: boolean;
   failed?: boolean;
+  support?: WaveCrisis | null;
   /** From saved records, which can change or be deleted later, so this text is never sent back. */
   recalled?: boolean;
   /** The reminder this opening is about. Its guided screen opens for the same day. */
@@ -258,7 +262,7 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
       append({ role: 'assistant', reminder: turn.reminder, offer: reply.offer, draft: reply.draft, writing,
         text: turn.reminder ? formatMoodOpening(reply.message, turn.reminder.time_zone ?? timeZone()) : reply.message,
         receipt: reply.receipt, destination: reply.destination, actionId: reply.action_id,
-        canSkip: reply.waiting && reply.can_skip, failed: reply.failed, recalled: reply.recalled });
+        canSkip: reply.waiting && reply.can_skip, failed: reply.failed, recalled: reply.recalled, support: reply.support });
       return reply;
     } catch {
       if (active !== controller) return;
