@@ -1,11 +1,12 @@
 import type { ActionSchedule } from '../actions/actionSchedule';
 import type { RatingAction } from '../actions/actionTypes';
 import type { ActivityAction, ActivityAttempt } from '../actions/activityTypes';
+import { shortTime } from '../actions/compactSchedule.ts';
 import { dayInZone, moodDayKey, occursOn } from '../actions/moodSchedule.ts';
 import type { PracticeAction, PracticeAttempt } from '../actions/practiceTypes';
 import { todoOccurrenceDate } from '../actions/todoDates.ts';
 import { latestTodoOutcome, type TodoAction } from '../actions/todoTypes.ts';
-import { calendarDateValue, isCalendarDate, sessionTimeLabel } from '../journey/upcomingSessionDateTime.ts';
+import { calendarDateValue, isCalendarDate } from '../journey/upcomingSessionDateTime.ts';
 
 export type WaveCheckInAction = RatingAction | ActivityAction | PracticeAction | TodoAction;
 type TodayStatus = 'early' | 'due';
@@ -36,7 +37,7 @@ function scheduledToday(schedule: ActionSchedule, now: Date): TodayStatus | null
 export function waveCheckInDetail(action: WaveCheckInAction, status: WaveCheckInStatus) {
   if (status !== 'early') return undefined;
   const time = action.schedule?.time ?? (action.type === 'record_mood' ? action.settings.preferred_check_in_time : null);
-  return time ? sessionTimeLabel(time) : undefined;
+  return time ? shortTime(time) : undefined;
 }
 
 export function moodSuggestion(action: RatingAction, draft: boolean, now: Date): WaveCheckInStatus | null {

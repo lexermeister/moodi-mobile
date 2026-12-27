@@ -74,11 +74,11 @@ test('mood suggestions use the approved plan clock and include a time only befor
   assert.equal(moodSuggestion(mood, false, now), 'early');
   assert.equal(moodSuggestion(mood, false, new Date('2026-12-25T21:00:00Z')), 'due');
   assert.equal(moodSuggestion({ ...mood, schedule: { ...mood.schedule, date: '2026-12-26' } }, false, now), null);
-  assert.match(waveCheckInDetail(mood, 'early'), /9:00\sPM/);
+  assert.match(waveCheckInDetail(mood, 'early'), /^9\sPM$/);
   assert.equal(waveCheckInDetail(mood, 'due'), undefined);
   const legacy = { type: 'record_mood', settings: { cadence: 'daily', preferred_check_in_time: '09:00', preferred_time_zone: 'Pacific/Honolulu' } };
   assert.equal(moodSuggestion(legacy, false, now), 'early');
-  assert.match(waveCheckInDetail(legacy, 'early'), /9:00\sAM/);
+  assert.match(waveCheckInDetail(legacy, 'early'), /^9\sAM$/);
 });
 
 test('unfinished guided check-ins have priority over fresh work and tomorrow keeps a place', () => {

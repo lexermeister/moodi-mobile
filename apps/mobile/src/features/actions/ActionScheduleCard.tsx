@@ -9,9 +9,10 @@ import { RepeatPicker } from './RepeatPicker';
 import { chooseDate, chooseRepeat, WEEK } from './repeatSchedule';
 import { foreignScheduleZoneLabel, formatClockTime } from './scheduleFormatting';
 import {
-  alertLabel, alertOptions, scheduleDateLabel, scheduleProblem,
+  alertLabel, alertOptions, scheduleProblem,
   type ActionSchedule, type AlertChoice, type ScheduleKind,
 } from './actionSchedule';
+import { scheduleDateLabel } from './compactSchedule';
 
 type Panel = 'alert';
 

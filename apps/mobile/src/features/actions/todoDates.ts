@@ -1,6 +1,6 @@
-import { calendarDateValue, isCalendarDate, localCalendarDate, sessionTimeLabel } from '../journey/upcomingSessionDateTime.ts';
+import { calendarDateValue, isCalendarDate, localCalendarDate } from '../journey/upcomingSessionDateTime.ts';
 import { dayInZone, nextOccurrence, occursOn } from './moodSchedule.ts';
-import { repeatLabel } from './repeatSchedule.ts';
+import { scheduleDateLabel, shortRhythm, shortTime } from './compactSchedule.ts';
 import type { TodoAction } from './todoTypes';
 import { appNow } from '../demo/appClock.ts';
 
@@ -104,12 +104,14 @@ export function todoScheduleLabel(action: TodoAction, occurrenceDate?: string | 
   const { due_date: dueDate } = action.settings;
   if (action.schedule?.repeat) {
     const day = occurrenceDate ?? nextTodoOccurrence(action, now);
-    return [repeatLabel(action.schedule), day ? todoDueDateLabel(day) : 'Schedule ended',
-      day && action.schedule.time ? sessionTimeLabel(action.schedule.time) : null].filter(Boolean).join(' · ');
+    if (!day) return [shortRhythm(action.schedule), 'Schedule ended'].join(' · ');
+    const today = dayInZone(now, action.schedule.time_zone).key;
+    return [shortRhythm(action.schedule), action.schedule.time && shortTime(action.schedule.time),
+      day !== today && scheduleDateLabel(day)].filter(Boolean).join(' · ');
   }
   if (action.schedule) {
-    const time = action.schedule.time ? sessionTimeLabel(action.schedule.time) : null;
-    return [dueDate && `Due ${todoDueDateLabel(dueDate)}`, time].filter(Boolean).join(' · ') || undefined;
+    const time = action.schedule.time ? shortTime(action.schedule.time) : null;
+    return [dueDate && `Due ${scheduleDateLabel(dueDate)}`, time].filter(Boolean).join(' · ') || undefined;
   }
-  return dueDate ? `Due ${todoDueDateLabel(dueDate)}` : action.agreed_timing ?? undefined;
+  return dueDate ? `Due ${scheduleDateLabel(dueDate)}` : action.agreed_timing ?? undefined;
 }

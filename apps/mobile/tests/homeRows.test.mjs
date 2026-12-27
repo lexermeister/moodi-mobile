@@ -125,8 +125,8 @@ test('tomorrow is counted in the time zone the action was planned in', () => {
 test('a repeat that is due today shows its time, not the day it once started', () => {
   const plain = schedule => plannedNow(schedule).replace(/\s/g, ' ');
   assert.equal(plain(repeat(['monday', 'friday'], '21:30')), '9:30 PM');
-  assert.match(plain({ ...repeat([], '09:00', '2027-01-03'), repeat: null }), /Jan 3.* · 9:00 AM$/, 'A one-time plan keeps its date');
-  assert.match(plain(repeat(['monday', 'friday'], null)), /Jan 4.* · Mon, Fri$/);
+  assert.match(plain({ ...repeat([], '09:00', '2027-01-03'), repeat: null }), /Jan 3.* · 9 AM$/, 'A one-time plan keeps its date');
+  assert.equal(plain(repeat(['monday', 'friday'], null)), 'Mon, Fri');
 });
 
 test('a later row opens the plan or the to-do, never a check-in', () => {
