@@ -234,10 +234,18 @@ async function openLaterMood(app) {
   await app.shot('home-after-check-in');
   const [before, calls] = [(await records(app)).ids, app.calls.length];
   await row.click();
-  await page.getByText(`Next: ${next} · 9:00 PM`).waitFor();
+  await page.getByText('Next occurrence', { exact: true }).waitFor();
+  await page.getByText(`${next} · 9:00 PM`, { exact: true }).last().waitFor();
   await page.getByRole('heading', { name: 'Record mood', exact: true }).waitFor();
-  await button('Date').waitFor();
+  assert.equal(await button('Date').count(), 0, 'Future action opens an overview, not the editor');
+  assert.equal(await button('Edit schedule').count(), 1);
+  await app.fits('future action overview');
   await app.shot('later-mood-plan');
+  await button('Done viewing action').click();
+  await row.click();
+  await button('Edit schedule').click();
+  await page.getByText(`Next: ${next} · 9:00 PM`).waitFor();
+  await button('Date').waitFor();
   await button('Back').click();
   await row.waitFor();
   assert.deepEqual(app.calls.slice(calls), [], 'Looking at the plan saves nothing');
@@ -681,6 +689,9 @@ const flows = {
     await app.fits('home');
     await next(app, 'Time for your check-in');
     await app.fits('header with a date'); await app.shot('reminder');
+    await logMood(app);
+    await app.button('Minimize Moodi').click();
+    await openLaterMood(app);
     await app.controls();
     await app.fits('controls'); await app.shot('controls');
     await app.control('Simulate the week').click();
@@ -746,6 +757,21 @@ const flows = {
     await suggestions.getByRole('button', { name: 'Record my mood', exact: true }).waitFor();
     assert.equal(await suggestions.getByRole('button', { name: /breathing|deadline/ }).count(), 0);
     await app.shot('due-mood-completed-practice');
+    await button('Minimize Moodi').click();
+    await page.reload();
+    const plannedPractice = button(/^Practice breathing\. Later\./);
+    await plannedPractice.waitFor();
+    const [saved, writes] = [(await records(app)).ids, app.calls.length];
+    await plannedPractice.click();
+    await page.getByText('Next occurrence', { exact: true }).waitFor();
+    assert.equal(await button('Start breathing').count(), 0, 'Later practice cannot run today');
+    await app.shot('later-practice-plan');
+    await button('Done viewing action').click();
+    assert.deepEqual(app.calls.slice(writes), [], 'Looking at the later practice saves nothing');
+    assert.deepEqual((await records(app)).ids, saved);
+    await button(/^Ask which deadline comes first\. Later\./).click();
+    await button('Log outcome').or(button('Mark as done')).first().waitFor();
+    await app.shot('early-one-off');
     return app;
   },
 
