@@ -1,6 +1,6 @@
 import { calendarDateValue, isCalendarDate, localCalendarDate, sessionTimeLabel } from '../journey/upcomingSessionDateTime.ts';
-import { dayInZone, occursOn } from './moodSchedule.ts';
-import { EVERY_DAYS, repeatLabel } from './repeatSchedule.ts';
+import { dayInZone, nextOccurrence, occursOn } from './moodSchedule.ts';
+import { repeatLabel } from './repeatSchedule.ts';
 import type { TodoAction } from './todoTypes';
 import { appNow } from '../demo/appClock.ts';
 
@@ -78,16 +78,8 @@ export function todoStatus(action: TodoAction, localDay: string, now = appNow())
 }
 
 export function nextTodoOccurrence(action: TodoAction, now = appNow()) {
-  const schedule = action.schedule;
-  if (!schedule?.repeat || !schedule.date) return null;
-  const today = dayInZone(now, schedule.time_zone).key;
-  const first = new Date((today < schedule.date ? schedule.date : today) + 'T00:00:00Z');
-  for (let i = 0; i <= EVERY_DAYS.max; i++) {
-    const instant = new Date(first.getTime() + i * 86_400_000);
-    const day = {key: instant.toISOString().slice(0, 10), weekday: (instant.getUTCDay() + 6) % 7};
-    if (occursOn(schedule, day) && !todoOccurrenceCompleted(action, day.key)) return day.key;
-  }
-  return null;
+  if (!action.schedule?.repeat) return null;
+  return nextOccurrence(action.schedule, day => !todoOccurrenceCompleted(action, day), now);
 }
 
 export function todoDueDateLabel(date: string) {

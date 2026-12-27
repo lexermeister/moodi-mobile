@@ -4,7 +4,7 @@ import {
   type ActionReminder, type RecurringReminderRule, type ReminderCategory, type ReminderPreferences, type SessionReminderCard, type TodoReminderCard, type TodoReminderRule,
 } from '../reminders/reminderTypes';
 import { workspaceApiUrl, moodiFetch } from '../demo/workspaceSession';
-import { actionReads } from './actionReadCache';
+import { actionReads, actionsWritten } from './actionReadCache';
 import { isTodoAction, latestTodoOutcome, type TodoAction, type TodoActionSettings, type TodoOutcomeStatus } from './todoTypes';
 import { isMoodReminder, type MoodReminder } from './moodReminderDomain';
 import { isPracticeAction, isPracticeAttempt, type PracticeAction, type PracticeAttempt, type PracticeAttemptData, type PracticeSettings } from './practiceTypes';
@@ -81,7 +81,7 @@ export async function requestJson(path: string, init?: RequestInit): Promise<unk
   if (!response.ok) {
     throw new ActionsApiError(errorMessage(body, 'The Action request failed.'), response.status);
   }
-  if (init?.method && !path.endsWith('/export')) actionReads.clear();
+  if (init?.method && !path.endsWith('/export')) actionsWritten(path);
   return body ? parseJson(body) : null;
 }
 

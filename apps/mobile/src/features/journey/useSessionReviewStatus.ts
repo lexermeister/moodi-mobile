@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { getActionReviewConfirmation, type ActionReviewConfirmation } from '../actions/actionsApi';
+import { useActionPlanVersion } from '../actions/useFocusedActionData';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
 import { hasReviewedSummary } from '../recordings/sessionInsightsReviewTypes';
 import { isProcessing } from './sessionPresentation';
@@ -21,7 +22,8 @@ export function useSessionReviewStatus(recording: RecordingMetadata | undefined,
   const summaryReviewed = hasReviewedSummary(recording);
   const needsConfirmation = Boolean(recording && summaryReviewed && reviewableActionCandidates(insights).length && summaryReviewRequest(insights));
   const recordingId = recording?.backendRecordingId;
-  const key = `${recordingId ?? ''}:${insights?.draft_id ?? ''}:${insights?.source_version ?? ''}:${refreshKey ?? ''}`;
+  const planVersion = useActionPlanVersion();
+  const key = [recordingId, insights?.draft_id, insights?.source_version, refreshKey, planVersion].join(':');
   const [checked, setChecked] = useState<{ key: string; confirmation: ActionReviewConfirmation | null } | null>(null);
   const [retry, setRetry] = useState(0);
   const [failure, setFailure] = useState<{ key: string; retry: number } | null>(null);

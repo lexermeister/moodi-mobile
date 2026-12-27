@@ -19,6 +19,18 @@ const weekday = offset => day(offset, { weekday: 'short' });
 const monthDay = offset => day(offset, { month: 'short', day: 'numeric' });
 /** Three days after the session, or the Monday after that. Nobody emails a manager on a Saturday. */
 const todoDay = [3, 4, 5].find(offset => !['Sat', 'Sun'].includes(day(offset, { weekday: 'short' })));
+/** Both routines start today. Nine in the evening may have passed already, and then tomorrow's reminder comes first. */
+const minutesNow = () => {
+  const [hours, minutes] = new Date().toLocaleTimeString('en-GB', { timeZone: zone }).split(':').map(Number);
+  return hours * 60 + minutes;
+};
+const first = minutesNow() < 21 * 60 ? 0 : 1;
+/** Every reminder in the approved week that is still ahead, in order. Minutes are counted from the start of today. */
+const comingUp = () => [0, 1, 2, 3, 4, 5, 6].flatMap(offset => [
+  { kind: 'check_in', offset, at: 21 * 60, time: '9:00 PM' },
+  ...offset % 2 ? [] : [{ kind: 'practice', offset, at: 21 * 60 + 30, time: '9:30 PM' }],
+  ...offset === todoDay ? [{ kind: 'todo', offset, at: 10 * 60 + 30, time: '10:30 AM' }] : [],
+]).filter(item => item.offset * 1440 + item.at > minutesNow()).sort((a, b) => a.offset - b.offset || a.at - b.at);
 
 async function open(browser, name, { width = 1280, height = 900, ...options } = {}) {
   const phone = width < 500;
@@ -115,7 +127,7 @@ async function reviewPlan(app, { todoTime = '10:30' } = {}) {
 
   await button('Review Record mood').click();
   await button('Add to my actions').waitFor();
-  assert.match(await row('Date'), new RegExp(short(1)));
+  assert.match(await row('Date'), new RegExp(short(0)));
   assert.match(await row('Time'), /9:00\sPM/);
   assert.match(await row('Remind me'), /At scheduled time/);
   assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 7);
@@ -126,10 +138,10 @@ async function reviewPlan(app, { todoTime = '10:30' } = {}) {
 
   await button('Review Practice breathing').click();
   await button('Add to my actions').waitFor();
-  assert.match(await row('Date'), new RegExp(short(2)));
-  assert.match(await row('Time'), /8:00\sAM/);
+  assert.match(await row('Date'), new RegExp(short(0)));
+  assert.match(await row('Time'), /9:30\sPM/);
   assert.match(await row('Remind me'), /At scheduled time/);
-  assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 3);
+  assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 4);
   await page.getByText(demoReminder).waitFor();
   await app.shot('breathing-prefilled');
   await button('Add to my actions').click();
@@ -152,6 +164,76 @@ async function reviewPlan(app, { todoTime = '10:30' } = {}) {
   await button('Add to my actions').click();
   await button('Share with therapist').waitFor();
   await app.shot('plan-reviewed');
+}
+
+/** The names of Home's rows, in order. Each is "title. label. detail". */
+async function homeRows(app) {
+  await app.page.getByText('To do', { exact: true }).waitFor();
+  return app.page.getByRole('button').evaluateAll(nodes => nodes.filter(node => node.checkVisibility()).map(node => node.ariaLabel ?? '')
+    .filter(name => /^(Record mood|Resume today|Practice|Ask which|Review session|You)/.test(name)));
+}
+
+/** Home and Moodi right after the last action is approved. Nothing has been reloaded in between. */
+async function planOnHome(app) {
+  const { page, button } = app;
+  // Home reads each kind of action by itself. None of them may show today's check-in as a later one meanwhile.
+  await page.evaluate(() => {
+    window.laterRows = new Set();
+    new MutationObserver(() => document.querySelectorAll('[aria-label*=". Tomorrow. "], [aria-label*=". Later. "]')
+      .forEach(node => window.laterRows.add(node.ariaLabel))).observe(document.body, { childList: true, subtree: true, attributes: true });
+  });
+  const slow = async route => { await page.waitForTimeout(400); await route.continue(); };
+  await page.route(/\/entries$|\/practice-attempts$/, slow);
+  await button('Done').click();
+  await button(/^Ask which deadline comes first/).waitFor();
+  await button('Record mood. Check in with your mood').waitFor();
+  await button(/^Practice breathing/).waitFor();
+  await page.unroute(/\/entries$|\/practice-attempts$/, slow);
+  const later = await page.evaluate(() => [...window.laterRows]);
+  assert.deepEqual(later.filter(name => !name.startsWith('Ask which deadline')), []);
+  const rows = await homeRows(app);
+  assert.equal(rows.length, 3, rows.join('\n'));
+  assert.equal(rows[0], 'Record mood. Check in with your mood');
+  assert.match(rows[1], /^Practice breathing\. 5 min · 9:30\sPM$/);
+  assert.match(rows[2], new RegExp(`^Ask which deadline comes first\\. Later\\. .*${monthDay(todoDay)}`));
+  assert.equal(await page.getByText('You’re all caught up.').count(), 0);
+  await app.shot('home-after-review');
+
+  await button('Ask Moodi').click();
+  await page.getByRole('group', { name: 'Suggestions' }).waitFor();
+  const suggested = await page.getByRole('group', { name: 'Suggestions' }).getByRole('button').allTextContents();
+  await app.shot('moodi-after-review');
+  await button('Open tools').click();
+  await page.getByText('Waiting today', { exact: true }).waitFor();
+  await button('Record my mood').waitFor();
+  await button('Practice breathing').waitFor();
+  await app.shot('moodi-tools-after-review');
+  // Moodi offers a check-in once its time has come, and never one for a later day.
+  assert.equal(suggested.some(label => label.includes('Record my mood')), minutesNow() >= 21 * 60, suggested.join());
+  assert.equal(suggested.some(label => /deadline/.test(label)), false, suggested.join());
+  await button('Minimize Moodi').click();
+}
+
+/** A row for a later day opens the plan, and leaves nothing behind. */
+async function openLaterMood(app) {
+  const { page, button } = app;
+  const next = short(first + 1);
+  const row = button(new RegExp(`^Record mood\\. Tomorrow\\. .*${next}`));
+  await row.waitFor();
+  const rows = await homeRows(app);
+  assert.equal(rows.filter(name => name.startsWith('Record mood')).length, 1, rows.join('\n'));
+  assert.ok(rows.length >= 3 && rows.length <= 5, rows.join('\n'));
+  await app.shot('home-after-check-in');
+  const [before, calls] = [(await records(app)).ids, app.calls.length];
+  await row.click();
+  await page.getByText(`Next: ${next} · 9:00 PM`).waitFor();
+  await page.getByRole('heading', { name: 'Record mood', exact: true }).waitFor();
+  await button('Date').waitFor();
+  await app.shot('later-mood-plan');
+  await button('Back').click();
+  await row.waitFor();
+  assert.deepEqual(app.calls.slice(calls), [], 'Looking at the plan saves nothing');
+  assert.deepEqual((await records(app)).ids, before);
 }
 
 /** Everything the demo saved, read back through the app's ordinary API. */
@@ -232,17 +314,20 @@ const flows = {
     await button('Close review link').click();
     await page.getByText('Therapist approved', { exact: true }).or(page.getByText('Approved', { exact: true })).first().waitFor();
     await app.shot('therapist-approved');
+    await planOnHome(app);
 
     // Do
-    await app.panel.getByText(`Next: Mood check-in, ${short(1)}, 9:00 PM`).waitFor();
+    await app.panel.getByText(`Next: Mood check-in, ${short(first)}, 9:00 PM`).waitFor();
     await next(app, 'Time for your check-in');
-    await app.banner.getByText(`Demo notification · ${weekday(1)} 9:00 PM`).waitFor();
-    await app.toggle.getByText(`Demo · ${monthDay(1)}`).waitFor();
-    await page.getByText(day(1, { weekday: 'long', month: 'long', day: 'numeric' }), { exact: true }).waitFor();
+    await app.banner.getByText(`Demo notification · ${weekday(first)} 9:00 PM`).waitFor();
+    await app.toggle.getByText(`Demo · ${monthDay(first)}`).waitFor();
+    await page.getByText(day(first, { weekday: 'long', month: 'long', day: 'numeric' }), { exact: true }).waitFor();
     await app.shot('reminder');
     await logMood(app);
     const [own] = (await records(app)).moods;
-    assert.equal(own.values.relevant_date, new Date(Date.parse(today) + 86_400_000).toISOString().slice(0, 10));
+    assert.equal(own.values.relevant_date, new Date(Date.parse(today) + first * 86_400_000).toISOString().slice(0, 10));
+    await button('Minimize Moodi').click();
+    await openLaterMood(app);
 
     // Reflect
     await simulate(app);
@@ -251,9 +336,9 @@ const flows = {
     const cycle = await app.api('/demo/cycle');
     assert.equal(cycle.simulated_ids.includes(own.id), false, 'The presenter’s check-in stays theirs');
     assert.deepEqual([...cycle.simulated_ids, own.id].sort(), saved.ids, 'Every other record is marked as simulated');
-    assert.deepEqual([saved.moods.length, saved.practices.length, saved.todos.length], [6, 3, 1]);
+    assert.deepEqual([saved.moods.length, saved.practices.length, saved.todos.length], [7 - first, 3, 1]);
     const rows = await page.getByRole('button').evaluateAll(nodes => nodes.map(node => node.ariaLabel ?? '').filter(name => /mood|breathing|deadline/i.test(name)));
-    assert.equal(rows.filter(name => name.includes('simulated')).length, 9, rows.join('\n'));
+    assert.equal(rows.filter(name => name.includes('simulated')).length, 10 - first, rows.join('\n'));
     assert.equal(rows.filter(name => name.startsWith('Mood check-in, 5 out of 10') && name.includes('Lunch outside helped') && !name.includes('simulated')).length, 1, rows.join('\n'));
     await app.toggle.getByText(`Demo · ${monthDay(7)}`).waitFor();
 
@@ -261,12 +346,13 @@ const flows = {
     const share = button('Share with therapist');
     await share.waitFor();
     const scores = saved.moods.map(entry => entry.values.mood_value);
-    await page.getByText('6 of 8 days recorded').waitFor();
+    await page.getByText(`${7 - first} of 8 days recorded`).waitFor();
     await page.getByText(`Range ${Math.min(...scores)}–${Math.max(...scores)} / 10`).waitFor();
     await page.getByText('Completed · 2', { exact: true }).waitFor();
     await page.getByText('Stopped early · 1', { exact: true }).waitFor();
     await page.getByText('Sent one question, no apology. The report comes first and the slides can wait.').waitFor();
-    assert.equal(await page.getByText(/First-day ratings/).count(), 0);
+    // True of the presenter's own check-in, which came after the session began.
+    assert.equal(await page.getByText(/First-day ratings were entered after/).count(), first ? 0 : 1);
     await app.shot('brief');
     await share.scrollIntoViewIfNeeded();
     await app.shot('brief-end');
@@ -287,7 +373,7 @@ const flows = {
     await report.goto(link);
     await report.getByText(/Fictional demo report/).waitFor();
     const words = await report.locator('body').innerText();
-    assert.match(words, /6 of 8 days/);
+    assert.match(words, new RegExp(`${7 - first} of 8 days`));
     assert.match(words, /What was different about the easier days\?/);
     assert.doesNotMatch(words, /Lunch outside|About a five/);
     assert.equal(await report.getByRole('textbox').count(), 0);
@@ -369,42 +455,38 @@ const flows = {
     const { page, button, control } = app;
     await loadSession(app);
     await reviewPlan(app);
-    const plan = [
-      { at: 1 * 24 + 21, title: 'Time for your check-in', opens: 'Check in' },
-      { at: 2 * 24 + 8, title: /breathing/i, opens: 'Practice now' },
-      { at: 2 * 24 + 21, title: 'Time for your check-in', opens: 'Check in' },
-    ];
+    const opens = { check_in: 'Check in', practice: 'Practice now', todo: 'Finished' };
+    const plan = comingUp().slice(0, 3);
     for (const [index, step] of plan.entries()) {
       await control('Next reminder').click();
-      const hour = step.at % 24;
-      await app.banner.getByText(`Demo notification · ${weekday(Math.floor(step.at / 24))} ${hour % 12 || 12}:00 ${hour < 12 ? 'AM' : 'PM'}`).waitFor();
-      await app.banner.getByText(step.title).first().waitFor();
+      await app.banner.getByText(`Demo notification · ${weekday(step.offset)} ${step.time}`).waitFor();
+      await app.banner.getByText(step.kind === 'check_in' ? 'Time for your check-in' : /breathing/i).first().waitFor();
       assert.equal(await app.banner.count(), 1);
       await app.shot('card-' + (index + 1));
     }
-    // Opening one is enough to see it lead to the right place. Breathing has its own reminder a day and a half later.
+    // Opening one is enough to see it lead to the right place. The breathing that follows the email stays open.
     await app.banner.locator('.moodi-reminder-open').click();
-    await button('Check in').waitFor();
+    await button(opens[plan.at(-1).kind]).first().waitFor();
     await button('Minimize Moodi').click();
     const kinds = [];
-    for (let i = 0; i < 6 && !kinds.includes('practice'); i++) {
+    const started = () => kinds.includes('todo') && kinds.at(-1) === 'practice';
+    for (let i = 0; i < 10 && !started(); i++) {
       const { next_reminder: upcoming } = await app.api('/demo/cycle');
       await control('Next reminder').click();
       await app.banner.waitFor();
       kinds.push(upcoming.kind);
-      const opens = { check_in: 'Check in', practice: 'Practice now', todo: 'Finished' }[upcoming.kind];
       await page.waitForTimeout(300);
       await app.banner.locator('.moodi-reminder-open').click();
-      await button(opens).first().waitFor();
+      await button(opens[upcoming.kind]).first().waitFor();
       await app.shot('opens-' + upcoming.kind);
-      if (upcoming.kind === 'practice') {
+      if (started()) {
         await button('Practice now').click();
         await app.panel.getByText('Finish or close the open check-in first.').waitFor();
         assert.equal(await control('Next reminder').isDisabled(), true, 'Time never moves under an open check-in');
         await app.shot('practice-open');
       } else await button('Minimize Moodi').click();
     }
-    assert.ok(kinds.includes('todo') && kinds.includes('practice'), kinds.join());
+    assert.ok(started(), kinds.join());
     return app;
   },
 
@@ -421,12 +503,13 @@ const flows = {
     await loadSession(app);
     assert.equal(await app.panel.count(), 0, 'Moodi has the screen while it writes');
     await reviewPlan(app);
-    await button('Done').click();
+    await planOnHome(app);
     await next(app, 'Time for your check-in');
     assert.equal(await app.panel.count(), 0, 'The card is not covered');
     await app.fits('shifted'); await app.shot('reminder');
     await logMood(app);
     await button('Minimize Moodi').click();
+    await openLaterMood(app);
     await app.controls();
     await control('Simulate the week').click();
     await page.getByRole('heading', { name: 'Journey' }).waitFor();
@@ -445,11 +528,82 @@ const flows = {
     await app.fits('closed');
     await loadSession(app);
     await reviewPlan(app, { todoTime: '' });
-    await app.button('Done').click();
+    await planOnHome(app);
+    await app.fits('home');
     await next(app, 'Time for your check-in');
     await app.fits('header with a date'); await app.shot('reminder');
     await app.controls();
     await app.fits('controls'); await app.shot('controls');
+    return app;
+  },
+
+  // The person goes back to Home while the last action is still being saved. It appears there by itself.
+  async late(browser) {
+    const app = await open(browser, 'late', { width: 390, height: 844 });
+    const { page, button } = app;
+    await loadSession(app);
+    await button('Review summary draft').click();
+    await button('Mark summary reviewed').click();
+    for (const name of ['Record mood', 'Practice breathing']) {
+      await button('Review ' + name).click();
+      await button('Add to my actions').click();
+      await button('Review ' + name).waitFor({ state: 'detached' });
+    }
+    await button('Review Ask which deadline comes first').click();
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route(/action-candidates\/[^/]+\/review$/, async route => {
+      if (route.request().method() === 'PUT') await held;
+      await route.continue();
+    });
+    const saving = page.waitForRequest(request => request.method() === 'PUT' && /\/review$/.test(request.url()));
+    await button('Add to my actions').click();
+    await saving;
+    await page.evaluate(() => history.back());
+    await button(/^Record mood/).waitFor();
+    await button(/^Practice breathing/).waitFor();
+    assert.equal(await button(/^Ask which deadline/).count(), 0);
+    release();
+    await button(/^Ask which deadline comes first\. Later/).waitFor();
+    await app.shot('home-after-late-save');
+    return app;
+  },
+
+  // Only Maya's sample carries the demo label, it fits a small screen, and it opens what the top button opens.
+  async samples(browser) {
+    const app = await open(browser, 'samples', { width: 320, height: 640 });
+    const { page, button } = app;
+    const loaded = [];
+    page.on('request', request => { if (request.url().endsWith('/api/demo/transcripts')) loaded.push(request.postDataJSON()); });
+    await button(/^Start with Moodi/).click();
+    await button(/Use a sample transcript/).click();
+    const maya = button('Low mood and three small steps. Full demo flow');
+    await maya.waitFor();
+    await button('Social anxiety and a behavioral experiment').waitFor();
+    await button('Perfectionism and repeated checking').waitFor();
+    assert.equal(await page.getByText('Full demo flow', { exact: true }).count(), 1);
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForTimeout(200);
+      const cut = await maya.evaluate(node => [node, ...node.children].some(item => item.scrollWidth > item.clientWidth + 1 ||
+        item.getBoundingClientRect().right > node.getBoundingClientRect().right + 1));
+      assert.equal(cut, false, `The label fits at ${width}`);
+      assert.ok((await maya.boundingBox()).height >= 44);
+      await app.shot('picker-' + width);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await maya.click();
+    await button('Review summary draft').waitFor();
+    assert.equal((await app.api('/demo/cycle')).stage, 'review_plan', 'The demo controls follow it');
+
+    const other = await open(browser, 'samples-top');
+    other.page.on('request', request => { if (request.url().endsWith('/api/demo/transcripts')) loaded.push(request.postDataJSON()); });
+    await loadSession(other);
+    assert.equal(loaded.length, 2);
+    assert.equal(loaded[0].case, 'low-mood');
+    assert.deepEqual(loaded[0], loaded[1], 'Both ask for the same session');
+    assert.deepEqual(other.errors, []);
+    await other.context.close();
     return app;
   },
 
@@ -523,6 +677,10 @@ const flows = {
   const [hours, minutes, seconds] = new Date().toLocaleTimeString('en-GB', { timeZone: zone }).split(':').map(Number);
   const dayLeft = 86_400 - hours * 3600 - minutes * 60 - seconds;
   if (dayLeft <= 90) throw new Error('Too close to midnight in ' + zone + '. Run this again in two minutes.');
+  // Tonight's reminders arrive by themselves then. tests/test_maya_demo.py covers those minutes.
+  if (minutesNow() >= 20 * 60 + 55 && minutesNow() <= 21 * 60 + 31) {
+    throw new Error('Too close to the 9 PM reminders in ' + zone + '. Choose another MOODI_REVIEW_ZONE.');
+  }
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   const names = Object.keys(flows).filter(name => !only || only.split(',').includes(name));
   // Each flow has a guest workspace of its own, so a few can run at once.

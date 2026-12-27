@@ -1,6 +1,6 @@
 import type { ActionSchedule } from './actionSchedule';
 import type { RatingAction, RatingEntry } from './actionTypes';
-import { WEEK, repeatDays } from './repeatSchedule.ts';
+import { EVERY_DAYS, WEEK, repeatDays } from './repeatSchedule.ts';
 import { appNow } from '../demo/appClock.ts';
 
 const weekdayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -31,6 +31,19 @@ export function occursOn(schedule: ActionSchedule, day: ReturnType<typeof dayInZ
   if (day.key < date || (end && day.key > end)) return false;
   if (every) return (Date.parse(day.key) - Date.parse(date)) / 86_400_000 % every === 0;
   return repeatDays(schedule).includes(WEEK[day.weekday]);
+}
+
+/** The first day from today on that the schedule covers and `isOpen` accepts. A repeat waits 30 days at most. */
+export function nextOccurrence(schedule: ActionSchedule, isOpen: (day: string) => boolean, now = appNow()) {
+  if (!schedule.date) return null;
+  const today = dayInZone(now, schedule.time_zone).key;
+  const first = Date.parse(`${today < schedule.date ? schedule.date : today}T00:00:00Z`);
+  for (let i = 0; i <= EVERY_DAYS.max; i++) {
+    const instant = new Date(first + i * 86_400_000);
+    const day = { key: instant.toISOString().slice(0, 10), weekday: (instant.getUTCDay() + 6) % 7 };
+    if (occursOn(schedule, day) && isOpen(day.key)) return day.key;
+  }
+  return null;
 }
 
 export function isMoodActionDue(action: RatingAction, now = appNow()) {

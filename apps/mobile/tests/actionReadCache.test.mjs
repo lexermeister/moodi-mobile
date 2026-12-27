@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createActionReadCache } from '../src/features/actions/actionReadCache.ts';
+import { actionReads, actionsWritten, createActionReadCache, getActionPlanVersion, subscribeToActionPlan } from '../src/features/actions/actionReadCache.ts';
 
 test('shares pending requests and reuses successful empty results until they expire', async () => {
   let now = 0;
@@ -47,4 +47,24 @@ test('an explicit fresh read replaces the previous value reused by navigation', 
   const fresh = cache.read('/actions/1/entries', async () => ['confirmed'], false);
   assert.equal(cache.read('/actions/1/entries', async () => []), fresh);
   assert.deepEqual(await fresh, ['confirmed']);
+});
+
+test('a saved plan change tells the screen in view to read again, and a check-in draft does not', async () => {
+  let heard = 0;
+  const stop = subscribeToActionPlan(() => { heard += 1; });
+  const version = getActionPlanVersion();
+  await actionReads.read('/actions', async () => ['before']);
+
+  // Home was read while the last action was still being saved. The save has to reach it.
+  actionsWritten('/recordings/r1/action-candidates/C3/review');
+  assert.equal(heard, 1);
+  assert.deepEqual(await actionReads.read('/actions', async () => ['before', 'email']), ['before', 'email']);
+  actionsWritten('/recordings/r1/actions/confirmation?include_todos=true');
+  actionsWritten('/actions/a1/schedule');
+  assert.equal(heard, 3);
+
+  actionsWritten('/actions/a1/entries/e1/draft');
+  assert.equal(getActionPlanVersion(), version + 3);
+  assert.deepEqual(await actionReads.read('/actions', async () => ['fresh']), ['fresh'], 'Every write still clears earlier reads');
+  stop();
 });

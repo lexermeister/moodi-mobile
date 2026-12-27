@@ -17,7 +17,7 @@ import {
 } from '../actions/actionsApi';
 import { useDemoCycle } from '../demo/demoCycle';
 import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
-import { activityTitle, agreedRhythm } from '../actions/actionPresentation';
+import { actionKinds, activityTitle, agreedRhythm } from '../actions/actionPresentation';
 import { initialMoodSchedule, initialSchedule, plannedFor, type ActionSchedule } from '../actions/actionSchedule';
 import { measurementLabels } from '../actions/moodSetup';
 import { practiceTitle } from '../actions/practiceFlowDomain';
@@ -40,11 +40,6 @@ import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
 import { formatDuration, hasSessionTranscript, isProcessing, sessionDate, sessionProcessingMessage, summaryFolds } from './sessionPresentation';
 import { loadActionReview, type ActionReview, type ActionState, type Candidate } from './actionReview';
 import { actionReviewComplete, activityCandidates, isActionResolved, pendingActions, reviewableActionCandidates, summaryReviewRequest } from './sessionReviewDomain';
-
-const candidateKinds = {
-  record_mood: 'mood', do_enjoyable_or_meaningful_activity: 'activity',
-  practise_relaxation_breathing: 'practice', todo: 'todo',
-} as const;
 
 function actionTitle(candidate: Candidate) {
   if (candidate.type === 'record_mood') return 'Record mood';
@@ -466,7 +461,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
               state === 'already_active' ? 'Already active · Review ›' :
               canEditTask ? 'Added · Edit' : resolved ? 'Added' : 'Review ›';
             const row = <View style={[styles.row, styles.actionRow, index > 0 && styles.divider]}>
-              <ActionIcon kind={candidateKinds[candidate.type]} />
+              <ActionIcon kind={actionKinds[candidate.type]} />
               <View style={styles.copy}>
                 <Text style={styles.label}>{title}</Text>
                 {detail ? <Text style={styles.meta}>{detail}</Text> : null}

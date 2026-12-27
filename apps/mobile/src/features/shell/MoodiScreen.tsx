@@ -3,6 +3,7 @@ import { theme } from '@/ui/theme';
 import { Page, typography } from '@/ui/components';
 import { useMoodiPanel } from './MoodiPanel';
 import { RecentMoodChart } from './RecentMoodChart';
+import { HOME_ROWS } from '../actions/homeRows';
 import { PendingCheckIns, usePendingCheckIns } from '../actions/PendingCheckIns';
 import { sortedSessions } from '../journey/sessionPresentation';
 import { sessionStage } from '../journey/sessionStage';
@@ -17,15 +18,17 @@ export function MoodiScreen() {
   const { entryVersion, openRecordingPrompt } = useMoodiPanel();
   const day = useLocalDay();
   const library = useSharedRecordingLibrary();
-  const pending = usePendingCheckIns(entryVersion);
   const recordingActive = library.hasActiveSession;
   const recording = recordingActive ? undefined : sortedSessions(library.recordings)[0];
   const review = useSessionReviewStatus(recording);
+  const stage = recording && sessionStage(recording).label;
+  const sessionSettled = stage !== 'Processing' && stage !== 'Needs retry';
+  // The session or recording row comes first and takes one of the places.
+  const sessionRow = recordingActive || !sessionSettled || review.error || review.needsReview === true;
+  const pending = usePendingCheckIns(entryVersion, sessionRow ? HOME_ROWS.max - 1 : HOME_ROWS.max);
   const recordingsReady = !library.isLoading && !library.recordingsLoadFailed && !library.isRestartingDemo;
   const firstSession = !recordingActive && recordingsReady && library.recordings.length === 0 &&
     !pending.actions.error && pending.actions.data?.length === 0;
-  const stage = recording && sessionStage(recording).label;
-  const sessionSettled = stage !== 'Processing' && stage !== 'Needs retry';
   const caughtUp = recordingsReady && !recordingActive && !firstSession && sessionSettled &&
     !review.error && review.needsReview === false && pending.ready && pending.count === 0;
 

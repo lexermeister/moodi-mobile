@@ -10,11 +10,12 @@ const icons = {
 
 type TodoKind = keyof typeof icons | ActionKind | 'moodi';
 
-export function TodoRow({ kind, title, subtitle, onPress }: {
-  kind: TodoKind; title: string; subtitle?: string; onPress: () => void;
+/** `when` is one quiet word for a row that is not simply due today, such as Tomorrow or Overdue. */
+export function TodoRow({ kind, title, subtitle, when, onPress }: {
+  kind: TodoKind; title: string; subtitle?: string; when?: string; onPress: () => void;
 }) {
   const icon = kind === 'session' || kind === 'recording' ? icons[kind] : null;
-  return <Pressable accessibilityRole="button" accessibilityLabel={subtitle ? `${title}. ${subtitle}` : title}
+  return <Pressable accessibilityRole="button" accessibilityLabel={[title, when, subtitle].filter(Boolean).join('. ')}
     onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
     {icon ? <View aria-hidden style={[styles.icon, { backgroundColor: icon.background }]}>
       <SymbolView name={icon.name} size={22} tintColor={icon.color} />
@@ -22,6 +23,7 @@ export function TodoRow({ kind, title, subtitle, onPress }: {
     <View style={styles.copy}><Text style={styles.title}>{title}</Text>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
     </View>
+    {when ? <Text style={styles.subtitle}>{when}</Text> : null}
     <Text style={styles.arrow}>›</Text>
   </Pressable>;
 }
