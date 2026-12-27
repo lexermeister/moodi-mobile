@@ -653,6 +653,11 @@ const flows = {
       }
       assert.fail(`Never reached ${name}: ${seen.join(' | ')}`);
     }
+    /** Presses the focused button at a person's pace, like `tap`. Sending an answer and its reply can take less than a double tap. */
+    async function press() {
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(450);
+    }
     await app.launch();
     await suggestion(app, 'Record my mood').focus();
     await page.keyboard.press('Enter');
@@ -663,12 +668,11 @@ const flows = {
     for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
     const value = Number((await mood(app).getAttribute('aria-valuetext')).split(' ')[0]);
     await tabTo('Continue');
-    await page.keyboard.press('Enter');
+    await press();
     await app.chat().getByText('How was your energy?').waitFor();
     assert.ok(await inTurn());
-    await page.waitForTimeout(450);
     await tabTo('Skip');
-    await page.keyboard.press('Enter');
+    await press();
     await app.chat().getByText(question).waitFor();
     await app.shot('question');
     await app.input.focus();
@@ -676,9 +680,8 @@ const flows = {
     await page.keyboard.press('Enter');
     await app.chat().getByText('How did it feel when you came back inside?').waitFor();
     await page.getByRole('button', { name: 'Skip', exact: true }).focus();
-    await page.keyboard.press('Enter');
+    await press();
     await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
-    await page.waitForTimeout(450);
     assert.ok(await inTurn());
     await tabTo('Save');
     await page.keyboard.press('Enter');
