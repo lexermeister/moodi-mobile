@@ -12,9 +12,10 @@ import { MoodiLine, Reply, turnStyles, Typing } from './WaveTurn';
 const names = { mood: 'Mood check-in', practice: 'Practice', todo: 'To-do' };
 
 /** One turn of the chat that holds a check-in: its question, its controls, and one row while the person talks to Moodi. */
-export function WaveToolTurn({ message, visible, reduceMotion, onAnswer, onBreathe }: Pick<WaveToolProps, 'reduceMotion' | 'onAnswer' | 'onBreathe'> & {
+export function WaveToolTurn({ message, visible, reduceMotion, onAnswer, onBreathe, onReturnToChat }: Pick<WaveToolProps, 'reduceMotion' | 'onAnswer' | 'onBreathe'> & {
   message: WaveMessage;
   visible: boolean;
+  onReturnToChat: () => void;
 }) {
   const { chatTool, moodSession, practiceSession, todoAction, todoOccurrenceDate, waveConversation } = useMoodiPanel();
   const { turn, onStep } = useTurnFocus();
@@ -26,7 +27,7 @@ export function WaveToolTurn({ message, visible, reduceMotion, onAnswer, onBreat
   // The check-in itself arrives a moment after its turn, once the server has said it can be opened.
   const live = chatTool === message.id;
   const tool = live && kind === 'mood' && moodSession?.draft ?
-      <WaveMoodTool key={moodSession.draft.id} {...props} action={moodSession.action} draft={moodSession.draft} />
+      <WaveMoodTool key={moodSession.draft.id} {...props} action={moodSession.action} draft={moodSession.draft} onReturnToChat={onReturnToChat} />
     : live && kind === 'practice' && practiceSession ?
       <WavePracticeTool key={`${practiceSession.actionId}:${practiceSession.reminderDay?.local_date ?? ''}`} {...props}
         actionId={practiceSession.actionId} reminderDay={practiceSession.reminderDay} />

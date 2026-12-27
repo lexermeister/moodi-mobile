@@ -16,6 +16,7 @@ import { useToolLife, useSingleTaps, type WaveToolProps } from './useToolTurn';
 import { moodReceipt } from './waveReceipt';
 import { leftLine, moodLines, savedLine } from './waveTool';
 import { Draft, MoodiLine, PersonLine, Reply, turnStyles, Typing } from './WaveTurn';
+import { MoodCrisisPrompt } from './WaveCrisisSupport';
 
 const ANSWER_LENGTH = 750;
 
@@ -23,8 +24,9 @@ const ANSWER_LENGTH = 750;
  * The mood check-in as a conversation. Everything it knows and does comes from `useMoodCheckIn`, shared with the guided
  * screen. What was answered steps back into the chat's own bubbles, so only the open question has a control.
  */
-export function WaveMoodTool({ id, action, draft, active, reduceMotion, onStep, onAnswer }: WaveToolProps & {
+export function WaveMoodTool({ id, action, draft, active, reduceMotion, onStep, onAnswer, onReturnToChat }: WaveToolProps & {
   action: RatingAction; draft: RatingEntry;
+  onReturnToChat: () => void;
 }) {
   const { finishTool, waveConversation: { describeTool } } = useMoodiPanel();
   const tap = useSingleTaps();
@@ -35,7 +37,7 @@ export function WaveMoodTool({ id, action, draft, active, reduceMotion, onStep, 
   } });
   const { values, step, prepared, preparation, introduction, ratingPrompt, extraRatings, zone, busy, locked, error, missingMood, hasAnswers } = checkIn;
   const lines = moodLines(values, { introduction, prompt: ratingPrompt, ratings: extraRatings, step, timeZone: zone });
-  const untouched = !hasAnswers && step === 'mood';
+  const untouched = !hasAnswers && step === 'mood' && !checkIn.interruption;
 
   async function leave() {
     if (!untouched && !await checkIn.saveDraft()) return false;
@@ -45,9 +47,14 @@ export function WaveMoodTool({ id, action, draft, active, reduceMotion, onStep, 
   useToolLife(busy || !untouched, async () => !busy && await leave());
   const day = values.relevant_date;
   useEffect(() => { describeTool(id, { text: prepared ? ratingPrompt : '', title: 'Mood check-in', day }); }, [day, describeTool, id, prepared, ratingPrompt]);
-  const stage = prepared ? step : 'preparing';
+  const stage = checkIn.interruption ? 'support' : prepared ? step : 'preparing';
   const onStage = useEffectEvent(onStep);
   useEffect(() => { onStage(); }, [stage]);
+
+  if (checkIn.interruption) return <MoodiLine>
+    <MoodCrisisPrompt support={checkIn.interruption} onExit={onReturnToChat}
+      onContinue={checkIn.acknowledgeInterruption} continueLabel={checkIn.openingCrisis ? 'Continue check-in' : 'Review check-in'} />
+  </MoodiLine>;
 
   const later = <Reply quiet label={untouched ? 'Not now' : 'Finish later'} disabled={busy} onPress={tap(() => void leave())} />;
   if (!prepared) {
@@ -103,18 +110,18 @@ export function WaveMoodTool({ id, action, draft, active, reduceMotion, onStep, 
           {later}
         </View>
       </MoodiLine> : step === 'reflection' ? <FollowUp checkIn={checkIn} actionId={action.id} active={active} reduceMotion={reduceMotion}
-        onStep={onStep} onAnswer={onAnswer} tap={tap} problem={problem} later={later} />
+        onStep={onStep} onAnswer={onAnswer} tap={tap} problem={problem} later={later} onReturnToChat={onReturnToChat} />
       : <MoodiLine>
         <Text accessibilityLiveRegion="polite" style={turnStyles.text}>Does this look right?</Text>
         <Draft open draft={{ kind: 'mood', title: 'Mood check-in', day: values.relevant_date, lines: [
           { label: 'Mood', value: values.mood_label ?? `${values.mood_value}/10` },
           ...otherMeasures(values).map(measure => ({ label: measure.replace(/ \S+$/, ''), value: measure.replace(/^.* /, '') })),
         ] }}>
-          <MoodConversationSummary draft={draft} values={values} writer={checkIn.writer} locked={locked} allowAI={!checkIn.continueWithoutAI} />
+          <MoodConversationSummary draft={draft} values={values} locked={locked} review={checkIn.review} />
         </Draft>
         {problem}
         <View style={turnStyles.choices}>
-          <Reply primary label={busy ? 'Saving…' : checkIn.confirmAttempted ? 'Try saving again' : 'Save'} disabled={busy || missingMood}
+          <Reply primary label={busy ? 'Saving…' : checkIn.confirmAttempted ? 'Try saving again' : 'Save'} disabled={busy || missingMood || checkIn.review.pending}
             onPress={tap(() => void checkIn.finish(true))} />
           <Reply label="Edit ratings" disabled={locked} onPress={tap(() => checkIn.move('mood'))} />
           {later}
@@ -125,17 +132,18 @@ export function WaveMoodTool({ id, action, draft, active, reduceMotion, onStep, 
 }
 
 /** Moodi's own follow-up, answered in the message box. Mounted once per answer, so each one is asked for a single time. */
-function FollowUp({ checkIn, actionId, active, reduceMotion, onStep, onAnswer, tap, problem, later }: Pick<WaveToolProps,
+function FollowUp({ checkIn, actionId, active, reduceMotion, onStep, onAnswer, tap, problem, later, onReturnToChat }: Pick<WaveToolProps,
   'active' | 'reduceMotion' | 'onStep' | 'onAnswer'> & {
   checkIn: MoodCheckIn; actionId: string; tap: ReturnType<typeof useSingleTaps>; problem: React.ReactNode; later: React.ReactNode;
+  onReturnToChat: () => void;
 }) {
   const { values, entryId, writer, zone, locked, update, reviewFrom, manualReflection: manual } = checkIn;
   const [draft, setDraft] = useState(values.reflection_draft ?? '');
   const review = (next: typeof values) => reviewFrom('reflection', next);
-  const { question, pending, unavailable, complete, canAddNote, answers, saveFailed, ...reflection } = useMoodReflection({ actionId, entryId, writer,
+  const { support, question, pending, unavailable, complete, canAddNote, answers, saveFailed, ...reflection } = useMoodReflection({ actionId, entryId, writer,
     values, initial: checkIn.initialReflection, timeZone: zone, manual, locked, update, onReview: review });
   const asked = Boolean(question) || canAddNote;
-  const nothingLeft = complete || (manual && answers.length > 0);
+  const nothingLeft = !support && (complete || (manual && answers.length > 0));
 
   const latest = useRef({ write, send });
   function write(text: string) {
@@ -164,8 +172,16 @@ function FollowUp({ checkIn, actionId, active, reduceMotion, onStep, onAnswer, t
     onStep();
   });
   useEffect(() => { if (asked && active) onAsked(); }, [asked, active]);
+  const supportKind = support?.kind;
+  const onSupportShown = useEffectEvent(onStep);
+  useEffect(() => { if (supportKind && active) onSupportShown(); }, [supportKind, active]);
   const onNothingLeft = useEffectEvent(() => review({ ...values, reflection_draft: null }));
   useEffect(() => { if (nothingLeft) onNothingLeft(); }, [nothingLeft]);
+
+  if (support) return <MoodiLine>
+    <MoodCrisisPrompt support={support} onExit={onReturnToChat} continueLabel="Review check-in"
+      onContinue={() => { checkIn.acknowledgeReview(support); review(values); }} />
+  </MoodiLine>;
 
   if (pending || nothingLeft) return <MoodiLine>
     <Typing still={reduceMotion} />

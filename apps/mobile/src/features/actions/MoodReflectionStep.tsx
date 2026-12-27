@@ -10,6 +10,8 @@ import { MoodResponseDots } from './MoodPreparationCloud';
 import type { MoodReflection } from './moodReflectionDomain';
 import { MEASUREMENTS, type MoodDraftWriter } from './moodWizardDomain';
 import { useMoodReflection } from './useMoodReflection';
+import { MoodCrisisPrompt } from '../shell/WaveCrisisSupport';
+import type { CrisisSupport } from '../shell/crisisActions';
 
 function ReflectionWait({ startedAt, saving }: { startedAt?: string; saving: boolean }) {
   const [showDots, setShowDots] = useState(false);
@@ -39,13 +41,17 @@ type Props = {
   error: string | null;
   update: (patch: Partial<RatingEntryValues>) => void;
   onReview: (values: RatingEntryValues) => void;
+  onSupportExit: () => void;
+  supportExitLabel: string;
+  onReviewSupport: (support: CrisisSupport) => void;
 };
 
 export function MoodReflectionStep({
   actionId, entryId, writer, values, initial, timeZone, ratingPrompt, manual, locked, error, update, onReview,
+  onSupportExit, supportExitLabel, onReviewSupport,
 }: Props) {
   const reflection = useMoodReflection({ actionId, entryId, writer, values, initial, timeZone, manual, locked, update, onReview });
-  const { answers, question, pending, unavailable, complete, canAddNote, note, marked, reviewLabel } = reflection;
+  const { answers, support, question, pending, unavailable, complete, canAddNote, note, marked, reviewLabel } = reflection;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const followReply = useRef(true);
   const ratings = [
@@ -62,6 +68,11 @@ export function MoodReflectionStep({
     Keyboard.dismiss();
     reflection.review();
   }
+
+  if (support) return <ScrollView style={guidedStyles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <MoodCrisisPrompt support={support} onExit={onSupportExit} exitLabel={supportExitLabel}
+      onContinue={() => onReviewSupport(support)} continueLabel="Review check-in" />
+  </ScrollView>;
 
   return <>
     <ScrollView ref={scroll} style={guidedStyles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}

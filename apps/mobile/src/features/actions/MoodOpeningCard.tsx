@@ -7,9 +7,12 @@ import type { RatingEntry } from './actionTypes';
 import { prepareMoodEntry } from './actionsApi';
 import { formatMoodOpening, type MoodPreparation } from './moodPreparationDomain';
 import { MoodPreparationCloud } from './MoodPreparationCloud';
+import { moodCrisisSupport } from '../shell/crisisActions';
 
 export function useMoodPreparation(actionId: string, entry?: RatingEntry, enabled = true) {
-  const extendingQuestions = entry?.status === 'draft' && entry.ai_preparation?.status === 'ready' && entry.ai_preparation.prompt_version === 'v1';
+  const cached = entry?.ai_preparation;
+  const cachedSupport = moodCrisisSupport(cached?.support, cached?.opening?.introduction);
+  const extendingQuestions = entry?.status === 'draft' && cached?.status === 'ready' && cached.prompt_version === 'v1' && !cachedSupport;
   const [preparation, setPreparation] = useState<MoodPreparation | null | undefined>(extendingQuestions ? undefined : entry?.ai_preparation ?? undefined);
   const [retryCount, setRetryCount] = useState(0);
   const entryId = entry?.id;

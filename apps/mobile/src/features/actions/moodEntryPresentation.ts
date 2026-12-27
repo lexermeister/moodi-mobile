@@ -2,6 +2,7 @@ import type { RatingEntry, RatingEntryValues } from './actionTypes';
 import { otherMeasures } from './moodMeasures.ts';
 import { formatMoodOpening } from './moodPreparationDomain.ts';
 import { appNow } from '../demo/appClock.ts';
+import { moodCrisisSupport } from '../shell/crisisActions.ts';
 
 export function capturedEntryDate(entry: RatingEntry) {
   return new Date(Date.parse(entry.values.entry_time) + entry.values.timezone_offset_minutes * 60_000);
@@ -28,7 +29,8 @@ export function moodNoteDateLabel(entry: RatingEntry) {
 }
 
 export function savedMoodSummary({ ai_summary, values }: Pick<RatingEntry, 'ai_summary' | 'values'>) {
-  const summary = ai_summary?.status === 'ready' ? ai_summary.text.trim() : '';
+  const summary = ai_summary?.status === 'ready' && !moodCrisisSupport(ai_summary.support, ai_summary.text)
+    ? ai_summary.text.trim() : '';
   if (!summary) return null;
   const mood = values.mood_value == null ? values.mood_label : `${values.mood_value}/10`;
   const normalize = (value: string) => value.toLowerCase().replace(/\s+out of\s+/g, '/').replace(/[\s:]/g, '').replace(/[.!?]$/, '');

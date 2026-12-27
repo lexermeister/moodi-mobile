@@ -6,46 +6,57 @@ import type { MoodSummary, RatingEntry, RatingEntryValues } from './actionTypes'
 import { moodCheckInView } from './moodEntryPresentation';
 import { hasMoodSummaryContent, MOOD_SUMMARY_TIMEOUT_MS } from './moodReflectionDomain';
 import type { MoodDraftWriter } from './moodWizardDomain';
+import { moodCrisisSupport } from '../shell/crisisActions';
 
-type DraftProps = {
+type SummaryRequest = {
   draft: RatingEntry;
   values: RatingEntryValues;
   writer: MoodDraftWriter;
-  locked: boolean;
+  enabled: boolean;
   allowAI: boolean;
 };
 
-/** What the entry will say, before it is saved. The guided review and the chat both show this under the ratings. */
-export function MoodConversationSummary({ draft, values, writer, locked, allowAI }: DraftProps) {
+function summaryKey(values: RatingEntryValues) {
+  return JSON.stringify([values.feelings, values.custom_feeling, values.context, values.thoughts,
+    values.actions_taken, values.reflection_answers]);
+}
+
+/** Both check-ins wait for a safety result before they can confirm a review with written answers. */
+export function useMoodSummary({ draft, values, writer, enabled, allowAI }: SummaryRequest) {
   const { action_id: actionId, id: entryId } = draft;
-  const canGenerate = allowAI && hasMoodSummaryContent(values);
-  const [summary, setSummary] = useState<MoodSummary | null>();
+  const canCheck = enabled && hasMoodSummaryContent(values);
+  const key = summaryKey(values);
+  const cached = key === summaryKey(draft.values) && draft.ai_summary?.status === 'ready' ? draft.ai_summary : undefined;
+  const [result, setResult] = useState<{ key: string; summary: MoodSummary | null }>();
+  const summary = result?.key === key ? result.summary : cached;
   const [requestCount, setRequestCount] = useState(0);
 
   useEffect(() => {
-    if (!canGenerate) return;
+    if (!canCheck || cached) return;
 
     const controller = new AbortController();
+    const receive = (summary: MoodSummary | null) => setResult({ key, summary });
     let poll: ReturnType<typeof setTimeout> | undefined;
     const deadline = setTimeout(() => {
       controller.abort();
-      setSummary(null);
+      receive(null);
     }, MOOD_SUMMARY_TIMEOUT_MS);
 
     async function request(revision: number, retry: boolean) {
-      const entry = await prepareMoodSummary(actionId, entryId, revision, controller.signal, retry);
+      const entry = await prepareMoodSummary(actionId, entryId, revision, controller.signal, retry, !allowAI);
       if (controller.signal.aborted) return;
-      setSummary(entry.ai_summary ?? null);
-      if (entry.ai_summary?.status === 'pending') {
+      const received = entry.ai_summary ?? null;
+      if (allowAI && received?.status === 'pending') {
         poll = setTimeout(() => { void request(revision, false).catch(failed); }, 1200);
       } else {
         clearTimeout(deadline);
+        receive(received?.status === 'pending' ? null : received);
       }
     }
 
     function failed() {
       clearTimeout(deadline);
-      if (!controller.signal.aborted) setSummary(null);
+      if (!controller.signal.aborted) receive(null);
     }
 
     void writer.save(values).then(revision => {
@@ -59,11 +70,24 @@ export function MoodConversationSummary({ draft, values, writer, locked, allowAI
       clearTimeout(poll);
       clearTimeout(deadline);
     };
-  }, [actionId, canGenerate, entryId, requestCount, values, writer]);
+  }, [actionId, allowAI, cached, canCheck, entryId, key, requestCount, values, writer]);
 
-  const pending = canGenerate && (summary === undefined || summary?.status === 'pending');
-  const { summary: text, note } = moodCheckInView({ ...draft, values, ai_summary: canGenerate ? summary : null });
-  const canRetry = canGenerate && !pending && summary?.status !== 'ready';
+  const pending = canCheck && summary === undefined;
+  const support = summary?.status === 'ready' ? moodCrisisSupport(summary.support, summary.text) : null;
+  return {
+    key, pending, support,
+    summary: allowAI && !support ? summary : null,
+    canRetry: canCheck && allowAI && !pending && summary?.status !== 'ready',
+    retry() { setResult(undefined); setRequestCount(count => count + 1); },
+  };
+}
+
+/** What the entry will say, before it is saved. */
+export function MoodConversationSummary({ draft, values, locked, review }: {
+  draft: RatingEntry; values: RatingEntryValues; locked: boolean; review: ReturnType<typeof useMoodSummary>;
+}) {
+  const { pending, canRetry } = review;
+  const { summary: text, note } = moodCheckInView({ ...draft, values, ai_summary: review.summary });
 
   return <>{text ? <View style={styles.summary}>
     <Text accessibilityRole="header" style={styles.label}>Check-in summary</Text>
@@ -71,10 +95,7 @@ export function MoodConversationSummary({ draft, values, writer, locked, allowAI
     {pending ? <Text accessibilityLiveRegion="polite" style={styles.status}>Summarizing your answers…</Text> : null}
     {canRetry ? <Text accessibilityLiveRegion="polite" style={styles.status}>Moodi couldn’t summarize your answers, so these are your own words.</Text> : null}
     {canRetry ?
-      <Pressable accessibilityRole="button" disabled={locked} onPress={() => {
-        setSummary(undefined);
-        setRequestCount(count => count + 1);
-      }} style={styles.retry}>
+      <Pressable accessibilityRole="button" disabled={locked} onPress={review.retry} style={styles.retry}>
         <Text style={styles.retryText}>Retry summary</Text>
       </Pressable> : null}
   </View> : null}

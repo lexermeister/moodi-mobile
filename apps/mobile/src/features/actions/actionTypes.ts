@@ -1,3 +1,4 @@
+import { isCrisisSupport, type CrisisSupport } from '../shell/crisisActions.ts';
 import type { ActionSchedule } from './actionSchedule';
 import { MAX_REFLECTION_QUESTIONS, isMoodReflection, isMoodReflectionAnswer, type MoodReflection, type MoodReflectionAnswer } from './moodReflectionDomain.ts';
 import { isMoodPreparation, type MoodPreparation } from './moodPreparationDomain.ts';
@@ -172,7 +173,7 @@ export type RatingEntryRevision = {
 
 export type MoodSummary =
   | { status: 'pending' | 'unavailable'; text: null }
-  | { status: 'ready'; text: string };
+  | { status: 'ready'; text: string; support?: CrisisSupport | null };
 
 export type RatingEntry = {
   ai_preparation?: MoodPreparation | null;
@@ -385,7 +386,7 @@ function isRatingEntryValues(value: unknown): value is RatingEntryValues {
 function isMoodSummary(value: unknown): value is MoodSummary {
   if (!isObject(value)) return false;
   return value.status === 'ready'
-    ? typeof value.text === 'string' && value.text.trim().length > 0
+    ? typeof value.text === 'string' && value.text.trim().length > 0 && (value.support == null || isCrisisSupport(value.support))
     : (value.status === 'pending' || value.status === 'unavailable') && value.text === null;
 }
 

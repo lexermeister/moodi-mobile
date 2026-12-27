@@ -1,4 +1,5 @@
 import type { RatingEntryValues } from './actionTypes';
+import { isCrisisSupport, moodCrisisSupport, type CrisisSupport } from '../shell/crisisActions.ts';
 
 export const MAX_REFLECTION_QUESTIONS = 5;
 export const MOOD_SUMMARY_TIMEOUT_MS = 46_000;
@@ -18,6 +19,7 @@ export type MoodReflection = {
   generation_id: string;
   started_at: string;
   reply: MoodReflectionReply | null;
+  support?: CrisisSupport | null;
 };
 
 export function isMoodReflectionAnswer(value: unknown): value is MoodReflectionAnswer {
@@ -32,6 +34,7 @@ export function isMoodReflection(value: unknown): value is MoodReflection {
   if (!value || typeof value !== 'object') return false;
   const reflection = value as Record<string, unknown>;
   if (typeof reflection.generation_id !== 'string' || typeof reflection.started_at !== 'string') return false;
+  if (reflection.support != null && !isCrisisSupport(reflection.support)) return false;
   if (reflection.status === 'pending' || reflection.status === 'unavailable') return reflection.reply === null;
   if (reflection.status !== 'ready' || !reflection.reply || typeof reflection.reply !== 'object') return false;
   const reply = reflection.reply as Record<string, unknown>;
@@ -57,7 +60,8 @@ export function captureReflectionDraft(values: RatingEntryValues, reflection?: M
   const next = { ...values, reflection_draft: null };
   const previous = values.reflection_answers ?? [];
   if (!answer || previous.length >= MAX_REFLECTION_QUESTIONS) return next;
-  const question = reflection?.reply?.kind === 'question' ? reflection.reply.text : null;
+  const question = reflection?.reply?.kind === 'question' && !moodCrisisSupport(reflection.support, reflection.reply.text)
+    ? reflection.reply.text : null;
   return { ...next, reflection_answers: [...previous, {
     question_id: question ? reflection!.generation_id : null,
     question,
