@@ -1,17 +1,15 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { EntrySheet } from '@/ui/EntrySheet';
 import { typography } from '@/ui/components';
+import { Disclosure } from '@/ui/Disclosure';
 import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
 import type { RatingEntry } from './actionTypes';
-import { entryOffsetLabel, entryTimeLabel, savedMoodFeelings, savedMoodNotes, savedMoodSummary } from './moodEntryPresentation';
+import { entryOffsetLabel, entryTimeLabel, moodCheckInView } from './moodEntryPresentation';
+import { otherMeasures } from './moodMeasures';
 
 function Score({ value }: { value: number }) {
   return <Text style={styles.score}>{value}<Text style={styles.scoreOutOf}>/10</Text></Text>;
-}
-
-function DetailRow({ label, value }: { label: string; value: string }) {
-  return <View style={styles.detailRow}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
 }
 
 function SavedReflection({ label, text }: { label: string; text: string }) {
@@ -24,8 +22,8 @@ function SavedReflection({ label, text }: { label: string; text: string }) {
 export function MoodEntryDetail({ entry, onClose }: { entry: RatingEntry; onClose: () => void }) {
   const values = entry.values;
   const zone = entryOffsetLabel(entry);
-  const summary = savedMoodSummary(entry);
-  const feelings = savedMoodFeelings(values);
+  const { summary, note, conversation } = moodCheckInView(entry);
+  const others = otherMeasures(values).join(' · ');
   return <EntrySheet title="Mood check-in" doneLabel="Done viewing mood entry" onClose={onClose}>
     <View style={styles.detailCard}>
       <View style={styles.moodHeader}><View style={styles.moodIcon}><MoodiWave color={theme.colors.accent} width={22} /></View>
@@ -34,16 +32,18 @@ export function MoodEntryDetail({ entry, onClose }: { entry: RatingEntry; onClos
           : values.mood_label ? <Text style={styles.moodLabel}>{values.mood_label}</Text> : null}
       </View>
       <View style={styles.dateRow}><Text style={styles.dateText}>{entryTimeLabel(entry)}</Text>
-        {zone ? <Text style={styles.zoneText}>{zone}</Text> : null}</View>
+        {zone ? <Text style={styles.quiet}>{zone}</Text> : null}
+        {others ? <Text style={styles.quiet}>{others}</Text> : null}</View>
       {summary ? <SavedReflection label="Check-in summary" text={summary} /> : null}
-      {savedMoodNotes(values).map(({ label, text }, index) =>
-        <SavedReflection key={index} label={label} text={text} />)}
-      {values.session_note?.trim() ? <SavedReflection label="For your next session" text={values.session_note} /> : null}
-      {feelings ? <DetailRow label="Feelings" value={feelings} /> : null}
-      {values.feeling_intensity != null ? <DetailRow label="Feeling intensity" value={`${values.feeling_intensity} / 10`} /> : null}
-      {values.energy_value != null ? <DetailRow label="Energy" value={`${values.energy_value} / 10`} /> : null}
-      {values.motivation_value != null ? <DetailRow label="Motivation" value={`${values.motivation_value} / 10`} /> : null}
-      {values.sleep_quality_value != null ? <DetailRow label="Sleep quality" value={`${values.sleep_quality_value} / 10`} /> : null}
+      {note ? <SavedReflection label="Your note for next session" text={note} /> : null}
+      {conversation.length ? <View style={styles.conversation}>
+        <Disclosure label="View conversation">
+          {conversation.map(({ label, text }, index) => <View key={index} style={styles.turn}>
+            <Text style={typography.secondary}>{label}</Text>
+            <Text selectable style={typography.body}>{text}</Text>
+          </View>)}
+        </Disclosure>
+      </View> : null}
     </View>
   </EntrySheet>;
 }
@@ -57,10 +57,8 @@ const styles = StyleSheet.create({
   moodLabel: { ...typography.card, color: theme.colors.accent, flexShrink: 1, textAlign: 'right' },
   dateRow: { borderTopWidth: 1, borderTopColor: theme.colors.line, paddingVertical: theme.spacing.small, gap: theme.spacing.tiny },
   dateText: { ...typography.secondary, color: theme.colors.ink, fontWeight: '600' },
-  zoneText: typography.caption,
-  detailRow: { borderTopWidth: 1, borderTopColor: theme.colors.line, flexDirection: 'row', flexWrap: 'wrap',
-    columnGap: theme.spacing.compact, rowGap: theme.spacing.tiny, paddingVertical: theme.spacing.small },
+  quiet: typography.caption,
   reflectionRow: { borderTopWidth: 1, borderTopColor: theme.colors.line, paddingVertical: theme.spacing.small, gap: theme.spacing.tiny },
-  detailLabel: { ...typography.secondary, flexGrow: 1 },
-  detailValue: { ...typography.card, flexShrink: 1 },
+  conversation: { borderTopWidth: 1, borderTopColor: theme.colors.line, paddingTop: theme.spacing.tiny },
+  turn: { gap: theme.spacing.tiny, paddingVertical: theme.spacing.tiny },
 });

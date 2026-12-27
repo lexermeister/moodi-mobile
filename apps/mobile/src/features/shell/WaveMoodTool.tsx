@@ -5,7 +5,7 @@ import { theme } from '@/ui/theme';
 import type { RatingAction, RatingEntry } from '../actions/actionTypes';
 import { MoodConversationSummary } from '../actions/MoodConversationSummary';
 import { otherMeasures } from '../actions/moodMeasures';
-import { captureReflectionDraft, hasMoodSummaryContent } from '../actions/moodReflectionDomain';
+import { captureReflectionDraft } from '../actions/moodReflectionDomain';
 import { MoodScale } from '../actions/MoodScale';
 import { calendarDateValue } from '../journey/upcomingSessionDateTime';
 import { appNow } from '../demo/appClock';
@@ -107,10 +107,8 @@ export function WaveMoodTool({ id, action, draft, active, reduceMotion, onStep, 
         <Draft open draft={{ kind: 'mood', title: 'Mood check-in', day: values.relevant_date, lines: [
           { label: 'Mood', value: values.mood_label ?? `${values.mood_value}/10` },
           ...otherMeasures(values).map(measure => ({ label: measure.replace(/ \S+$/, ''), value: measure.replace(/^.* /, '') })),
-          ...(values.session_note ? [{ label: 'For your next session', value: values.session_note }] : []),
         ] }}>
-          {hasMoodSummaryContent(values) ? <MoodConversationSummary actionId={action.id} entryId={checkIn.entryId} values={values}
-            writer={checkIn.writer} locked={locked} allowAI={!checkIn.continueWithoutAI} showRatings={false} /> : null}
+          <MoodConversationSummary draft={draft} values={values} writer={checkIn.writer} locked={locked} allowAI={!checkIn.continueWithoutAI} />
         </Draft>
         {problem}
         <View style={turnStyles.choices}>
@@ -132,10 +130,10 @@ function FollowUp({ checkIn, actionId, active, reduceMotion, onStep, onAnswer, t
   const { waveConversation: { draft, setDraft } } = useMoodiPanel();
   const { values, entryId, writer, zone, locked, update, reviewFrom, manualReflection: manual } = checkIn;
   const review = (next: typeof values) => { setDraft(''); reviewFrom('reflection', next); };
-  const { question, pending, unavailable, proposed, complete, canAddNote, answers, saveFailed, ...reflection } = useMoodReflection({ actionId, entryId, writer,
+  const { question, pending, unavailable, complete, canAddNote, answers, saveFailed, ...reflection } = useMoodReflection({ actionId, entryId, writer,
     values, initial: checkIn.initialReflection, timeZone: zone, manual, locked, update, onReview: review });
   const asked = Boolean(question) || canAddNote;
-  const nothingLeft = (complete && !proposed) || (manual && answers.length > 0);
+  const nothingLeft = complete || (manual && answers.length > 0);
 
   const latest = useRef({ write, send });
   function write(text: string) {
@@ -172,21 +170,14 @@ function FollowUp({ checkIn, actionId, active, reduceMotion, onStep, onAnswer, t
   </MoodiLine>;
   return <MoodiLine>
     <Text accessibilityLiveRegion="polite" style={turnStyles.text}>
-      {question ?? (proposed ? 'Want to bring this to your next session?'
-        : unavailable ? saveFailed ? 'I couldn’t save your check-in, so I can’t reply yet.' : 'I couldn’t think of a reply. Your answers are still here.'
+      {question ?? (unavailable ? saveFailed ? 'I couldn’t save your check-in, so I can’t reply yet.' : 'I couldn’t think of a reply. Your answers are still here.'
         : 'Anything you’d like to add?')}
     </Text>
-    {proposed ? <View style={turnStyles.draft}><Text style={turnStyles.draftValue}>{proposed}</Text></View> : null}
     {problem}
     <View style={turnStyles.choices}>
-      {proposed ? <>
-        <Reply primary label="Bring it" disabled={locked} onPress={tap(() => review({ ...values, reflection_draft: null, session_note: proposed }))} />
-        <Reply label="Leave it out" disabled={locked} onPress={tap(() => review({ ...values, reflection_draft: null, session_note: null }))} />
-      </> : <>
-        {unavailable ? <Reply primary label="Try again" disabled={locked} onPress={tap(reflection.retry)} /> : null}
-        <Reply quiet={!unavailable} label={unavailable || values.reflection_draft?.trim() ? 'Review' : 'Skip'} disabled={locked}
-          onPress={tap(reflection.review)} />
-      </>}
+      {unavailable ? <Reply primary label="Try again" disabled={locked} onPress={tap(reflection.retry)} /> : null}
+      <Reply quiet={!unavailable} label={unavailable || values.reflection_draft?.trim() ? 'Review' : 'Skip'} disabled={locked}
+        onPress={tap(reflection.review)} />
       {later}
     </View>
   </MoodiLine>;

@@ -45,8 +45,7 @@ export function MoodReflectionStep({
   actionId, entryId, writer, values, initial, timeZone, ratingPrompt, manual, locked, error, update, onReview,
 }: Props) {
   const reflection = useMoodReflection({ actionId, entryId, writer, values, initial, timeZone, manual, locked, update, onReview });
-  const { answers, question, pending, unavailable, proposed, complete, canAddNote, note, marked, reviewLabel } = reflection;
-  const [editingNote, setEditingNote] = useState(false);
+  const { answers, question, pending, unavailable, complete, canAddNote, note, marked, reviewLabel } = reflection;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const followReply = useRef(true);
   const ratings = [
@@ -111,18 +110,6 @@ export function MoodReflectionStep({
             <Text style={styles.sendText}>Send</Text>
           </Pressable> : null}
       </View> : null}
-      {proposed ? <View style={styles.note}>
-        <View style={styles.noteHeader}>
-          <Text style={styles.noteLabel}>For your next session</Text>
-          {!editingNote ? <Pressable accessibilityRole="button" accessibilityLabel="Edit session note"
-            disabled={locked} onPress={() => setEditingNote(true)} style={styles.link}>
-            <Text style={styles.linkText}>Edit</Text>
-          </Pressable> : null}
-        </View>
-        {!editingNote ? <Text style={styles.answerText}>{note}</Text> :
-          <TextInput value={note ?? ''} accessibilityLabel="Session note" multiline maxLength={750}
-            editable={!locked} style={styles.input} onChangeText={reflection.editNote} />}
-      </View> : null}
       {note?.trim() ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: marked, disabled: locked }}
         disabled={locked} onPress={reflection.toggleNote} style={styles.mark}>
         <Text style={styles.check}>{marked ? '✓' : '○'}</Text>
@@ -158,9 +145,6 @@ const styles = StyleSheet.create({
   send: { minWidth: 62, minHeight: theme.control.target, paddingHorizontal: 10, borderRadius: 11, backgroundColor: theme.colors.panelAccent, alignItems: 'center', justifyContent: 'center' },
   sendText: { color: theme.colors.panelInk, ...theme.type.label },
   closing: { color: theme.colors.panelText, ...theme.type.body },
-  note: { padding: 13, borderRadius: 14, backgroundColor: theme.colors.panelSurface, borderWidth: 1, borderColor: theme.colors.panelLine, gap: 5 },
-  noteHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  noteLabel: { color: theme.colors.panelAccent, ...theme.type.label },
   mark: { flexDirection: 'row', alignItems: 'center', gap: 9, alignSelf: 'flex-start', minHeight: 44 },
   markLabel: { flexShrink: 1 },
   check: { color: theme.colors.panelAccent, fontSize: 19 },

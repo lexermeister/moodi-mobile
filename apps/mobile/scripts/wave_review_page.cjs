@@ -8,6 +8,37 @@ const zone = 'America/New_York';
 const shots = process.env.MOODI_REVIEW_SCREENSHOTS;
 const only = process.env.MOODI_REVIEW_ONLY;
 
+// The longer conversation the fixture holds with whoever opens with its first answer. The first question is the check-in's own.
+const dinner = {
+  summary: 'An unhurried dinner with old friends lifted your mood. You want to keep your phone away again next time.',
+  questions: ['Dinner with old friends sounds good. What felt different about that evening?',
+    'Nobody rushing sounds welcome. What did you notice about yourself during it?',
+    'What from today would you like to remember?'],
+  answers: ['Dinner with old friends. It really lifted my mood.', 'We cooked together and nobody rushed, which is rare.',
+    'I put my phone away for once and I want to do that again.', 'That I can relax when the phone stays in my bag.'],
+};
+const ownWords = 'Moodi couldn’t summarize your answers, so these are your own words.';
+
+/** A saved check-in in Journey: one summary, and the questions and answers only once someone asks for them. */
+async function savedCheckIn(page, { summary, questions, answers }, shot = async () => {}) {
+  // The chat it was opened from is still on the page behind it.
+  const sheet = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Done viewing mood entry', exact: true }) });
+  const text = value => sheet.getByText(value, { exact: true });
+  await sheet.getByRole('heading', { name: 'Check-in summary', exact: true }).waitFor();
+  await text(summary).waitFor();
+  const toggle = sheet.getByRole('button', { name: 'View conversation', exact: true });
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  for (const line of [...questions, ...answers]) assert.equal(await text(line).count(), 0, `Closed at first: ${line}`);
+  await page.waitForTimeout(350);
+  await shot('saved');
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+  for (const line of [...questions, ...answers]) await text(line).waitFor();
+  assert.doesNotMatch(await sheet.innerText(), /\{\{|\}\}/, 'A stored date never shows as code');
+  await text(answers.at(-1)).scrollIntoViewIfNeeded();
+  await shot('saved-open');
+}
+
 async function open(browser, name, { seed, width = 390, height = 844, unavailable = false, slowStart = false, clock = false, ...options } = {}) {
   const phone = width < 500;
   const context = await browser.newContext({ viewport: { width, height }, isMobile: phone, hasTouch: phone, locale: 'en-US',
@@ -129,4 +160,4 @@ async function run(label, flows) {
   try { await Promise.all([worker(), worker(), worker(), worker()]); } finally { await browser.close(); }
 }
 
-module.exports = { open, run: (label, flows) => run(label, flows).catch(error => { console.error(error); process.exitCode = 1; }), origin, zone };
+module.exports = { dinner, ownWords, savedCheckIn, open, run: (label, flows) => run(label, flows).catch(error => { console.error(error); process.exitCode = 1; }), origin, zone };

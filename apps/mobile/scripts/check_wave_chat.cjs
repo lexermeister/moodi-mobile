@@ -3,6 +3,49 @@
 const assert = require('node:assert/strict');
 const { open, run, origin, zone } = require('./wave_review_page.cjs');
 
+// The same fresh entry on both screen sizes. Archiving is an internal run transition, not a message.
+function archiveFlow(name, size) {
+  return async browser => {
+    const app = await open(browser, name, { ...size, seed: { actions: ['mood'] }, clock: true });
+    const { page, button, input } = app;
+    await app.launch();
+    await button('Record my mood').waitFor();
+    const suggestions = await app.suggestions();
+    assert.equal(await app.chat().count(), 0);
+    await app.shot('fresh');
+    const firstRun = page.waitForRequest(request => request.method() === 'POST' && /\/wave\/[0-9a-f-]+$/.test(request.url()));
+    await app.say('I would like to record a session, slowly');
+    await page.getByRole('status', { name: 'Moodi is replying' }).waitFor();
+    await button('Minimize Moodi').click();
+    await page.waitForResponse(response => /\/wave\/[0-9a-f-]+$/.test(response.url()));
+    await page.clock.runFor(1000);
+    assert.equal(await button('Start recording').count(), 0);
+    await button('Ask Moodi').click();
+    await app.chat().getByRole('button', { name: 'Record a session' }).waitFor();
+    await app.shot('destination');
+    await input.fill('Not sent yet');
+    await page.clock.fastForward('05:01');
+    await app.chat().waitFor({ state: 'detached' });
+    await button('Record my mood').waitFor();
+    assert.equal(await input.inputValue(), 'Not sent yet');
+    assert.deepEqual(await app.suggestions(), suggestions, 'Fresh suggestions return, including current actions');
+    assert.equal(await page.getByText(/I archived our last chat|I would like to record a session, slowly/).count(), 0);
+    await app.fits('archived'); await app.shot('archived');
+
+    // Sending preserved words really starts a clean run without old history.
+    const freshRun = page.waitForRequest(request => request.method() === 'POST' && /\/wave\/[0-9a-f-]+$/.test(request.url()));
+    await page.clock.setSystemTime(new Date());
+    await input.press('Enter');
+    await app.answered();
+    const request = await freshRun;
+    assert.notEqual(request.url(), (await firstRun).url());
+    assert.deepEqual(request.postDataJSON().history, []);
+    assert.equal(request.postDataJSON().sequence, 1);
+    assert.equal(request.postDataJSON().message, 'Not sent yet');
+    return app;
+  };
+}
+
 const flows = {
   // Nothing waiting: one suggestion, stable tools, consent before recording, and a dismissal order that never skips a layer.
   async empty(browser) {
@@ -168,7 +211,7 @@ const flows = {
     assert.equal(await page.getByText(/words you would use/).count(), 0);
     await app.fits('journey'); await app.shot('journey');
     await button(/^Mood check-in, 5 out of 10/).click();
-    await page.getByText('4 / 10', { exact: true }).waitFor();
+    await page.getByRole('dialog').getByText('Energy 4/10', { exact: true }).waitFor();
     await app.shot('mood-detail');
     return app;
   },
@@ -962,28 +1005,8 @@ const flows = {
     return app;
   },
 
-  // The chat archives when idle, keeps unsent words, and a reply never opens a screen after Moodi was closed.
-  async archive(browser) {
-    const app = await open(browser, 'archive', { seed: { actions: ['mood'] }, clock: true });
-    const { page, button, input } = app;
-    await app.launch();
-    await app.say('I would like to record a session, slowly');
-    await page.getByRole('status', { name: 'Moodi is replying' }).waitFor();
-    await button('Minimize Moodi').click();
-    await page.waitForResponse(response => /\/wave\/[0-9a-f-]+$/.test(response.url()));
-    await page.clock.runFor(1000);
-    assert.equal(await button('Start recording').count(), 0);
-    await button('Ask Moodi').click();
-    await app.chat().getByRole('button', { name: 'Record a session' }).waitFor();
-    await app.shot('destination');
-    await input.fill('Not sent yet');
-    await page.clock.fastForward('05:01');
-    await page.getByText(/I archived our last chat/).waitFor();
-    await button('Record my mood').waitFor();
-    assert.equal(await input.inputValue(), 'Not sent yet');
-    await app.fits('archived'); await app.shot('archived');
-    return app;
-  },
+  archive: archiveFlow('archive', { width: 390, height: 844 }),
+  archiveDesktop: archiveFlow('archive-desktop', { width: 1280, height: 900 }),
 
   // Two guests never share a chat, an action or a suggestion. Desktop puts the cursor in the composer.
   async isolation(browser) {

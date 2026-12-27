@@ -36,8 +36,7 @@ export function WaveChat({ conversation, tools, toolsOpen, setToolsOpen, toolsBu
   const [answer, setAnswer] = useState<WaveAnswer | null>(null);
   const toolMessage = conversation.messages.find(message => message.tool);
   const talking = conversation.messages.length > 0 || conversation.busy;
-  const history = talking || conversation.archived;
-  const inPanel = history || toolsOpen || Boolean(update) || Boolean(notice);
+  const inPanel = talking || toolsOpen || Boolean(update) || Boolean(notice);
 
   async function send(turn: WaveTurn) {
     if (conversation.busy) return;
@@ -54,10 +53,10 @@ export function WaveChat({ conversation, tools, toolsOpen, setToolsOpen, toolsBu
   // A shadow decides whether a native view is a real parent. This one and the composer change theirs when the panel appears,
   // so both stay real with `collapsable`. Otherwise the text field moves, and the keyboard closes on the first message.
   return <View collapsable={false} pointerEvents={inPanel ? 'auto' : 'box-none'}
-    style={[styles.surface, inPanel && styles.panel, history && !toolsOpen && !update && !notice && styles.panelToEdge, hidden && styles.hidden]}>
-    {update && !toolsOpen ? <View style={[styles.update, history && styles.updateAbove]}>{update}</View> : null}
+    style={[styles.surface, inPanel && styles.panel, talking && !toolsOpen && !update && !notice && styles.panelToEdge, hidden && styles.hidden]}>
+    {update && !toolsOpen ? <View style={[styles.update, talking && styles.updateAbove]}>{update}</View> : null}
     {notice && !toolsOpen ? <Text accessibilityRole="alert" aria-live="assertive" style={styles.notice}>{notice}</Text> : null}
-    {history ? <WaveMessages conversation={conversation} reduceMotion={reduceMotion} hidden={toolsOpen || hidden}
+    {talking ? <WaveMessages conversation={conversation} reduceMotion={reduceMotion} hidden={toolsOpen || hidden}
       tool={toolMessage ? <WaveToolTurn key={toolMessage.id} message={toolMessage} reduceMotion={reduceMotion} onAnswer={setAnswer}
         onBreathe={onBreathe} /> : null}
       onTurn={turn => void send(turn)} onRetry={() => void retry()}

@@ -116,7 +116,10 @@ async function check(browser, scenario = 'ordinary') {
         assert.equal(await page.getByText('History check 26?', { exact: true }).count(), 1);
         await inspector.getByText(/log_wave_mood\(\)/).waitFor();
         await page.clock.fastForward('05:01');
-        await page.getByText(/I archived our last chat/).waitFor();
+        await page.getByRole('log', { name: 'Chat with Moodi' }).waitFor({ state: 'detached' });
+        await page.getByRole('group', { name: 'Suggestions' }).waitFor();
+        assert.equal(await page.getByText(/I archived our last chat/).count(), 0);
+        await page.getByRole('textbox', { name: 'Message Moodi' }).waitFor();
         assert.equal(await page.getByText('History check 26?', { exact: true }).count(), 0);
         await page.clock.setSystemTime(new Date());
         const freshRun = page.waitForRequest(request =>

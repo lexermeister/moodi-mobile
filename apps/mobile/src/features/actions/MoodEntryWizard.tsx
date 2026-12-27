@@ -10,7 +10,7 @@ import { contextualMoodQuestionText, formatMoodOpening, moodQuestionText, type M
 import { MoodScale } from './MoodScale';
 import { MoodConversationSummary } from './MoodConversationSummary';
 import { MoodReflectionStep } from './MoodReflectionStep';
-import { captureReflectionDraft, hasMoodSummaryContent } from './moodReflectionDomain';
+import { captureReflectionDraft } from './moodReflectionDomain';
 import { capturedDate, useMoodCheckIn } from './useMoodCheckIn';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { GuidedActionFooter, GuidedActionNavigation, GuidedActionProgress, guidedStyles } from './GuidedActionUI';
@@ -136,10 +136,7 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
         })}
         {!adaptive && values.feeling_intensity != null
           ? reviewItem('Feeling intensity', `${values.feeling_intensity} / 10`) : null}
-        {adaptive || (hasMoodSummaryContent(values) && !continueWithoutAI) ? <MoodConversationSummary
-          actionId={action.id} entryId={entryId} values={values} writer={writer} locked={locked}
-          allowAI={!continueWithoutAI} /> : null}
-        {values.session_note ? reviewItem('For your next session', values.session_note) : null}
+        <MoodConversationSummary draft={draft} values={values} writer={writer} locked={locked} allowAI={!continueWithoutAI} />
       </View> : null}
       {error ? <><Text accessibilityRole="alert" style={styles.error}>{error}</Text>
         {!confirmAttempted ? button('Retry saving draft', () => void saveDraft(), true, busy) : null}</> : null}
