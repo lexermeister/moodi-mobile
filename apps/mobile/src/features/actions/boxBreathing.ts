@@ -37,6 +37,22 @@ export function breathAt(ms: number): { side: BreathSide; progress: number; roun
   return { side, progress: spent / SIDE_MS, round: Math.floor(time / ROUND_MS) };
 }
 
+/**
+ * The side the box is on, counted from the first breath: -1 while settling in, and `rounds * 4` once the last round is over.
+ * The sound follows this, so it begins exactly as the box and the ball do.
+ */
+export function phaseAt(ms: number, total: number): number {
+  'worklet';
+  return Math.max(-1, Math.min(total / SIDE_MS, Math.floor(ms / SIDE_MS)));
+}
+export type BreathSound = 'in' | 'hold' | 'out';
+/** What is heard as a phase begins. Resting is silent, and so is everything around the breaths. */
+export function breathSound(phase: number, total: number, gentle: boolean): BreathSound | null {
+  if (phase < 0 || phase * SIDE_MS >= total) return null;
+  const side = phase % 4 as BreathSide;
+  return side === 0 ? 'in' : side === 2 ? 'out' : gentle ? null : 'hold';
+}
+
 /** What to prefill in the log. The person still reviews and saves it. */
 export function breathResult(ms: number, rounds: number, agreedMinutes: number | null) {
   const completed = ms >= rounds * ROUND_MS;

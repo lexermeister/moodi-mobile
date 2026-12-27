@@ -12,8 +12,11 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { Button, IconButton } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from '../recordings/recordingEnvironment';
-import { ballAt, blobPath, BOX_ROOM, boxAngle, boxGeometry, breathAt, breathLabel, breathResult, CLOSING_MS, cueAt, fullness,
+import { ballAt, blobPath, BOX_ROOM, boxAngle, boxGeometry, breathAt, breathLabel, breathResult, CLOSING_MS, cueAt, fullness, phaseAt,
   progressDots, ROUND_MS, SETTLE_MS, SIDE_MS, type BoxGeometry, type BreathResult, type BreathSide } from './boxBreathing';
+import { BreathSoundToggle, useBreathSound } from './BreathSoundToggle';
+import { breathSpeaker, closeBreathSpeaker, openBreathSpeaker } from './breathSpeaker';
+import { createBreathVoice } from './breathVoice';
 
 export type BreathingGuide = {
   rounds: number; agreedMinutes: number | null;
@@ -31,7 +34,11 @@ const WORDS_ROOM = 104;
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 /** Box breathing, full screen. The box turns a quarter with each breath, and the ball rolls inside it and swells. */
-export function BreatheWithMoodi({ rounds, agreedMinutes, gentle, onFinish, onClose, reduceMotion }: BreathingGuide & { reduceMotion: boolean }) {
+export function BreatheWithMoodi({ rounds, agreedMinutes, gentle, onFinish, onClose, reduceMotion, recording }: BreathingGuide & {
+  reduceMotion: boolean;
+  /** A session is being recorded, so the guide keeps silent and leaves the phone's audio alone. */
+  recording: boolean;
+}) {
   const insets = useSafeAreaInsets();
   const total = rounds * ROUND_MS;
   const [screen, measureScreen] = useSize();
@@ -46,6 +53,8 @@ export function BreatheWithMoodi({ rounds, agreedMinutes, gentle, onFinish, onCl
   const root = useRef<ComponentRef<typeof View>>(null);
   const finished = useRef(false);
   const scene: Scene = { clock, life, total, still: reduceMotion };
+  const audible = useBreathSound() && !recording;
+  const [voice] = useState(() => createBreathVoice(breathSpeaker, { total, gentle, on: audible }));
 
   useFrameCallback(({ timeSincePreviousFrame }) => {
     // A long gap means the screen was hidden. Carry on from the same breath instead of skipping ahead.
@@ -58,6 +67,10 @@ export function BreatheWithMoodi({ rounds, agreedMinutes, gentle, onFinish, onCl
     if (finished.current) return;
     running.set(!next);
     setPaused(next);
+    if (next) { voice.pause(); return; }
+    // A phone takes the sound away while it is locked. Resume is a press, so it can be asked for again.
+    if (audible) openBreathSpeaker();
+    voice.resume();
   }
   function finish(ms: number) {
     if (finished.current) return;
@@ -75,6 +88,10 @@ export function BreatheWithMoodi({ rounds, agreedMinutes, gentle, onFinish, onCl
   useAnimatedReaction(() => cueAt(clock.get(), total).cue, (next, previous) => {
     if (next !== previous) scheduleOnRN(setCue, next);
   });
+  function enter(phase: number) { voice.enter(phase); }
+  useAnimatedReaction(() => phaseAt(clock.get(), total), (next, previous) => {
+    if (next !== previous) scheduleOnRN(enter, next);
+  });
   useAnimatedReaction(() => clock.get() >= total + CLOSING_MS, (over, before) => {
     if (over && !before) scheduleOnRN(onClose);
   });
@@ -83,9 +100,16 @@ export function BreatheWithMoodi({ rounds, agreedMinutes, gentle, onFinish, onCl
       if (state === 'active' || finished.current) return;
       running.set(false);
       setPaused(true);
+      voice.pause();
     });
     return () => subscription.remove();
-  }, [running]);
+  }, [running, voice]);
+  useEffect(() => {
+    voice.setOn(audible);
+    if (audible) openBreathSpeaker();
+  }, [audible, voice]);
+  // However the guide goes away, its sound goes first.
+  useEffect(() => closeBreathSpeaker, []);
   useEffect(() => {
     void activateKeepAwakeAsync(KEEP_AWAKE).catch(() => undefined);
     return () => { void Promise.resolve(deactivateKeepAwake(KEEP_AWAKE)).catch(() => undefined); };
@@ -123,7 +147,7 @@ export function BreatheWithMoodi({ rounds, agreedMinutes, gentle, onFinish, onCl
             {Array.from({ length: progressDots(rounds) }, (_, index) =>
               <Dot key={index} index={index} count={progressDots(rounds)} scene={scene} />)}
           </View>
-          <View style={styles.headerEnd} />
+          <View style={styles.headerEnd}>{recording ? null : <BreathSoundToggle guiding />}</View>
         </View>
         <View style={styles.stage} onLayout={measureStage}>
           {box ? <BreathingBox box={box} scene={scene} /> : null}

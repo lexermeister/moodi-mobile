@@ -1,4 +1,5 @@
-import type { PracticeAttempt, PracticeAttemptData, PracticeCandidate, PracticeSettings } from './practiceTypes';
+import type { BreathResult } from './boxBreathing';
+import type { PracticeAttempt, PracticeAttemptData, PracticeCandidate, PracticeSettings, PracticeStep } from './practiceTypes';
 import { outcomeLabels } from './activityFlowDomain.ts';
 import { appNow } from '../demo/appClock.ts';
 
@@ -68,18 +69,27 @@ export function practiceDuration({ outcome, actual_minutes: minutes, timer_used:
   const skipped = outcome === 'skipped';
   return { length: reported ?? (skipped ? null : measured), timer: reported || skipped ? measured : null };
 }
-/** What the saved entry and the review both say about a practice. */
+/**
+ * A practice stores tension, from 0 fully relaxed to 10 extremely tense. People give and read the opposite, from 0 very
+ * tense to 10 very relaxed, so a higher score is better, as it is for mood. This turns either one into the other.
+ */
+export function flipTension(rating: number | null): number | null {
+  return rating === null ? null : 10 - rating;
+}
+/** What the saved entry and the review both say about a practice. The ratings are how relaxed the person felt. */
 export function practiceSummary(data: Pick<PracticeAttemptData, 'relevant_date' | 'outcome' | 'actual_minutes' |
   'tension_before' | 'tension_after' | 'before_rating_retrospective' | 'notes' | 'timer_used' | 'timer_elapsed_seconds'>) {
   const { length, timer } = practiceDuration(data);
-  const rating = (label: 'Before' | 'After', value: number | null, recalled: boolean) => ({ label, value,
-    caption: recalled ? 'Recalled' : null,
-    spoken: `Tension ${label.toLowerCase()}, ${value === null ? 'not rated' : `${value} out of 10`}${recalled ? ', recalled afterward' : ''}` });
+  const rating = (label: 'Before' | 'After', tension: number | null, recalled: boolean) => {
+    const value = flipTension(tension);
+    return { label, value, caption: recalled ? 'Recalled' : null,
+      spoken: `${label}, ${value === null ? 'not rated' : `relaxed ${value} out of 10`}${recalled ? ', recalled afterward' : ''}` };
+  };
   return {
     date: practiceDateLabel(data.relevant_date),
     result: [data.outcome ? outcomeLabels[data.outcome] : 'Not reported', length].filter(Boolean).join(' · '),
     timer: timer && `Timer: ${timer}`,
-    tension: [rating('Before', data.tension_before, data.before_rating_retrospective && data.tension_before !== null),
+    feeling: [rating('Before', data.tension_before, data.before_rating_retrospective && data.tension_before !== null),
       rating('After', data.tension_after, false)],
     notes: data.notes?.trim() || null,
   };
@@ -89,6 +99,36 @@ export function newPracticeData(now = appNow()): PracticeAttemptData {
   return { status: 'draft', relevant_date: date, outcome: null, actual_minutes: null,
     tension_before: null, tension_after: null, before_rating_retrospective: true, notes: null,
     timer_elapsed_seconds: 0, timer_used: false, timer_pause_count: 0, current_step: 'choice' };
+}
+
+/** Asked in the moment, in the same words on both screens. `afterward` is for a draft that was left and opened again. */
+export const feelingQuestions = { before: 'Before we start, how do you feel?', now: 'How do you feel now?', afterward: 'How did you feel afterward?' } as const;
+type TensionRatings = Pick<PracticeAttemptData, 'tension_before' | 'tension_after'>;
+/** A breath Moodi just guided, ready to check. `before` was rated as it began, or is null when that was skipped. */
+export function breathedData(data: PracticeAttemptData, { outcome, minutes, seconds }: BreathResult, before: number | null): PracticeAttemptData {
+  return { ...data, outcome, actual_minutes: minutes, timer_used: true, timer_elapsed_seconds: seconds, timer_pause_count: 0,
+    tension_before: before, tension_after: null, before_rating_retrospective: before === null, current_step: 'tension' };
+}
+/**
+ * Moodi guided this breath, so before was asked in its own time and only after is left. Any other practice is
+ * remembered, and so is a correction: both ratings are then asked together, as looking back.
+ */
+export function ratesAfterOnly(data: PracticeAttemptData, breathing: boolean): boolean {
+  return breathing && data.status === 'draft' && data.timer_used && (data.tension_before === null || !data.before_rating_retrospective);
+}
+/** What is asked once a practice is over, in order. After a guided breath the feeling comes first, while it is there. */
+export function practiceSteps(data: PracticeAttemptData, breathing: boolean): PracticeStep[] {
+  if (ratesAfterOnly(data, breathing)) return ['tension', 'outcome', 'notes', 'review'];
+  const nothingToRate = data.outcome === 'skipped' && data.tension_before === null && data.tension_after === null;
+  return nothingToRate ? ['outcome', 'notes', 'review'] : ['outcome', 'tension', 'notes', 'review'];
+}
+/** Ratings given afterward. One from before the practice keeps that standing only while it is as `stored`. */
+export function rateTension(data: PracticeAttemptData, ratings: Partial<TensionRatings>, stored: PracticeAttemptData | null): PracticeAttemptData {
+  const next = { ...data, ...ratings };
+  if (ratings.tension_before === undefined) return next;
+  const asGiven = stored !== null && !stored.before_rating_retrospective && ratings.tension_before !== null &&
+    ratings.tension_before === stored.tension_before;
+  return { ...next, before_rating_retrospective: !asGiven };
 }
 
 export function cleanPracticeData(data: PracticeAttemptData): PracticeAttemptData {
