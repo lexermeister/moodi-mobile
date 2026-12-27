@@ -278,3 +278,42 @@ and switching between two invited accounts and a guest with no cross-account dat
 unauthenticated API calls fail closed and a failed upload does not fall back to the shared
 backend. The browser fixture and JS bundle checks do not prove the native cookie transport,
 OTP delivery, account isolation or file operations on device.
+
+### Native Maya demo (opt-in development build)
+
+Use a separate checkout or worktree and an isolated fictional guest workspace,
+not the standalone local recordings store or a private account. Expo's
+development runtime loads its own dotenv modules, so a normal checkout's
+`.env.local` may override command-line values. Keep that file unchanged.
+
+From the demo checkout's `apps/mobile`, create its own `.env.local`:
+
+```dotenv
+EXPO_PUBLIC_API_URL=https://moodi-workspaces-production.up.railway.app
+EXPO_PUBLIC_WORKSPACES=1
+EXPO_PUBLIC_PRIVATE_ACCESS=0
+EXPO_PUBLIC_NATIVE_DEMO_CONTROLS=1
+EXPO_PUBLIC_AGENT_INSPECTOR=0
+EXPO_PUBLIC_DEMO_TRANSCRIPTS=1
+```
+
+Then run:
+
+```sh
+npm ci
+npx expo start --dev-client --lan --port 8083
+```
+
+Open the new Metro URL on the device and tap **Demo** in the header. Load Maya's
+sample session, confirm actions, deliver the next scheduled reminder inside the
+app, simulate the remainder of the week, and prepare/share the reviewed report.
+No native push is sent for the simulated reminder. This is fictional data only.
+For the same welcome screen and invitation entry as the web app, set
+`EXPO_PUBLIC_PRIVATE_ACCESS=1` along with the existing project's
+`EXPO_PUBLIC_SUPABASE_URL` and **publishable** `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+Do not embed a server credential. Demo controls and fictional therapist plan
+sharing remain guest-only; native uses the device share sheet and checks the
+reviewer's decision when returning to the app. The execution inspector remains web-only.
+To return to regular local development, stop this port 8083 Metro process and
+open the regular Metro server (8081 on the Mac used for local testing).
+No production configuration or private account data is changed.

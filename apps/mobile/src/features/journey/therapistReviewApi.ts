@@ -1,4 +1,5 @@
-import { moodiFetch } from '../demo/workspaceSession';
+import { moodiFetch, workspaceApiUrl } from '../demo/workspaceSession';
+import { therapistReviewUrl } from './therapistReviewDomain';
 
 export type TherapistReview = {
   status: 'ready' | 'pending' | 'approved' | 'rejected' | 'expired' | 'revoked' | 'changed';
@@ -37,7 +38,9 @@ async function updateReview(recordingId: string, method: 'POST' | 'DELETE', payl
 }
 
 export async function createTherapistLink(recordingId: string, review: TherapistReview): Promise<SharedLink> {
-  return updateReview(recordingId, 'POST', { version: review.version, link_id: review.link_id });
+  const result = await updateReview(recordingId, 'POST', { version: review.version, link_id: review.link_id });
+  return { review: result.review, url: therapistReviewUrl(result.url, workspaceApiUrl(),
+    typeof location === 'undefined' ? undefined : location.origin) };
 }
 
 export async function revokeTherapistLink(recordingId: string, linkId: string): Promise<TherapistReview> {

@@ -14,6 +14,13 @@ export function rememberPushInstallation(id: string | undefined) {
 }
 let opening: Promise<boolean> | undefined;
 const closingListeners = new Set<() => void>();
+const writeListeners = new Set<() => void>();
+
+/** Notify demo controls only after a successful guest write. */
+export function watchWorkspaceWrites(listener: () => void) {
+  writeListeners.add(listener);
+  return () => { writeListeners.delete(listener); };
+}
 
 export function privateEntryEnabled() { return process.env.EXPO_PUBLIC_PRIVATE_ACCESS === '1'; }
 export function isPrivateSession() { return !!account; }
@@ -157,6 +164,9 @@ export async function moodiFetch(input: RequestInfo | URL, init?: RequestInit): 
   if (result.headers.get('X-Moodi-Workspace-Changed') === '1') {
     void leaveWorkspace();
     throw new Error('Your workspace changed. Reopening Moodi.');
+  }
+  if (result.ok && init?.method && init.method.toUpperCase() !== 'GET') {
+    writeListeners.forEach(listener => listener());
   }
   return result;
 }
