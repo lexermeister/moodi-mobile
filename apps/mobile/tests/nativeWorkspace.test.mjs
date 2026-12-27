@@ -159,3 +159,65 @@ test('native guest demo reads the current cycle, advances time and simulates the
     setAppClockOffset(0);
   }
 });
+
+test('Start over rotates the guest workspace without reloading the app or closing the account gate', async () => {
+  const session = await import('../src/features/demo/workspaceSession.native.ts?restart');
+  const nextId = '00000000-0000-0000-0000-000000000002';
+  const nextToken = 'b'.repeat(43);
+  const nextCookie = `__Host-moodi-workspace=${nextToken}; Path=/; Secure; HttpOnly; SameSite=Lax`;
+  const oldFetch = globalThis.fetch;
+  const oldReloaded = globalThis.reloaded;
+  globalThis.reloaded = false;
+  let finishOldPoll;
+  let phase = 'initial';
+  let remounts = 0, closes = 0;
+  const stop = session.subscribeWorkspaceRestart(() => { remounts += 1; });
+  const stopClose = session.subscribeWorkspaceClosing(() => { closes += 1; });
+  globalThis.fetch = async (url, init) => {
+    if (url === root + '/api/demo/session' && init.method === 'POST') {
+      if (phase === 'initial') {
+        assert.equal(init.headers.has('Cookie'), false);
+        return Response.json({ workspace_id: id }, { headers: { 'Set-Cookie': cookie } });
+      }
+      assert.equal(init.headers.get('Cookie'), '__Host-moodi-workspace=' + nextToken);
+      assert.equal(init.headers.has('Authorization'), false);
+      return Response.json({ workspace_id: nextId }, { headers: { 'Set-Cookie': nextCookie } });
+    }
+    if (url === root + '/api/demo/data') {
+      assert.equal(init.method, 'DELETE');
+      assert.equal(init.headers.get('X-Moodi-Workspace'), id);
+      phase = 'reset';
+      return new Response(null, { status: 204, headers: { 'Set-Cookie': nextCookie } });
+    }
+    if (url === root + '/api/old-poll') return new Promise(resolve => { finishOldPoll = resolve; });
+    assert.equal(init.headers.get('X-Moodi-Workspace'), phase === 'initial' ? id : nextId);
+    assert.equal(init.headers.get('Cookie'), '__Host-moodi-workspace=' + (phase === 'initial' ? token : nextToken));
+    return new Response(null, { status: 204 });
+  };
+  try {
+    await session.openWorkspaceSession();
+    const oldPoll = session.moodiFetch('/api/old-poll');
+    const stale = assert.rejects(oldPoll, /workspace changed/);
+    session.setStartingOver(true);
+    await assert.rejects(session.moodiFetch('/api/actions'), /Restarting/);
+    assert.equal((await session.moodiFetch('/api/demo/data', { method: 'DELETE' })).status, 204);
+    // Old local recordings and notes still have their original storage scope during cleanup.
+    assert.equal(session.workspaceStorageKey('recordings'), 'recordings.' + id);
+    finishOldPoll(new Response(null, { status: 401, headers: { 'X-Moodi-Workspace-Changed': '1' } }));
+    await stale;
+    assert.equal(globalThis.reloaded, false);
+    session.finishWorkspaceReset();
+    assert.equal(remounts, 1);
+    assert.equal(session.getWorkspaceRestartVersion(), 1);
+    assert.equal(closes, 0);
+    assert.equal(globalThis.reloaded, false);
+    await session.openWorkspaceSession();
+    assert.equal(session.workspaceStorageKey('recordings'), 'recordings.' + nextId);
+    assert.equal((await session.moodiFetch('/api/actions')).status, 204);
+    assert.equal(session.continuingDemo(), true);
+  } finally {
+    stop(); stopClose();
+    globalThis.fetch = oldFetch;
+    globalThis.reloaded = oldReloaded;
+  }
+});
