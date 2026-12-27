@@ -361,8 +361,18 @@ async function readReport(app, link) {
   assert.deepEqual([period_start, period_end, { ...facts, time_zone: zone }], [brief.period_start, brief.period_end, brief.facts]);
   assert.doesNotMatch(JSON.stringify(facts), new RegExp(zone), 'The presenter’s own time zone is not shown, so it is not sent');
   // Both pages show the same points, word for word.
-  for (const point of sections.flatMap(section => section.points)) {
+  for (const point of sections.flatMap(section => section.points).filter(text => text !== 'There isn’t enough information to summarize mood for this period.')) {
     for (const shown of [app.page, report]) assert.ok(await shown.getByText(point, { exact: true }).count(), point);
+  }
+  const labels = ['Where we left off', 'What has been done', 'Key insights', 'Further discussion needed'];
+  for (const shown of [app.page, report]) {
+    const order = await shown.getByRole('heading').evaluateAll((nodes, expected) => nodes.map(node => node.textContent)
+      .filter(text => expected.includes(text)), labels);
+    assert.deepEqual(order, labels);
+  }
+  const details = report.getByLabel('Recorded outcomes for Ask which deadline comes first');
+  if (await details.count()) {
+    assert.equal(await details.locator('..').getAttribute('open'), null, 'Shared action detail starts folded');
   }
   assert.equal(await report.getByRole('textbox').count(), 0);
   return { context, report, sections, words: await answer.text() + await report.locator('body').innerText() };
@@ -562,7 +572,15 @@ const flows = {
     await page.getByText(`Range ${Math.min(...scores)}–${Math.max(...scores)} / 10`).waitFor();
     await page.getByText('Completed · 2', { exact: true }).waitFor();
     await page.getByText('Stopped early · 1', { exact: true }).waitFor();
-    await page.getByText('Sent one question, no apology. The report comes first and the slides can wait.').waitFor();
+    const rawOutcome = 'Sent one question, no apology. The report comes first and the slides can wait.';
+    assert.equal(await page.getByText(rawOutcome, { exact: true }).count(), 0, 'Completed action details start folded');
+    await page.getByText('You asked your manager which deadline comes first. You reported that the report comes first and the slides can wait.', { exact: true }).waitFor();
+    const detail = button('Recorded outcomes for Ask which deadline comes first');
+    await detail.click();
+    await page.getByText(rawOutcome, { exact: true }).waitFor();
+    await app.shot('brief-action-expanded');
+    await detail.click();
+    assert.equal(await page.getByText(rawOutcome, { exact: true }).count(), 0);
     // True of the presenter's own check-in, which came after the session began.
     assert.equal(await page.getByText(/First-day ratings were entered after/).count(), first ? 0 : 1);
     await app.shot('brief');
@@ -682,9 +700,9 @@ const flows = {
 
     // Editing the report leaves the link on the earlier version, so the app says so and replaces it.
     await button('Edit summary').click();
-    await page.getByLabel('What to discuss, point 3', { exact: true }).fill(question);
+    await page.getByLabel('Further discussion needed, point 3', { exact: true }).fill(question);
     await button('Save changes').click();
-    await page.getByLabel('What to discuss, point 3', { exact: true }).waitFor({ state: 'detached' });
+    await page.getByLabel('Further discussion needed, point 3', { exact: true }).waitFor({ state: 'detached' });
     await page.getByText(question, { exact: true }).waitFor();
     await button('Share with therapist').click();
     await page.getByText('Your active link shows an earlier version of this report.', { exact: true }).waitFor();

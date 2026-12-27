@@ -6,7 +6,7 @@ import { Button, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { SummaryPoint } from '../recordings/SessionInsightsEditor';
 import { SessionReviewLayout } from './SessionReviewLayout';
-import { briefHeadings, briefSectionPoints, generatedBriefPoints, MAX_BRIEF_SECTION_POINTS,
+import { briefHeadings, briefSectionPoints, generatedBriefPoints, MAX_BRIEF_SECTION_POINTS, NO_MOOD_INSIGHT,
   type BriefEdits, type PreSessionBrief } from './preSessionBrief';
 
 type Point = { text: string; removed: boolean };
@@ -19,7 +19,7 @@ export function PreSessionInsightsEditor({ brief, periodLabel, suggestedDiscussi
   onSave: (edits: BriefEdits, signal: AbortSignal) => Promise<void>;
 }) {
   const [startingPoints] = useState(() => brief.sections.map(section =>
-    briefSectionPoints(brief, section).map(text => ({ text, removed: false }))));
+    briefSectionPoints(brief, section).filter(text => text !== NO_MOOD_INSIGHT).map(text => ({ text, removed: false }))));
   const [sections, setSections] = useState(startingPoints);
   const [focus, setFocus] = useState<string>();
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +55,8 @@ export function PreSessionInsightsEditor({ brief, periodLabel, suggestedDiscussi
         setError('Enter text for each point, or remove the empty point.');
         return;
       }
+      if (section.key === 'mood' && !points.length && brief.reviewed_sections?.mood === undefined &&
+          generatedBriefPoints(section).every(text => text === NO_MOOD_INSIGHT)) continue;
       if (JSON.stringify(points) !== JSON.stringify(generatedBriefPoints(section))) edits[section.key] = points;
     }
 
@@ -92,6 +94,10 @@ export function PreSessionInsightsEditor({ brief, periodLabel, suggestedDiscussi
           </View>
           <View style={styles.groups}>
             {brief.sections.map((section, index) => {
+              // New reports contain no separate mood narrative; the charts are factual and not editable.
+              // Old reviewed mood prose remains editable and appears inside Key insights.
+              if (section.key === 'mood' && !sections[index].length && brief.reviewed_sections?.mood === undefined &&
+                  generatedBriefPoints(section).every(text => text === NO_MOOD_INSIGHT)) return null;
               const heading = briefHeadings[section.key];
               const points = sections[index];
               const canAdd = points.filter(point => !point.removed).length < (section.key === 'last_session' ? 3 : MAX_BRIEF_SECTION_POINTS);

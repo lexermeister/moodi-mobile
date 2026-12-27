@@ -4,13 +4,13 @@ import { ActionIcon, type ActionKind } from '@/ui/ActionIcon';
 import { Button, typography } from '@/ui/components';
 import { Disclosure } from '@/ui/Disclosure';
 import { theme } from '@/ui/theme';
-import { briefHeadings, briefSectionPoints, type PreSessionBrief } from './preSessionBrief';
+import { briefHeadings, briefSectionPoints, keyInsightPoints, priorityInsightPoints, type PreSessionBrief } from './preSessionBrief';
 import { briefPeriodLabel } from './preSessionPeriod';
 import { coverageNotes, metricNames, outcomeCounts, outcomeNames, plotRatings, ratingDetails, reportDayLabel,
   type ActionFacts, type MetricSeries } from './preSessionFacts';
 
 const { colors, radius, spacing, type } = theme;
-const reportOrder = ['mood', 'since_last_session', 'last_session', 'carry_forward'] as const;
+
 const actionIcons: Record<ActionFacts['kind'], ActionKind> = {
   record_mood: 'mood',
   do_enjoyable_or_meaningful_activity: 'activity',
@@ -29,6 +29,7 @@ export function PreSessionReport({ brief, title, editLabel, onEdit }: {
 }) {
   const period = briefPeriodLabel(brief.period_start, brief.period_end);
   const facts = brief.facts;
+  const priority = priorityInsightPoints(brief);
 
   return <View style={styles.report}>
     <View style={styles.masthead}>
@@ -38,23 +39,33 @@ export function PreSessionReport({ brief, title, editLabel, onEdit }: {
       </View>
       {onEdit ? <Button variant="tertiary" label="Edit summary" accessibilityLabel={editLabel} onPress={onEdit} /> : null}
     </View>
-    {reportOrder.map(key => {
-      const section = brief.sections.find(section => section.key === key);
-      if (!section) return null;
-      const points = briefSectionPoints(brief, section);
-      const hasEvidence = facts && (key === 'mood' || key === 'since_last_session');
-      if (!points.length && !hasEvidence) return null;
-      return <View key={key} style={[styles.section, key === 'carry_forward' && styles.discussion]}>
-        <Text accessibilityRole="header" style={typography.heading}>{briefHeadings[key]}</Text>
-        {key === 'mood' && facts ? <MoodEvidence brief={brief} facts={facts} /> : null}
-        {key === 'since_last_session' && facts ? facts.actions.length
-          ? <View>{facts.actions.map((action, index) => <ActionRow key={index} action={action} divided={index > 0} />)}</View>
-          : <Text style={typography.secondary}>No agreed actions in this report.</Text> : null}
-        {key === 'last_session' && brief.session_date
-          ? <Text style={typography.secondary}>Previous session · {briefPeriodLabel(brief.session_date, brief.session_date)}</Text> : null}
-        <ReportPoints points={points} bulleted={key === 'last_session' || points.length > 1} />
-      </View>;
-    })}
+    {priority.length ? <View style={[styles.section, styles.priority]}>
+      <Text accessibilityRole="header" style={typography.heading}>Important for this session</Text>
+      <ReportPoints points={priority} bulleted />
+    </View> : null}
+    {brief.sections.filter(section => section.key === 'last_session' && briefSectionPoints(brief, section).length > 0).map(section =>
+      <View key={section.key} style={styles.section}>
+        <Text accessibilityRole="header" style={typography.heading}>{briefHeadings.last_session}</Text>
+        {brief.session_date ? <Text style={typography.secondary}>Previous session · {briefPeriodLabel(brief.session_date, brief.session_date)}</Text> : null}
+        <ReportPoints points={briefSectionPoints(brief, section)} bulleted />
+      </View>)}
+    {facts ? <View style={styles.section}>
+      <Text accessibilityRole="header" style={typography.heading}>What has been done</Text>
+      <MoodEvidence brief={brief} facts={facts} />
+      <Text accessibilityRole="header" style={typography.card}>Agreed actions</Text>
+      {facts.actions.length
+        ? <View>{facts.actions.map((action, index) => <ActionRow key={index} action={action} divided={index > 0} />)}</View>
+        : <Text style={typography.secondary}>No agreed actions in this report.</Text>}
+    </View> : null}
+    {keyInsightPoints(brief).length ? <View style={styles.section}>
+      <Text accessibilityRole="header" style={typography.heading}>{briefHeadings.since_last_session}</Text>
+      <ReportPoints points={keyInsightPoints(brief)} bulleted />
+    </View> : null}
+    {brief.sections.filter(section => section.key === 'carry_forward' && briefSectionPoints(brief, section).length > 0).map(section =>
+      <View key={section.key} style={[styles.section, styles.discussion]}>
+        <Text accessibilityRole="header" style={typography.heading}>{briefHeadings.carry_forward}</Text>
+        <ReportPoints points={briefSectionPoints(brief, section)} bulleted={briefSectionPoints(brief, section).length > 1} />
+      </View>)}
   </View>;
 }
 
@@ -70,9 +81,15 @@ function ReportPoints({ points, bulleted }: { points: string[]; bulleted: boolea
 }
 
 function ActionRow({ action, divided }: { action: ActionFacts; divided: boolean }) {
-  const single = action.records.length === 1 ? action.records[0] : undefined;
+  const single = action.records.length === 1;
   const scheduleLabel = action.schedule === 'unknown' ? 'Schedule unknown'
     : action.schedule === 'unscheduled' ? 'No set schedule' : null;
+  const status = <View style={styles.pills}>
+    {outcomeCounts(action).map(({ outcome, count }) =>
+      <OutcomePill key={outcome} outcome={outcome} count={single ? undefined : count} />)}
+    {action.in_progress ? <Text style={styles.neutralPill}>In progress</Text> : null}
+    {!action.records.length && !action.in_progress ? <Text style={typography.secondary}>No outcome recorded</Text> : null}
+  </View>;
   return <View style={[styles.action, divided && styles.divider]}>
     <View style={styles.actionHeading}>
       <ActionIcon kind={actionIcons[action.kind]} round />
@@ -81,19 +98,12 @@ function ActionRow({ action, divided }: { action: ActionFacts; divided: boolean 
         {scheduleLabel ? <Text style={typography.caption}>{scheduleLabel}</Text> : null}
       </View>
     </View>
-    {single ? <OutcomeDetail record={single} /> : null}
-    {!single || action.in_progress ? <View style={styles.pills}>
-      {single ? null : outcomeCounts(action).map(({ outcome, count }) =>
-        <OutcomePill key={outcome} outcome={outcome} count={count} />)}
-      {action.in_progress ? <Text style={styles.neutralPill}>In progress</Text> : null}
-      {!action.records.length && !action.in_progress ? <Text style={typography.secondary}>No outcome recorded</Text> : null}
-    </View> : null}
-    {action.records.length > 1 ? <Disclosure label="Recorded outcomes"
+    {action.records.length ? <Disclosure label="Recorded outcomes" summary={status}
       accessibilityLabel={`Recorded outcomes for ${action.title}`}>
       {action.records.map((record, index) => <View key={index} style={styles.detailRow}>
         <OutcomeDetail record={record} />
       </View>)}
-    </Disclosure> : null}
+    </Disclosure> : status}
   </View>;
 }
 
@@ -197,12 +207,13 @@ const styles = StyleSheet.create({
   mastheadTitle: { flexGrow: 1, flexShrink: 1, flexBasis: 142, gap: spacing.tiny },
   section: { padding: spacing.medium, gap: spacing.compact, borderTopWidth: 1, borderColor: colors.line },
   discussion: { backgroundColor: colors.soft },
+  priority: { backgroundColor: colors.errorSurface },
   list: { gap: spacing.small },
   bulletRow: { flexDirection: 'row', gap: spacing.small },
   bullet: { ...typography.body, color: colors.accent },
   copy: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
-  action: { gap: spacing.small, paddingVertical: spacing.compact },
+  action: { gap: spacing.tiny, paddingVertical: spacing.small },
   actionHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.small },
   divider: { borderTopWidth: 1, borderColor: colors.line },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.tiny },
