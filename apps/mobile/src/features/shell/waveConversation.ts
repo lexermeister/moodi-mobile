@@ -33,7 +33,7 @@ export type WaveDraft = {
 };
 export type WaveDestination = 'recording' | 'review' | 'brief' | 'reminders' | ActionKind;
 
-export type WaveCrisis = { kind: 'self_harm' | 'urgent_self_harm'; acknowledgment: string };
+export type WaveCrisis = { kind: 'self_harm' | 'urgent_self_harm'; acknowledgment: string; question?: string | null };
 
 export type WaveReply = {
   message: string;

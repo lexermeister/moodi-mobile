@@ -61,6 +61,7 @@ const flows = {
     assert.equal(await app.button('Log mood').count(), 0);
     assert.equal(await app.button('Save').count(), 0);
     assert.equal(await card.count(), 1);
+    assert.equal(await app.chat().getByText('Is there someone nearby who can stay with you right now?').count(), 0);
     await app.fits('crisis'); await app.shot('urgent');
     // Never click or invoke the real emergency dialer. The exact tel target is
     // covered by crisisActions.test.mjs with a fake callback.
@@ -105,7 +106,13 @@ const flows = {
     assert.equal(await app.button('Log mood').count(), 0);
     assert.equal(await app.button('Save').count(), 0);
     assert.equal((await app.api(`/actions/${ids.mood}/entries`)).entries.length, 0);
+    await app.chat().getByText('Is there someone nearby who can stay with you right now?').waitFor();
     await app.fits('repeated-crisis'); await app.shot('repeated');
+    await app.say('Yes');
+    await app.chat().getByText('Please ask that person to stay with you while you get help.').waitFor();
+    assert.equal(await card.count(), 1);
+    assert.equal(await app.button('Save').count(), 0);
+    assert.equal((await app.api(`/actions/${ids.mood}/entries`)).entries.length, 0);
     return app;
   },
   // Nothing waiting: one suggestion, stable tools, consent before recording, and a dismissal order that never skips a layer.

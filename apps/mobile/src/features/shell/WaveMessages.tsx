@@ -110,6 +110,8 @@ export function WaveMessages({ conversation, reduceMotion, hidden, tool, ...hand
             {message.receipt ? <Receipt receipt={message.receipt} onOpen={handlers.onReceipt} /> : null}
             {/* Next to the buttons that save it, also when something else was just saved. */}
             {message === latestSupport ? <WaveCrisisSupport /> : null}
+            {message === latestSupport && !message.receipt && message.support?.question
+              ? <Text accessibilityLiveRegion="polite" style={turnStyles.text}>{message.support.question}</Text> : null}
             {!message.support && message.draft ? <Draft draft={message.draft} open={message === last} /> : null}
             {message === last && !busy && !message.support ? <Replies message={message} {...handlers} /> : null}
           </MoodiLine>}
