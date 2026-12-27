@@ -65,7 +65,7 @@ export function WaveChat({ conversation, tools, toolsOpen, setToolsOpen, toolsBu
     {notice && !toolsOpen ? <Text accessibilityRole="alert" aria-live="assertive" style={styles.notice}>{notice}</Text> : null}
     {talking ? <WaveMessages conversation={conversation} reduceMotion={reduceMotion} hidden={toolsOpen || hidden} crisisNow={crisisNow}
       tool={toolMessage ? <WaveToolTurn key={toolMessage.id} message={toolMessage} reduceMotion={reduceMotion} onAnswer={setAnswer}
-        visible={toolVisible} onBreathe={onBreathe} /> : null}
+        visible={toolVisible} onBreathe={onBreathe} onReturnToChat={onReturnToChat} /> : null}
       onTurn={turn => void send(turn)} onRetry={() => void retry()}
       onOpen={(destination, words, id, reminder) => void tools.openDestination(destination, id, reminder, words)} onReceipt={tools.openReceipt} /> : null}
     {toolsOpen ? <WaveToolsMenu tools={tools} canRecord={canRecord} onRecord={onRecord} /> : null}

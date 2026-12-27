@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Keyboard } from 'react-native';
 import { useCheckInTrace } from '../agent/inspectSession';
-import { confirmRatingEntry, listRatingEntries, prepareMoodSummary, saveRatingEntryDraft } from './actionsApi';
+import { confirmRatingEntry, listRatingEntries, saveRatingEntryDraft } from './actionsApi';
 import type { RatingAction, RatingEntry, RatingEntryValues } from './actionTypes';
 import { useMoodPreparation } from './MoodOpeningCard';
 import { moodRatingQuestion } from './moodPreparationDomain';
-import { hasMoodSummaryContent, moodReflectionKey, MOOD_SUMMARY_TIMEOUT_MS } from './moodReflectionDomain';
+import { moodReflectionKey } from './moodReflectionDomain';
+import { useMoodSummary } from './MoodConversationSummary';
 import { cleanMoodValues, MEASUREMENTS, MoodDraftWriter, moodSteps, skipMoodStep, type MoodStep } from './moodWizardDomain';
 import { dayKeyAtCapturedOffset } from './ratingDomain';
+import { moodCrisisSupport, type CrisisSupport } from '../shell/crisisActions';
 
 /** The captured time as a UTC date, so its parts read as they did on the person's own clock. */
 export function capturedDate(values: RatingEntryValues) {
@@ -55,6 +57,18 @@ export function useMoodCheckIn({ action, draft, onClose }: {
   const stepIndex = steps.indexOf(step);
   const reflectionKey = moodReflectionKey(values);
   const initialReflection = reflectionKey === moodReflectionKey(draft.values) ? draft.ai_reflection : null;
+  const [acknowledgedOpening, setAcknowledgedOpening] = useState<string>();
+  const [acknowledgedReview, setAcknowledgedReview] = useState<{ key: string; kind: CrisisSupport['kind'] }>();
+  const openingSupport = moodCrisisSupport(preparation?.support, preparation?.opening?.introduction);
+  const openingCrisis = preparation?.generation_id !== acknowledgedOpening ? openingSupport : null;
+  const cachedReflectionSupport = moodCrisisSupport(initialReflection?.support, initialReflection?.reply?.text);
+  const review = useMoodSummary({
+    draft, values, writer, enabled: step === 'review' && !openingCrisis && !confirmAttempted, allowAI: !continueWithoutAI,
+  });
+  const reviewSupport = step === 'review' ? review.support ?? cachedReflectionSupport : null;
+  const reviewCrisis = reviewSupport &&
+    !(acknowledgedReview?.key === review.key && acknowledgedReview.kind === reviewSupport.kind) ? reviewSupport : null;
+  const interruption = openingCrisis ?? reviewCrisis;
   const missingMood = values.mood_value === null && !values.mood_label?.trim();
   const hasAnswers = !missingMood || Boolean(values.context?.trim() || values.feelings?.length || values.custom_feeling?.trim() ||
     values.thoughts?.trim() || values.actions_taken?.trim() || values.reflection_answers?.length || values.reflection_draft?.trim() ||
@@ -92,6 +106,13 @@ export function useMoodCheckIn({ action, draft, onClose }: {
     setReviewBack(origin);
     move('review', source);
   }
+  function acknowledgeReview(support: CrisisSupport) {
+    setAcknowledgedReview({ key: review.key, kind: support.kind });
+  }
+  function acknowledgeInterruption() {
+    if (openingCrisis) setAcknowledgedOpening(preparation?.generation_id);
+    else if (reviewCrisis) acknowledgeReview(reviewCrisis);
+  }
   function next(skip = false) {
     const nextValues = skip ? skipMoodStep(values, step) : values;
     const nextSteps = moodSteps(action.settings.what_to_record, nextValues, adaptive);
@@ -127,7 +148,7 @@ export function useMoodCheckIn({ action, draft, onClose }: {
     return null;
   }
   async function finish(confirm: boolean) {
-    if (operation.current) return;
+    if (operation.current || (confirm && (interruption || review.pending))) return;
     operation.current = true;
     setBusy(true); setError(null);
     try {
@@ -139,13 +160,6 @@ export function useMoodCheckIn({ action, draft, onClose }: {
       if (confirm) {
         setConfirmAttempted(true);
         saved = await writer.confirm(finalValues);
-        // Review may close before its request starts. Summarize the confirmed revision in that case.
-        if (!saved.ai_summary && !continueWithoutAI && hasMoodSummaryContent(saved.values)) {
-          const controller = new AbortController();
-          const deadline = setTimeout(() => controller.abort(), MOOD_SUMMARY_TIMEOUT_MS);
-          void prepareMoodSummary(action.id, entryId, saved.revision, controller.signal, false)
-            .catch(() => undefined).finally(() => clearTimeout(deadline));
-        }
       }
       onClose(saved);
     } catch (cause) { setError(describeError(cause)); }
@@ -166,13 +180,14 @@ export function useMoodCheckIn({ action, draft, onClose }: {
   return {
     entryId, adaptive, writer, values, update, zone, ratingPrompt,
     /** The prepared words above the question. When the check-in calls for support, this is the fixed safety message. */
-    introduction: preparation?.status === 'ready' ? preparation.opening?.introduction ?? null : null,
+    introduction: preparation?.status === 'ready' && !openingSupport ? preparation.opening?.introduction ?? null : null,
     preparation, retryPreparation, prepared, continueWithoutAI, skipAI: () => setContinueWithoutAI(true),
     steps, step, stepIndex, move, back, next, reviewFrom, changeDate,
     extraRatings: MEASUREMENTS.filter(item => action.settings.what_to_record.includes(item.id)),
     lastRating: adaptive && steps[stepIndex + 1] === 'reflection',
     missingMood, hasAnswers,
-    reflectionKey, initialReflection,
+    reflectionKey, initialReflection, review, interruption, openingCrisis: Boolean(openingCrisis),
+    acknowledgeReview, acknowledgeInterruption,
     /** Nobody is waiting for Moodi to ask something: the person went on without AI, or it could not prepare. */
     manualReflection: continueWithoutAI || (preparation?.status === 'unavailable' && !initialReflection),
     busy, error, confirmAttempted, locked: busy || confirmAttempted, finish, saveDraft,

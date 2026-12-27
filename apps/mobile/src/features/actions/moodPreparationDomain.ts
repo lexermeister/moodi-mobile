@@ -1,4 +1,5 @@
 import { appNow } from '../demo/appClock.ts';
+import { isCrisisSupport, type CrisisSupport } from '../shell/crisisActions.ts';
 
 export type MoodQuestionTarget = 'mood' | 'energy' | 'sleep_quality' | 'motivation' | 'feelings' | 'intensity' | 'context' | 'thoughts' | 'actions_taken';
 
@@ -20,6 +21,7 @@ export type MoodPreparation = {
   model: string;
   prompt_version: string;
   opening: MoodOpening | null;
+  support?: CrisisSupport | null;
   sources: { id: string; kind: string; version: string; date: string | null }[];
 };
 
@@ -31,6 +33,7 @@ export function isMoodPreparation(value: unknown): value is MoodPreparation {
     !(data.generated_at === null || typeof data.generated_at === 'string') ||
     typeof data.model !== 'string' || typeof data.prompt_version !== 'string' || !Array.isArray(data.sources)) return false;
   if (data.failure_reason != null && !['not_configured', 'timeout', 'provider_error', 'invalid_response', 'context_error'].includes(data.failure_reason as string)) return false;
+  if (data.support != null && !isCrisisSupport(data.support)) return false;
   if (data.opening === null) return data.status !== 'ready';
   if (!data.opening || typeof data.opening !== 'object') return false;
   const opening = data.opening as Record<string, unknown>;

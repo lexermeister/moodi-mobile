@@ -9,6 +9,7 @@ const small = { width: 320, height: 640 };
 const desktop = { width: 1280, height: 900 };
 const support = 'I\'m glad you told me. Please contact a trusted friend or family member. If nobody is available, seek urgent mental ' +
   'health care. If you might hurt yourself, call emergency services now (UAE ambulance: 998).';
+const urgentDisclosure = 'I want to hurt myself right now.';
 
 /** The stored records, and every request the app made for them. */
 function records(app) {
@@ -38,6 +39,23 @@ async function rate(page, label, value) {
 async function tap(app, name) {
   await app.button(name).click();
   await app.page.waitForTimeout(450);
+}
+async function supportCard(app, urgent) {
+  const card = app.page.getByRole('group', { name: 'Reach human support' });
+  await card.getByRole('button', { name: 'Get emergency help, 998, UAE ambulance' }).waitFor();
+  await card.getByRole('button', { name: 'Share a message with someone you trust' }).waitFor();
+  await app.page.getByText(urgent ? /^Please call emergency services now and ask/ : /^Please reach out to someone you trust\. If you might hurt yourself/).waitFor();
+  assert.equal(await card.count(), 1);
+  assert.equal(await app.button('Save').count(), 0);
+  assert.equal(await app.button('Finish check-in').count(), 0);
+  return card;
+}
+async function homeReflection(app) {
+  await tap(app, /^Record mood\./);
+  await mood(app).waitFor();
+  await rate(app.page, 'Whole-day mood', 2);
+  await tap(app, 'Continue');
+  await tap(app, 'Continue');
 }
 /** Each new question comes to the end of the chat, with its answers in reach. */
 async function atEnd(app) {
@@ -1533,7 +1551,7 @@ const flows = {
     return app;
   },
 
-  // The fixed safety wording is shown whole, wherever the check-in brings it up. The model never writes it.
+  // Previously saved safety text is upgraded to the same interactive card as structured support.
   async safety(browser) {
     const app = await open(browser, 'safety', { ...small, seed: { actions: ['mood'] } });
     const { page, button } = app;
@@ -1552,17 +1570,88 @@ const flows = {
     });
     await app.launch();
     await suggestion(app, 'Record my mood').click();
-    await mood(app).waitFor();
-    await inView(app, support);
+    await supportCard(app, false);
+    assert.equal(await mood(app).count(), 0);
+    assert.equal(await app.page.getByText(support, { exact: true }).count(), 0);
     await app.fits('opening'); await app.shot('opening');
+    await tap(app, 'Continue check-in');
     await rate(page, 'Whole-day mood', 1);
     await tap(app, 'Continue');
     await tap(app, 'Skip');
-    await app.chat().getByText(support).nth(1).waitFor();
-    await inView(app, support);
+    await supportCard(app, false);
+    assert.notEqual(await app.input.getAttribute('placeholder'), 'Answer Moodi');
     await app.fits('reply'); await app.shot('reply');
-    await tap(app, 'Finish later');
-    await app.chat().getByText('Okay. I’ve kept your draft for later.').waitFor();
+    await tap(app, 'Back to Moodi chat');
+    await app.button('Continue').waitFor();
+    await tap(app, 'Continue');
+    await supportCard(app, false);
+    await tap(app, 'Review check-in');
+    await button('Save').waitFor();
+    assert.deepEqual((await moods()).map(entry => entry.status), ['draft']);
+    return app;
+  },
+
+  async inlineMoodCrisis(browser) {
+    const app = await open(browser, 'inline-mood-crisis', { seed: { actions: ['mood_full'] } });
+    const { page, button } = app;
+    const { moods, count } = records(app);
+    await askedOnce(app);
+    await app.input.fill(urgentDisclosure);
+    await app.input.press('Enter');
+    const card = await supportCard(app, true);
+    assert.notEqual(await app.input.getAttribute('placeholder'), 'Answer Moodi');
+    assert.equal(await page.getByText('Is there someone nearby who can stay with you right now?', { exact: true }).count(), 0);
+    await page.evaluate(() => {
+      window.__guidanceShare = [];
+      Object.defineProperty(navigator, 'share', { configurable: true, value: async data => window.__guidanceShare.push(data.text) });
+    });
+    assert.deepEqual(await page.evaluate(() => window.__guidanceShare), []);
+    await card.getByRole('button', { name: 'Share a message with someone you trust' }).click();
+    await page.waitForFunction(() => window.__guidanceShare.length === 1);
+    assert.doesNotMatch((await page.evaluate(() => window.__guidanceShare))[0], /hurt myself|check-in|Moodi/i);
+    await app.fits('inline support'); await app.shot('support');
+    await tap(app, 'Review check-in');
+    await button('Save').waitFor();
+    assert.deepEqual((await moods()).map(entry => entry.status), ['draft']);
+    assert.equal(count(/\/confirm$/), 0);
+    return app;
+  },
+
+  async homeMoodCrisis(browser) {
+    const app = await open(browser, 'home-mood-crisis', { ...small, seed: { actions: ['mood_full'] } });
+    const { page } = app;
+    const { moods, count } = records(app);
+    await homeReflection(app);
+    await page.getByRole('textbox', { name: 'Your reply' }).fill(urgentDisclosure);
+    await tap(app, 'Send reply');
+    await supportCard(app, true);
+    assert.equal(await page.getByRole('textbox', { name: 'Your reply' }).count(), 0);
+    await app.fits('home support'); await app.shot('support');
+    await tap(app, 'Back to Moodi chat');
+    await app.input.waitFor();
+    await tap(app, 'Continue');
+    await supportCard(app, true);
+    assert.deepEqual((await moods()).map(entry => entry.status), ['draft']);
+    assert.equal(count(/\/confirm$/), 0);
+    return app;
+  },
+
+  async homeManualCrisis(browser) {
+    const app = await open(browser, 'home-manual-crisis', { seed: { actions: ['mood_full'] } });
+    const { page } = app;
+    const { moods, count } = records(app);
+    await page.route(/\/prepare$/, route => route.fulfill({ status: 503, json: {} }));
+    await tap(app, /^Record mood\./);
+    await tap(app, 'Continue without AI');
+    await rate(page, 'Whole-day mood', 2);
+    await tap(app, 'Continue');
+    await tap(app, 'Continue');
+    await page.getByRole('textbox', { name: 'Optional note' }).fill(urgentDisclosure);
+    await tap(app, 'Review check-in');
+    await supportCard(app, true);
+    await app.fits('manual support'); await app.shot('support');
+    assert.equal(count(/\/reflect$/), 0, 'Manual review does not request a model follow-up');
+    assert.equal(count(/\/confirm$/), 0);
     assert.deepEqual((await moods()).map(entry => entry.status), ['draft']);
     return app;
   },

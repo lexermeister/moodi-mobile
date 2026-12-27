@@ -2,14 +2,16 @@ import { useRef, useState } from 'react';
 import { Linking, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { theme } from '@/ui/theme';
-import { openUaeAmbulance, shareSupportMessage, SUPPORT_TEXT } from './crisisActions';
+import { openUaeAmbulance, shareSupportMessage, SUPPORT_TEXT, type CrisisSupport } from './crisisActions';
 import { Reply, turnStyles } from './WaveTurn';
 
 const { colors, type, spacing, radius, control } = theme;
 
 /** The emergency number is UAE-specific, never inferred from device timezone.
  * Only the person decides whether to open their dialer or share the generic note. */
-export function WaveCrisisSupport() {
+export function WaveCrisisSupport({ support, actionsOnly = false, announce = true }: {
+  support: CrisisSupport; actionsOnly?: boolean; announce?: boolean;
+}) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(SUPPORT_TEXT);
   const [feedback, setFeedback] = useState('');
@@ -53,7 +55,14 @@ export function WaveCrisisSupport() {
     }
   }
 
-  return <View role="group" accessibilityLabel="Reach human support" style={styles.card}>
+  return <>
+    {!actionsOnly ? <>
+      <Text accessibilityLiveRegion={announce ? 'polite' : 'none'} style={turnStyles.text}>{support.acknowledgment}</Text>
+      <Text style={turnStyles.text}>{support.kind === 'urgent_self_harm'
+        ? 'Please call emergency services now and ask someone you trust to stay with you.'
+        : 'Please reach out to someone you trust. If you might hurt yourself, call emergency services now. If no one is available, seek urgent mental health care.'}</Text>
+    </> : null}
+    <View role="group" accessibilityLabel="Reach human support" style={styles.card}>
     <Pressable accessibilityRole="button" accessibilityLabel="Get emergency help, 998, UAE ambulance" onPress={() => void call()}
       style={({ pressed }) => [styles.call, pressed && turnStyles.pressed]}>
       <SymbolView name={{ ios: 'phone.fill', android: 'call', web: 'call' }} size={20} tintColor={colors.panelInk} />
@@ -75,10 +84,25 @@ export function WaveCrisisSupport() {
       </View>
     </View> : null}
     {feedback ? <Text accessibilityLiveRegion="polite" style={styles.caption}>{feedback}</Text> : null}
+    </View>
+    {!actionsOnly && support.question ? <Text accessibilityLiveRegion="polite" style={turnStyles.text}>{support.question}</Text> : null}
+  </>;
+}
+
+export function MoodCrisisPrompt({ support, onExit, onContinue, continueLabel, exitLabel = 'Back to Moodi chat' }: {
+  support: CrisisSupport; onExit: () => void; onContinue: () => void; continueLabel: string; exitLabel?: string;
+}) {
+  return <View style={styles.prompt}>
+    <WaveCrisisSupport support={{ kind: support.kind, acknowledgment: support.acknowledgment }} />
+    <View style={turnStyles.choices}>
+      <Reply label={exitLabel} onPress={onExit} />
+      <Reply quiet label={continueLabel} onPress={onContinue} />
+    </View>
   </View>;
 }
 
 const styles = StyleSheet.create({
+  prompt: { gap: spacing.small },
   card: { backgroundColor: colors.panelSurface, borderRadius: radius.card, padding: spacing.compact, gap: spacing.small,
     borderWidth: 1, borderColor: colors.panelLine },
   call: { minHeight: control.target, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',

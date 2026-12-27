@@ -1,5 +1,6 @@
 import type { ActionKind } from '@/ui/ActionIcon';
 import { formatMoodOpening } from '../actions/moodPreparationDomain.ts';
+import type { CrisisSupport } from './crisisActions.ts';
 import type { WaveReceipt } from './waveReceipt';
 
 /** Names the reminder someone opened. The server reads what it says, so no words from it are sent. */
@@ -33,7 +34,7 @@ export type WaveDraft = {
 };
 export type WaveDestination = 'recording' | 'review' | 'brief' | 'reminders' | ActionKind;
 
-export type WaveCrisis = { kind: 'self_harm' | 'urgent_self_harm'; acknowledgment: string; question?: string | null };
+export type WaveCrisis = CrisisSupport;
 
 export type WaveReply = {
   message: string;

@@ -102,17 +102,12 @@ export function WaveMessages({ conversation, reduceMotion, hidden, crisisNow, to
         {message.tool ? <View style={crisisNow ? styles.hidden : undefined}><FollowEnd value={followEnd}>{tool}</FollowEnd></View>
           : message.role === 'user' ? <PersonLine>{message.text}</PersonLine>
           : <MoodiLine>
-            {message === latestSupport && message.support && !message.receipt ? <>
-              <Text accessibilityLiveRegion={message === last ? 'polite' : 'none'} style={turnStyles.text}>{message.support.acknowledgment}</Text>
-              <Text style={turnStyles.text}>{message.support.kind === 'urgent_self_harm'
-                ? 'Please call emergency services now and ask someone you trust to stay with you.'
-                : 'Please reach out to someone you trust. If you might hurt yourself, call emergency services now. If no one is available, seek urgent mental health care.'}</Text>
-            </> : <Text accessibilityLiveRegion={message === last ? 'polite' : 'none'} style={turnStyles.text}>{message.text}</Text>}
+            {message !== latestSupport || message.receipt
+              ? <Text accessibilityLiveRegion={message === last ? 'polite' : 'none'} style={turnStyles.text}>{message.text}</Text> : null}
             {message.receipt ? <Receipt receipt={message.receipt} onOpen={handlers.onReceipt} /> : null}
             {/* Next to the buttons that save it, also when something else was just saved. */}
-            {message === latestSupport ? <WaveCrisisSupport /> : null}
-            {message === latestSupport && !message.receipt && message.support?.question
-              ? <Text accessibilityLiveRegion="polite" style={turnStyles.text}>{message.support.question}</Text> : null}
+            {message === latestSupport && message.support
+              ? <WaveCrisisSupport support={message.support} actionsOnly={Boolean(message.receipt)} announce={message === last} /> : null}
             {!message.support && message.draft ? <Draft draft={message.draft} open={message === last} /> : null}
             {message === last && !busy && !message.support ? <Replies message={message} {...handlers} /> : null}
           </MoodiLine>}

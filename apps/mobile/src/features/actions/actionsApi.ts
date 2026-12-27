@@ -710,11 +710,12 @@ export async function prepareMoodReflection(
 
 export async function prepareMoodSummary(
   actionId: string, entryId: string, expectedRevision: number, signal: AbortSignal, retry: boolean,
+  checkSupportOnly = false,
 ): Promise<RatingEntry> {
   return requireRatingEntry(await requestJson(
     `/actions/${encodeURIComponent(actionId)}/entries/${encodeURIComponent(entryId)}/summary`, {
       method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ expected_revision: expectedRevision, retry }),
+      body: JSON.stringify({ expected_revision: expectedRevision, retry, ...(checkSupportOnly ? { check_support_only: true } : {}) }),
     },
   ));
 }

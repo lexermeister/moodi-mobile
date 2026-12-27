@@ -4,6 +4,7 @@ import type { RatingEntryValues } from './actionTypes';
 import { formatMoodOpening } from './moodPreparationDomain';
 import { captureReflectionDraft, type MoodReflection } from './moodReflectionDomain';
 import type { MoodDraftWriter } from './moodWizardDomain';
+import { moodCrisisSupport } from '../shell/crisisActions';
 
 /**
  * Moodi's follow-up to the ratings and answers so far. Mount it once per answer, keyed by `moodReflectionKey`,
@@ -73,15 +74,16 @@ export function useMoodReflection({ actionId, entryId, writer, values, initial, 
 
   const answers = values.reflection_answers ?? [];
   const reply = reflection?.reply;
-  const question = reply?.kind === 'question' ? formatMoodOpening(reply.text, timeZone) : null;
-  const pending = !manual && (reflection === undefined || reflection?.status === 'pending');
-  const unavailable = !manual && (reflection === null || reflection?.status === 'unavailable');
+  const support = moodCrisisSupport(reflection?.support, reply?.text);
+  const question = !support && reply?.kind === 'question' ? formatMoodOpening(reply.text, timeZone) : null;
+  const pending = !support && !manual && (reflection === undefined || reflection?.status === 'pending');
+  const unavailable = !support && !manual && (reflection === null || reflection?.status === 'unavailable');
   // Without Moodi's questions, the person can still mark their own words for the next session.
   const note = manual || unavailable ? values.session_note ?? (values.reflection_draft?.trim() || answers.at(-1)?.answer) : null;
   const marked = Boolean(values.session_note);
 
   return {
-    answers, question, pending, unavailable, note, marked,
+    answers, support, question, pending, unavailable, note, marked,
     // An older server may still end on a suggested note. The summary says it already, so that is only an ending.
     complete: reply?.kind === 'note' || reply?.kind === 'finish',
     canAddNote: (manual || unavailable) && answers.length === 0,

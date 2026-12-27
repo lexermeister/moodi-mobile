@@ -14,6 +14,7 @@ import { captureReflectionDraft } from './moodReflectionDomain';
 import { capturedDate, useMoodCheckIn } from './useMoodCheckIn';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { GuidedActionFooter, GuidedActionNavigation, GuidedActionProgress, guidedStyles } from './GuidedActionUI';
+import { MoodCrisisPrompt } from '../shell/WaveCrisisSupport';
 
 const titles: Record<Exclude<MoodStep, 'reflection'>, string> = {
   mood: 'How do you feel today?', additional_ratings: 'A few more ratings',
@@ -32,16 +33,17 @@ export function MoodEntryWizard({ action, draft, onClose, onReturnToChat, onStar
   action: RatingAction; draft: RatingEntry; onClose: () => void;
   onReturnToChat?: () => void; onStartedChange?: (started: boolean) => void;
 }) {
-  const { entryId, adaptive, writer, values, update, zone, ratingPrompt, preparation, retryPreparation, prepared, continueWithoutAI, skipAI,
+  const { entryId, adaptive, writer, values, update, zone, ratingPrompt, preparation, retryPreparation, prepared, skipAI,
     steps, step, stepIndex, move, back, next, reviewFrom, changeDate, extraRatings, lastRating, missingMood,
     reflectionKey, initialReflection, manualReflection, busy, error, confirmAttempted, locked, finish, saveDraft, hasAnswers,
+    review, interruption, openingCrisis, acknowledgeReview, acknowledgeInterruption,
   } = useMoodCheckIn({ action, draft, onClose });
   const question = (target: MoodQuestionTarget, fallback: string) => moodQuestionText(preparation, target, fallback, zone);
   const [editingDate, setEditingDate] = useState(false);
   const [dateInput, setDateInput] = useState(() => capturedDate(values).toISOString().slice(0, 10));
   const [timeInput, setTimeInput] = useState(() => capturedDate(values).toISOString().slice(11, 16));
   const [dateError, setDateError] = useState<string | null>(null);
-  const started = hasAnswers || busy || values.entry_time !== draft.values.entry_time ||
+  const started = hasAnswers || busy || Boolean(interruption) || values.entry_time !== draft.values.entry_time ||
     (editingDate && (dateInput !== capturedDate(values).toISOString().slice(0, 10) || timeInput !== capturedDate(values).toISOString().slice(11, 16)));
   useLayoutEffect(() => { onStartedChange?.(started); }, [onStartedChange, started]);
   const labelInput = action.settings.configuration.input_kind === 'label';
@@ -63,6 +65,12 @@ export function MoodEntryWizard({ action, draft, onClose, onReturnToChat, onStar
   const reviewItem = (label: string, answer: string) => <View key={label} style={styles.reviewRow}>
     <View style={styles.answer}><Text style={styles.hint}>{label}</Text><Text style={styles.body}>{answer}</Text></View>
   </View>;
+  const exit = onReturnToChat ?? onClose;
+  const exitLabel = onReturnToChat ? 'Back to Moodi chat' : 'Close check-in';
+  if (interruption) return <ScrollView style={guidedStyles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <MoodCrisisPrompt support={interruption} onExit={exit} exitLabel={exitLabel}
+      onContinue={acknowledgeInterruption} continueLabel={openingCrisis ? 'Continue check-in' : 'Review check-in'} />
+  </ScrollView>;
   return <View style={guidedStyles.sheet}>
     <GuidedActionNavigation onReturnToChat={onReturnToChat}
       back={prepared && (stepIndex > 0 || step === 'reflection') ? {
@@ -77,7 +85,8 @@ export function MoodEntryWizard({ action, draft, onClose, onReturnToChat, onStar
         values={values} initial={initialReflection} timeZone={zone} ratingPrompt={ratingPrompt}
         manual={manualReflection}
         locked={locked} error={error} update={update}
-        onReview={answers => reviewFrom('reflection', answers)} /> : <>
+        onReview={answers => reviewFrom('reflection', answers)} onSupportExit={exit} supportExitLabel={exitLabel}
+        onReviewSupport={support => { acknowledgeReview(support); reviewFrom('reflection', values); }} /> : <>
     <ScrollView key={step} style={guidedStyles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       {step === 'mood' ? <>
         <Pressable accessibilityRole="button" accessibilityLabel="Edit entry date and time" onPress={() => setEditingDate(value => !value)} style={styles.dateChip}>
@@ -142,7 +151,7 @@ export function MoodEntryWizard({ action, draft, onClose, onReturnToChat, onStar
         })}
         {!adaptive && values.feeling_intensity != null
           ? reviewItem('Feeling intensity', `${values.feeling_intensity} / 10`) : null}
-        <MoodConversationSummary draft={draft} values={values} writer={writer} locked={locked} allowAI={!continueWithoutAI} />
+        <MoodConversationSummary draft={draft} values={values} locked={locked} review={review} />
       </View> : null}
       {error ? <><Text accessibilityRole="alert" style={styles.error}>{error}</Text>
         {!confirmAttempted ? button('Retry saving draft', () => void saveDraft(), true, busy) : null}</> : null}
@@ -152,7 +161,7 @@ export function MoodEntryWizard({ action, draft, onClose, onReturnToChat, onStar
         {button(adaptive ? 'Edit ratings' : 'Edit entry', () => move('mood'), true, locked)}
         <View style={styles.main}>
           <Button agent label={confirmAttempted ? 'Retry confirmation' : adaptive ? 'Finish check-in' : 'Confirm entry'}
-            disabled={busy || missingMood} onPress={() => void finish(true)} />
+            disabled={busy || missingMood || review.pending} onPress={() => void finish(true)} />
         </View>
       </> : adaptive ? <>
         {lastRating ? button('Review check-in', () => reviewFrom(step, captureReflectionDraft(values)), true, locked || missingMood) : null}
