@@ -281,13 +281,26 @@ OTP delivery, account isolation or file operations on device.
 
 ### Native Maya demo (opt-in development build)
 
-Use an isolated fictional guest workspace, not the standalone local recordings
-store or private account. From `apps/mobile`, use the existing development client:
+Use a separate checkout or worktree and an isolated fictional guest workspace,
+not the standalone local recordings store or a private account. Expo's
+development runtime loads its own dotenv modules, so a normal checkout's
+`.env.local` may override command-line values. Keep that file unchanged.
+
+From the demo checkout's `apps/mobile`, create its own `.env.local`:
+
+```dotenv
+EXPO_PUBLIC_API_URL=https://moodi-workspaces-production.up.railway.app
+EXPO_PUBLIC_WORKSPACES=1
+EXPO_PUBLIC_PRIVATE_ACCESS=0
+EXPO_PUBLIC_NATIVE_DEMO_CONTROLS=1
+EXPO_PUBLIC_AGENT_INSPECTOR=0
+EXPO_PUBLIC_DEMO_TRANSCRIPTS=1
+```
+
+Then run:
 
 ```sh
-EXPO_PUBLIC_API_URL=https://moodi-workspaces-production.up.railway.app \
-EXPO_PUBLIC_WORKSPACES=1 EXPO_PUBLIC_PRIVATE_ACCESS=0 \
-EXPO_PUBLIC_NATIVE_DEMO_CONTROLS=1 EXPO_PUBLIC_AGENT_INSPECTOR=0 \
+npm ci
 npx expo start --dev-client --lan --port 8083
 ```
 
@@ -295,6 +308,6 @@ Open the new Metro URL on the device and tap **Demo** in the header. Load Maya's
 sample session, confirm actions, deliver the next scheduled reminder inside the
 app, simulate the remainder of the week, and prepare/share the reviewed report.
 No native push is sent for the simulated reminder. This is fictional data only.
-To return to ordinary local development, close the port 8083 Metro session,
-open the regular Metro server, and leave the native demo flag unset.
+To return to regular local development, stop this port 8083 Metro process and
+open the regular Metro server (8081 on the Mac used for local testing).
 No production configuration or private account data is changed.
