@@ -5,18 +5,14 @@ import {
   parseUpcomingSessionSchedule,
 } from '../src/features/journey/upcomingSessionDateTime.ts';
 
-test('writes appointment dates with English month names and the correct ordinal', () => {
-  for (const [day, label] of [
-    ['01', '1st'], ['02', '2nd'], ['03', '3rd'], ['04', '4th'], ['11', '11th'],
-    ['12', '12th'], ['13', '13th'], ['21', '21st'], ['22', '22nd'], ['23', '23rd'], ['31', '31st'],
-  ]) {
-    assert.equal(appointmentDateLabel(localCalendarDate(`2026-01-${day}`)), `January ${label}, 2026`);
+test('writes clean appointment dates with English month names and no ordinal suffix', () => {
+  for (let day = 1; day <= 31; day += 1) {
+    const date = localCalendarDate(`2026-01-${String(day).padStart(2, '0')}`);
+    assert.equal(appointmentDateLabel(date), `January ${day}, 2026`);
+    assert.equal(appointmentDateLabel(date, { includeYear: false }), `January ${day}`);
   }
-  assert.equal(appointmentDateLabel(localCalendarDate('2028-02-29')), 'February 29th, 2028');
-  assert.equal(appointmentDateLabel(localCalendarDate('2028-02-29'), { includeYear: false }), 'February 29th');
-  for (const [day, label] of [['01', '1ˢᵗ'], ['02', '2ⁿᵈ'], ['03', '3ʳᵈ'], ['12', '12ᵗʰ']]) {
-    assert.equal(appointmentDateLabel(localCalendarDate(`2026-01-${day}`), { raisedOrdinal: true }), `January ${label}, 2026`);
-  }
+  assert.equal(appointmentDateLabel(localCalendarDate('2028-02-29')), 'February 29, 2028');
+  assert.equal(appointmentDateLabel(localCalendarDate('2028-02-29'), { includeYear: false }), 'February 29');
 });
 
 test('requires a valid date and time to save, including midnight as a valid time', () => {

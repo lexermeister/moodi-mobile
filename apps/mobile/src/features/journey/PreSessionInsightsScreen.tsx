@@ -92,7 +92,7 @@ function NextSessionDate({ schedule, onEdit }: { schedule: UpcomingSessionSchedu
     <View style={styles.appointmentCopy}>
       <Text style={styles.appointmentLabel}>Next session</Text>
       <Text style={styles.appointmentDate} accessibilityLabel={appointmentDateLabel(day)}>
-        {appointmentDateLabel(day, { raisedOrdinal: true })}
+        {appointmentDateLabel(day)}
       </Text>
       <Text style={styles.appointmentTime}>{appointmentWeekday.format(day)} · {sessionTimeLabel(schedule.time)}</Text>
     </View>

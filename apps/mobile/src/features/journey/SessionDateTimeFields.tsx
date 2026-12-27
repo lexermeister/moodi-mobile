@@ -17,7 +17,7 @@ export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, 
   const selectedTime = schedule.time ? localClockTime(schedule.time) : null;
   const dateValue = selectedDate && (dateOnly
     ? selectedDate.toLocaleDateString(undefined, { dateStyle: 'medium' })
-    : appointmentDateLabel(selectedDate, { raisedOrdinal: true }));
+    : appointmentDateLabel(selectedDate));
 
   function update(mode: PickerMode, value?: Date) {
     if (!value) return;

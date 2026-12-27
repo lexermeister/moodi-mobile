@@ -78,7 +78,7 @@ export function SessionDatePicker({ label, value, disabled, onSelect, fieldStyle
       style={{ ...fieldStyle, width: '100%', textAlign: 'left', cursor: disabled ? 'default' : 'pointer' }}
       onClick={toggle}>
       <span>{label}</span>
-      <span style={{ color: theme.colors.accent }}>{selected ? appointmentDateLabel(selected, { raisedOrdinal: true }) : 'Pick a date'} <span aria-hidden="true">▾</span></span>
+      <span style={{ color: theme.colors.accent }}>{selected ? appointmentDateLabel(selected) : 'Pick a date'} <span aria-hidden="true">▾</span></span>
     </button>
     {activeDate ? <div id={calendarId} role="group" aria-label="Calendar" style={styles.calendar}
       onKeyDown={event => {
