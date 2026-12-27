@@ -19,7 +19,9 @@ type Part = 'screen' | 'heading' | 'actions' | typeof VERBS[number];
 let arrived = false;
 
 /** The first screen. The demo is the one clear action, and invited people find their quiet link below it. */
-export function WelcomeScreen({ onDemo, onSignIn }: { onDemo: () => void; onSignIn: () => void }) {
+export function WelcomeScreen({ onDemo, onSignIn, busy = false, error }: {
+  onDemo: () => void; onSignIn: () => void; busy?: boolean; error?: string;
+}) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [boxes, setBoxes] = useState<Partial<Record<Part, Box>>>({});
@@ -41,9 +43,10 @@ export function WelcomeScreen({ onDemo, onSignIn }: { onDemo: () => void; onSign
       </View>
       <Text style={styles.purpose}>Moodi connects your therapy sessions with daily life.</Text>
       <View onLayout={measure('actions')} style={styles.actions}>
-        <Button label="Try the demo" onPress={onDemo} />
+        <Button label="Try the demo" onPress={onDemo} disabled={busy} />
+        {error ? <Text accessibilityRole="alert" style={typography.error}>{error}</Text> : null}
         <Text style={styles.notice}>{TESTING_NOTICE}</Text>
-        <Button label="Sign in with an invitation" variant="tertiary" onPress={onSignIn} />
+        <Button label="Sign in with an invitation" variant="tertiary" onPress={onSignIn} disabled={busy} />
       </View>
     </View>
   </ScrollView>;

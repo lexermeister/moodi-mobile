@@ -188,3 +188,6 @@ export function finishWorkspaceReset() {
 // Web resets by navigating to Home; only native remounts the guest tree in place.
 export const getWorkspaceRestartVersion = () => 0;
 export function subscribeWorkspaceRestart(_listener: () => void) { return () => {}; }
+
+// The browser may be resuming a time-shifted workspace, so always read its clock before entry.
+export function consumeFreshGuest() { return false; }

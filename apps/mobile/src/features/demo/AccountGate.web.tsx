@@ -1,10 +1,10 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, typography } from '@/ui/components';
 import { webFieldControl, webFieldLabel } from '@/ui/webFields';
 import { theme } from '@/ui/theme';
 import { MoodiBrand, TESTING_NOTICE, WelcomeScreen } from './WelcomeScreen';
-import { WorkspaceGate } from './WorkspaceGate';
+import { prepareWorkspaceEntry, WorkspaceGate } from './WorkspaceGate';
 import { continuingDemo, privateEntryEnabled, rememberDemo } from './workspaceSession';
 
 export function AccountGate({ children }: { children: ReactNode }) {
@@ -19,6 +19,26 @@ function Entry({ children }: { children: ReactNode }) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [prepared, setPrepared] = useState<Awaited<ReturnType<typeof prepareWorkspaceEntry>>>();
+  const demoOpening = useRef(false);
+
+  async function enterDemo() {
+    if (busy || demoOpening.current) return;
+    demoOpening.current = true;
+    setError('');
+    setBusy(true);
+    try {
+      const next = await prepareWorkspaceEntry();
+      rememberDemo();
+      setPrepared(next);
+      setMode('guest');
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not open the demo. Please try again.');
+    } finally {
+      demoOpening.current = false;
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (mode !== 'private') return;
@@ -64,9 +84,9 @@ function Entry({ children }: { children: ReactNode }) {
   }
 
   if (mode === 'private') return children;
-  if (mode === 'guest') return <WorkspaceGate>{children}</WorkspaceGate>;
+  if (mode === 'guest') return <WorkspaceGate prepared={prepared}>{children}</WorkspaceGate>;
 
-  if (step === 'choose') return <WelcomeScreen onDemo={() => { rememberDemo(); setMode('guest'); }} onSignIn={() => go('email')} />;
+  if (step === 'choose') return <WelcomeScreen onDemo={() => void enterDemo()} onSignIn={() => go('email')} busy={busy} error={error} />;
 
   return <ScrollView style={styles.page} contentContainerStyle={styles.layout} keyboardShouldPersistTaps="handled">
     <View style={styles.content}>

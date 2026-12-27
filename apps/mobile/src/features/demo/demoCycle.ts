@@ -9,6 +9,7 @@ let cycle: DemoCycle | null | undefined;
 let sent: DemoReminder | undefined;
 // A slow read must not undo what a control has done since it started.
 let changes = 0;
+let reading: { version: number; promise: Promise<void> } | undefined;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
@@ -49,11 +50,17 @@ async function request(suffix = '', body?: object) {
 }
 
 /** Read where this workspace is in the week. A server without the controls leaves them hidden. */
-export async function loadDemoCycle() {
-  if (!hasDemoControls()) return;
+export function loadDemoCycle(): Promise<void> {
+  if (!hasDemoControls()) return Promise.resolve();
   const started = changes;
-  const next = await request();
-  if (started === changes) show(isDemoCycle(next) ? next : null);
+  if (reading?.version === started) return reading.promise;
+  const promise = request().then(next => {
+    if (started === changes) show(isDemoCycle(next) ? next : null);
+  }).finally(() => {
+    if (reading?.promise === promise) reading = undefined;
+  });
+  reading = { version: started, promise };
+  return promise;
 }
 
 async function control(suffix: string, body: object) {
