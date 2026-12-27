@@ -19,11 +19,10 @@ type Panel = 'date' | 'time' | 'end' | 'alert';
 const REQUIRED = 'Required';
 
 export function ActionScheduleCard({ value, kind, timeRequired = false, disabled = false, alertsAvailable = true,
-  legacyDetail, dateLabel = 'Date', demoReminder = false, onChange, footer }: {
+  legacyDetail, dateLabel = 'Date', onChange, footer }: {
   value: ActionSchedule; kind: ScheduleKind; timeRequired?: boolean; disabled?: boolean; alertsAvailable?: boolean;
   legacyDetail?: string; dateLabel?: string;
-  /** The demo chose this reminder, not the summary or the person, so the card says so. */
-  demoReminder?: boolean; onChange: (value: ActionSchedule) => void; footer?: ReactNode;
+  onChange: (value: ActionSchedule) => void; footer?: ReactNode;
 }) {
   const [panel, setPanel] = useState<Panel>();
   const issue = scheduleProblem(value, kind);
@@ -116,8 +115,6 @@ export function ActionScheduleCard({ value, kind, timeRequired = false, disabled
         {timeEditor('Custom reminder time', custom.time, time => change({ custom: { ...custom, time: time ?? '' } }))}
       </> : null}
     </>)}
-    {demoReminder && value.alert === 'at'
-      ? <Text style={[typography.caption, styles.demoNote]}>The demo turned this reminder on. You can change it.</Text> : null}
     {issue ? <Text accessibilityRole="alert" style={[typography.error, styles.feedback]}>{issue}</Text> : null}
     {footer ? <View style={styles.feedback}>{footer}</View> : null}
   </View>;
@@ -131,7 +128,6 @@ const styles = StyleSheet.create({
   row: { minHeight: theme.control.target, paddingHorizontal: theme.spacing.compact, paddingVertical: theme.spacing.small,
     flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
   repeat: { paddingHorizontal: theme.spacing.compact },
-  demoNote: { paddingHorizontal: theme.spacing.compact, paddingBottom: theme.spacing.small },
   label: { ...theme.type.label, color: theme.colors.ink, flexShrink: 1 },
   value: { ...theme.type.secondary, color: theme.colors.muted, flex: 1, flexShrink: 1, textAlign: 'right' },
   required: { color: theme.colors.accent },

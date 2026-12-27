@@ -138,7 +138,8 @@ async function reviewPlan(app, { todoTime = '10:30', moodStart = null } = {}) {
   assert.match(await row('Remind me'), /At scheduled time/);
   assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 7);
   await app.shot('mood-prefilled');
-  await page.getByText(demoReminder).scrollIntoViewIfNeeded();
+  assert.equal(await page.getByText(demoReminder).count(), 0, "No redundant demo reminder copy");
+  await button("Remind me").scrollIntoViewIfNeeded();
   await app.shot('mood-reminder-from-demo');
   if (moodStart) {
     await button('Date').click();
@@ -153,7 +154,7 @@ async function reviewPlan(app, { todoTime = '10:30', moodStart = null } = {}) {
   assert.match(await row('Time'), /9:30\sPM/);
   assert.match(await row('Remind me'), /At scheduled time/);
   assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 4);
-  await page.getByText(demoReminder).waitFor();
+  assert.equal(await page.getByText(demoReminder).count(), 0, "No redundant demo reminder copy");
   await app.shot('breathing-prefilled');
   await button('Add to my actions').click();
 
