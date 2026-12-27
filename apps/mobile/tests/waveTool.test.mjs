@@ -170,6 +170,11 @@ test('receipts come only from confirmed records', () => {
   const attempt = { id: 'p1', action_id: 'a1', status: 'confirmed', relevant_date: today, outcome: 'stopped_early', actual_minutes: 1 };
   assert.deepEqual(receiptSummary(practiceReceipt(action, attempt), today),
     { title: 'Box breathing', detail: 'Stopped early · 1 min · Today', entry: 'practice:p1' });
+  // One the guide timed is as exact here as in Journey. One that was corrected keeps the person's minutes.
+  const length = values => receiptSummary(practiceReceipt(action, { ...attempt, timer_used: true, timer_elapsed_seconds: 25, ...values }), today).detail;
+  assert.equal(length({ actual_minutes: 0.5 }), 'Stopped early · 25 sec · Today');
+  assert.equal(length({ actual_minutes: 5 }), 'Stopped early · 5 min · Today');
+  assert.equal(length({ outcome: 'skipped', actual_minutes: null }), 'Skipped · Today');
   assert.equal(practiceReceipt(action, { ...attempt, status: 'draft' }), null);
 
   const outcome = { id: 'o1', outcome: 'skipped', relevant_date: today, occurrence_date: today, note: null, recorded_at: '' };
@@ -200,8 +205,8 @@ test('practice wording names the plan and the measured time, and claims nothing 
   assert.equal(practiceOpening({ technique: 'PMR', duration_minutes: 1 }, false), 'Your plan has 1 minute of PMR. Start when you’re ready.');
   const asked = (seconds, breathing = true, timed = true) => practiceQuestion({ timer_used: timed, timer_elapsed_seconds: seconds }, 2, breathing);
   assert.equal(asked(128), 'That’s 2 minutes done. How was it?');
-  assert.equal(asked(20), 'You did about half a minute. How was it?', 'leaving the guide early is not a finished practice');
-  assert.equal(asked(400, false), 'You did about 6.5 minutes. How was it?', 'a plain timer has no end to reach');
+  assert.equal(asked(20), 'You did 20 sec. How was it?', 'leaving the guide early is not a finished practice');
+  assert.equal(asked(400, false), 'You did 6 min 40 sec. How was it?', 'a plain timer has no end to reach');
   assert.equal(asked(0), 'How did it go?');
   assert.equal(asked(0, true, false), 'How did it go?');
   assert.equal(todoQuestion('Send the form'), 'How did it go with “Send the form”?');

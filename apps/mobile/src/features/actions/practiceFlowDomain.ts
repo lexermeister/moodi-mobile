@@ -1,4 +1,5 @@
 import type { PracticeAttempt, PracticeAttemptData, PracticeCandidate, PracticeSettings } from './practiceTypes';
+import { outcomeLabels } from './activityFlowDomain.ts';
 import { appNow } from '../demo/appClock.ts';
 
 export function practiceSettings(candidate: PracticeCandidate): PracticeSettings {
@@ -30,7 +31,6 @@ export function parsePracticeMinutes(text: string): number | null | undefined {
 export function timerSeconds(elapsed: number, startedAt: number | null, now: number): number {
   return elapsed + (startedAt === null ? 0 : Math.max(0, Math.floor((now - startedAt) / 1000)));
 }
-const labels = { completed: 'Completed', partly_completed: 'Partly completed', skipped: 'Skipped', stopped_early: 'Stopped early' };
 export function practiceDateLabel(date: string): string {
   return new Date(`${date}T12:00:00`).toLocaleDateString(undefined, {
     weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
@@ -48,16 +48,40 @@ export function practiceTimeLabel(timestamp: string): string | null {
 export function practiceLogTime(attempt: Pick<PracticeAttempt, 'history' | 'updated_at'>): string {
   return attempt.history.find(version => version.status === 'confirmed')?.saved_at ?? attempt.updated_at;
 }
+/** Counted time, in full: “25 sec”, “2 min”, “2 min 05 sec”. */
+export function measuredLabel(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (!minutes) return `${rest} sec`;
+  return rest ? `${minutes} min ${String(rest).padStart(2, '0')} sec` : `${minutes} min`;
+}
+// Saved minutes are the timer's own time rounded, by up to half a minute. Anything further was changed by the person.
+const ROUNDING_SECONDS = 30;
+/**
+ * One length for a practice: what the timer counted, or the minutes reported without it. Minutes the person really
+ * changed lead, and `timer` then keeps the counted time beside them. A skipped practice never takes the timer's time.
+ */
+export function practiceDuration({ outcome, actual_minutes: minutes, timer_used: used, timer_elapsed_seconds: seconds = 0 }:
+  Pick<PracticeAttemptData, 'outcome' | 'actual_minutes'> & Partial<Pick<PracticeAttemptData, 'timer_used' | 'timer_elapsed_seconds'>>) {
+  const measured = used && seconds > 0 ? measuredLabel(seconds) : null;
+  const reported = minutes !== null && (!measured || Math.abs(minutes * 60 - seconds) > ROUNDING_SECONDS) ? `${minutes} min` : null;
+  const skipped = outcome === 'skipped';
+  return { length: reported ?? (skipped ? null : measured), timer: reported || skipped ? measured : null };
+}
+/** What the saved entry and the review both say about a practice. */
 export function practiceSummary(data: Pick<PracticeAttemptData, 'relevant_date' | 'outcome' | 'actual_minutes' |
-  'tension_before' | 'tension_after' | 'notes' | 'timer_used' | 'timer_elapsed_seconds'>) {
+  'tension_before' | 'tension_after' | 'before_rating_retrospective' | 'notes' | 'timer_used' | 'timer_elapsed_seconds'>) {
+  const { length, timer } = practiceDuration(data);
+  const rating = (label: 'Before' | 'After', value: number | null, recalled: boolean) => ({ label, value,
+    caption: recalled ? 'Recalled' : null,
+    spoken: `Tension ${label.toLowerCase()}, ${value === null ? 'not rated' : `${value} out of 10`}${recalled ? ', recalled afterward' : ''}` });
   return {
     date: practiceDateLabel(data.relevant_date),
-    outcome: data.outcome ? labels[data.outcome] : 'Not reported',
-    duration: data.actual_minutes === null ? 'Not recorded' : `${data.actual_minutes} min`,
-    tensionBefore: data.tension_before === null ? 'Not rated' : `${data.tension_before}/10`,
-    tensionAfter: data.tension_after === null ? 'Not rated' : `${data.tension_after}/10`,
+    result: [data.outcome ? outcomeLabels[data.outcome] : 'Not reported', length].filter(Boolean).join(' · '),
+    timer: timer && `Timer: ${timer}`,
+    tension: [rating('Before', data.tension_before, data.before_rating_retrospective && data.tension_before !== null),
+      rating('After', data.tension_after, false)],
     notes: data.notes?.trim() || null,
-    timer: data.timer_used ? `${Math.floor(data.timer_elapsed_seconds / 60)}m ${data.timer_elapsed_seconds % 60}s` : null,
   };
 }
 export function newPracticeData(now = appNow()): PracticeAttemptData {
