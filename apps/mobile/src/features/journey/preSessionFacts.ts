@@ -59,6 +59,17 @@ export function isIntervalFacts(value: unknown, start: string, end: string): val
         (record.note === undefined || typeof record.note === 'string')));
 }
 
+/** Why the count of days is not full. A report is often made in the morning, before that day's check-in. */
+export function coverageNotes(facts: IntervalFacts, end: string) {
+  if (!facts.metrics.length) return [];
+  const ratedLastDay = facts.metrics.some(series => series.ratings.some(rating => rating.day === end));
+  const daysBefore = facts.eligible_days - (ratedLastDay ? 0 : 1);
+  return [
+    ...facts.metrics.some(series => series.rated_days < daysBefore) ? ['Gaps show days without a saved rating.'] : [],
+    ...ratedLastDay ? [] : [`${reportDayLabel(end)} is the day of this report. It has no rating.`],
+  ];
+}
+
 export function outcomeCounts(action: ActionFacts) {
   return (Object.keys(outcomeNames) as Outcome[]).flatMap(outcome => {
     const count = action.records.filter(record => record.outcome === outcome).length;

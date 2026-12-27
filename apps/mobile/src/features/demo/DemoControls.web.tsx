@@ -104,7 +104,7 @@ function DemoPanel({ wide }: { wide: boolean }) {
         await simulateDemoWeek();
         refreshApp();
         visit('/journey');
-        setResult({ text: 'The week is filled in. Simulated entries are labelled.' });
+        setResult({ text: 'The week is filled in.' });
         uncoverApp();
       } else if (cycle.next_reminder) {
         const delivered = await advanceDemo(cycle.next_reminder);

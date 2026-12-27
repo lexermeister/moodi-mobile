@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isIntervalFacts, outcomeCounts, plotRatings, ratingDetails } from '../src/features/journey/preSessionFacts.ts';
+import { coverageNotes, isIntervalFacts, outcomeCounts, plotRatings, ratingDetails } from '../src/features/journey/preSessionFacts.ts';
 
 const start = '2026-12-19';
 const end = '2026-12-25';
@@ -35,6 +35,21 @@ test('facts decoder rejects duplicate days, out-of-period values and fabricated 
   bad.metrics[0].ratings[2].day = '2026-12-23';
   bad.eligible_days = 6;
   assert.equal(isIntervalFacts(bad, start, end), false);
+});
+
+test('the day of the report is told apart from a day without a rating', () => {
+  const gaps = 'Gaps show days without a saved rating.';
+  const today = /^\S+ \S+ is the day of this report\. It has no rating\.$/;
+  const days = count => Array.from({ length: count }, (_, index) => ({ day: `2026-12-${19 + index}`, value: 5 }));
+  const notes = (...series) => coverageNotes({ ...facts, metrics: series.map(ratings =>
+    ({ ...facts.metrics[0], ratings, rated_days: ratings.length })) }, end);
+  assert.deepEqual(notes(days(7)), []);
+  assert.equal(notes(days(6)).length, 1, 'Only the last day is missing, so there is no other gap to explain');
+  assert.match(notes(days(6))[0], today);
+  assert.deepEqual(notes(ratings).map(note => note === gaps || today.test(note)), [true, true]);
+  assert.deepEqual(notes([ratings[0], { day: end, value: 4 }]), [gaps]);
+  assert.deepEqual(notes(days(7), days(6)), [gaps], 'Another measure was rated on the last day');
+  assert.deepEqual(notes(), []);
 });
 
 test('missing and started drafts are separate from recorded outcomes', () => {

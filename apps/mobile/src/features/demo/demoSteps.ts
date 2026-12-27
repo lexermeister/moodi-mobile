@@ -63,7 +63,7 @@ export function demoStep(cycle: DemoCycle, { summarizing = false, checkInOpen = 
         : cycle.reminders_available ? 'None of Maya’s actions has a reminder coming up.'
           : 'Reminders are turned off on this server.', actions: move(true) };
     case 'week_done':
-      return { text: 'A simulated week has passed. Maya’s next session is today.',
+      return { text: 'The rest of this week is simulated. Anything you logged yourself is kept. Maya’s next session is today.',
         actions: [{ id: 'prepare', label: 'Prepare for the session', ready: !checkInOpen }] };
   }
 }
