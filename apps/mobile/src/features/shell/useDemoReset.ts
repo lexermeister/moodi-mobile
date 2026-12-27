@@ -1,9 +1,15 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { Platform } from 'react-native';
 import { Alert } from '@/ui/alert';
 import { finishWorkspaceReset, setStartingOver, workspacesEnabled } from '../demo/workspaceSession';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { useMoodiPanel } from './MoodiPanel';
+
+/** Where the header offers Restart demo: everywhere but a released app without a demo workspace. */
+export function canRestartDemo() {
+  return __DEV__ || Platform.OS === 'web' || workspacesEnabled();
+}
 
 /** Asks first, then clears this demo workspace and nothing else. */
 export function useDemoReset() {

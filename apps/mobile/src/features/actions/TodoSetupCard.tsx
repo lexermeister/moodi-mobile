@@ -112,6 +112,8 @@ export function TodoSetupCard({ candidate, recordingId, draftId, sourceVersion, 
     <ActionReviewButtons busy={busy} canAdd={Boolean(title && description) && planned}
       onAdd={() => void submit('approve')} onSkip={() => void submit('skip')} /> : undefined;
   const editingNow = status === 'needs_setup' && editingText;
+  const sourceLink = layout ? undefined : onViewSource;
+  const canEditText = status === 'needs_setup' && !editingText;
   const content = <View style={styles.page}>
     <Text accessibilityRole="header" style={typography.detail}>{editingNow ? 'Edit to-do' : title}</Text>
     <Card><View style={styles.card}>
@@ -133,11 +135,11 @@ export function TodoSetupCard({ candidate, recordingId, draftId, sourceVersion, 
     </>}
     {!editingNow ? <AgreedDetails details={agreedScheduleDetails(candidate, schedule)} /> : null}
     {onViewSource ? null : <Text style={typography.body}>“{candidate.source_excerpt}”</Text>}
-    <View style={styles.links}>
-      {onViewSource ? <Button label="View transcript" variant="tertiary" onPress={onViewSource} /> : null}
-      {status === 'needs_setup' && !editingText ? <Button label="Edit" accessibilityLabel="Edit title and description"
+    {sourceLink || canEditText ? <View style={styles.links}>
+      {sourceLink ? <Button label="View transcript" variant="tertiary" onPress={sourceLink} /> : null}
+      {canEditText ? <Button label="Edit" accessibilityLabel="Edit title and description"
         variant="tertiary" disabled={busy} onPress={() => setEditingText(true)} /> : null}
-    </View>
+    </View> : null}
     </View></Card>
     {status === 'needs_setup' ? <ActionScheduleCard kind="todo" value={schedule} timeRequired={timeRequired} disabled={busy}
       onChange={value => { setSchedule(value); setError(null); }} /> : null}
@@ -157,8 +159,8 @@ export function TodoSetupCard({ candidate, recordingId, draftId, sourceVersion, 
 const styles = StyleSheet.create({
   page: { gap: theme.spacing.compact },
   card: { gap: theme.spacing.compact },
-  // Tertiary buttons carry their own side padding. Pull it back so the links line up with the text.
-  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.medium, marginLeft: -theme.spacing.tiny },
+  // A short label sits in the middle of its 44-point target. Pull it back so it lines up with the text.
+  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.medium, marginLeft: -theme.spacing.small },
   field: { gap: 6 },
   label: { color: theme.colors.ink, fontSize: 14, fontWeight: '600' },
   input: { minHeight: 44, padding: 10, color: theme.colors.ink, fontSize: 16,

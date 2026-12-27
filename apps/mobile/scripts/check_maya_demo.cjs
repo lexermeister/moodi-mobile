@@ -569,6 +569,117 @@ const flows = {
     return app;
   },
 
+  // The review pages: one transcript link at the top, an approved check-in that can still be moved, and no demo leftovers.
+  async review(browser) {
+    const app = await open(browser, 'review', { width: 390, height: 844 });
+    const { page, button, text } = app;
+    const link = button('View transcript');
+    const heading = name => page.getByRole('heading', { name, exact: true });
+    const noDemoSection = async () => {
+      for (const name of ['Session options', 'Delete demo session']) assert.equal(await button(name).count(), 0, name);
+      assert.equal(await heading('Demo session').count(), 0);
+    };
+    await loadSession(app);
+    await button('Review summary draft').click();
+    // A draft can still be written again. Restart demo covers the rest.
+    await button('Refresh insights').waitFor();
+    await noDemoSection();
+    await button('Refresh insights').scrollIntoViewIfNeeded();
+    await app.shot('draft-end');
+
+    for (const name of ['Record mood', 'Practice breathing', 'Ask which deadline comes first']) {
+      await button('Review ' + name).click();
+      await button('Add to my actions').waitFor();
+      for (const width of [320, 390, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        assert.equal(await link.count(), 1, `${name} links to the transcript once`);
+        const [open, back, title] = await Promise.all([link, button('Session review'), heading(name)].map(item => item.boundingBox()));
+        assert.ok(Math.abs(open.y + open.height / 2 - back.y - back.height / 2) < 2, `${name} ${width}: beside the way back`);
+        assert.ok(open.x > back.x + back.width && open.y + open.height <= title.y, `${name} ${width}: at the top right`);
+        assert.ok(open.height >= 43.5 && back.height >= 43.5);
+        await app.fits(`${name} ${width}`);
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await app.shot('action-header');
+      // What was changed on the page is still there after reading the transcript.
+      await button('Time').click();
+      const time = page.getByLabel('Scheduled time', { exact: true });
+      await time.fill('22:10');
+      await link.click();
+      await heading('Transcript').waitFor();
+      assert.equal(await link.count(), 0);
+      await button(name).click();
+      await heading(name).waitFor();
+      assert.equal(await time.inputValue(), '22:10');
+      await button('Session review').click();
+      await heading('Session review').waitFor();
+      await button('Review ' + name).waitFor();
+    }
+    await button('Back to Moodi').click();
+
+    await reviewPlan(app);
+    await noDemoSection();
+    assert.equal(await button('Refresh insights').count(), 0);
+    assert.equal(await text('Added · Edit').count(), 3);
+    await text('Added · Edit').last().scrollIntoViewIfNeeded();
+    await app.shot('plan-end');
+
+    const moods = async () => (await app.api('/actions?include_todos=true')).actions.filter(action => action.type === 'record_mood');
+    const [before, ...others] = await moods();
+    assert.equal(others.length, 0);
+    await button('Review Record mood').click();
+    await text('Action activated').waitFor();
+    assert.equal(await button('Add to my actions').count(), 0, 'It can’t be added twice');
+    assert.equal(await link.count(), 1);
+    await app.shot('saved-mood');
+    const calls = app.calls.length;
+    await button('Edit schedule').click();
+    await button('Time').click();
+    await page.getByLabel('Scheduled time', { exact: true }).fill('20:30');
+    await button('Save schedule').click();
+    await text('Schedule saved.').waitFor();
+    await button('Back').click();
+    await page.getByText(/8:30\sPM/).waitFor();
+    await app.shot('saved-mood-moved');
+    await button('Session review').click();
+    const row = button('Review Record mood');
+    await row.getByText(/8:30\sPM · Daily/).waitFor();
+    await row.getByText('Added · Edit').waitFor();
+    await app.shot('plan-after-edit');
+    const [after, ...more] = await moods();
+    assert.equal(more.length, 0, 'Moving it adds nothing');
+    assert.deepEqual([after.id, after.revision, after.schedule], [before.id, before.revision + 1, { ...before.schedule, time: '20:30' }]);
+    assert.deepEqual(app.calls.slice(calls), [`PUT /api/actions/${before.id}/action-schedule`]);
+    assert.deepEqual((await records(app)).ids, [], 'Nothing was logged');
+
+    // Only a check-in that can still change says Edit.
+    const resolution = /\/action-candidates\/[^/]+\/resolution$/;
+    for (const [change, label] of [[{ state: 'superseded' }, 'Added'], [{ state: 'paused' }, 'Added'], [null, 'Already in Actions']]) {
+      const answer = async route => {
+        const response = await route.fetch();
+        const body = await response.json();
+        if (body.action?.type !== 'record_mood') return route.fulfill({ response });
+        return route.fulfill({ response, json: change ? { ...body, action: { ...body.action, ...change } } : { ...body, status: 'linked_existing' } });
+      };
+      await page.route(resolution, answer);
+      await page.reload();
+      await text(label).waitFor();
+      assert.equal(await text('Added · Edit').count(), 2);
+      assert.equal(await row.count(), 0, label);
+      await page.unroute(resolution, answer);
+    }
+    await page.reload();
+    await row.getByText(/8:30\sPM · Daily/).waitFor();
+    await noDemoSection();
+    // The real scheduler follows the new time.
+    await button('Back to Moodi').click();
+    await button('Minimize Moodi').click();
+    await app.controls();
+    await app.panel.getByText(first || minutesNow() < 20 * 60 + 30
+      ? `Next: Mood check-in, ${short(first)}, 8:30 PM` : `Next: Breathing, ${short(0)}, 9:30 PM`).waitFor();
+    return app;
+  },
+
   // Only Maya's sample carries the demo label, it fits a small screen, and it opens what the top button opens.
   async samples(browser) {
     const app = await open(browser, 'samples', { width: 320, height: 640 });

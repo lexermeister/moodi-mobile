@@ -12,6 +12,7 @@ import { recordingRecovery } from '../recordings/recordingRecovery';
 import { currentSavedSummary } from '../recordings/sessionInsightsReviewTypes';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
 import { useMoodiPanel } from '../shell/MoodiPanel';
+import { canRestartDemo } from '../shell/useDemoReset';
 import { JourneySummary } from './JourneySummary';
 import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
 import { formatDuration, isProcessing } from './sessionPresentation';
@@ -83,6 +84,16 @@ function RecordingDetails({ recording, reviewOptions }: { recording: RecordingMe
   const summary = currentSavedSummary(recording);
   const showRefresh = recording.processingStatus === 'completed' && recording.backendRecordingId &&
     summary?.status !== 'reviewed' && (summary?.revision ?? 1) === 1;
+  const error = library.error ? <Text accessibilityRole="alert" style={typography.error}>{library.error}</Text> : null;
+
+  // Restart demo already clears a sample session, so only what is needed on this page stays, without a section of its own.
+  if (recording.demoCase && canRestartDemo()) {
+    return error || reviewOptions || showRefresh ? <View style={styles.recording}>
+      {error}
+      {reviewOptions}
+      {showRefresh ? <Button variant="tertiary" label="Refresh insights" disabled={busy} onPress={() => library.generateInsights(recording)} /> : null}
+    </View> : null;
+  }
 
   return <View style={styles.recording}>
     <Text accessibilityRole="header" style={typography.heading}>{recording.demoCase ? 'Demo session' : 'Recording'}</Text>
@@ -98,7 +109,7 @@ function RecordingDetails({ recording, reviewOptions }: { recording: RecordingMe
           <Text style={styles.meta}>{formatDuration(recording.durationMs)} · {playing ? 'Playing' : 'Saved'}</Text></View>
       </Pressable>
     </Card> : null}
-    {library.error ? <Text accessibilityRole="alert" style={typography.error}>{library.error}</Text> : null}
+    {error}
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: optionsOpen }}
       onPress={() => setOptionsOpen(value => !value)} style={styles.options}>
       <Text style={styles.optionsText}>{recording.demoCase ? 'Session options' : 'Recording options'}</Text>

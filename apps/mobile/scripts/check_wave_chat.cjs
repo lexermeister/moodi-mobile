@@ -580,18 +580,20 @@ const flows = {
     return app;
   },
 
-  // A session deleted on this device is no longer brought up, in this chat or a later one.
+  // A recording deleted on this device is no longer brought up, in this chat or a later one.
   async recallDeletedSession(browser) {
-    const app = await open(browser, 'recall-deleted-session');
+    const app = await open(browser, 'recall-deleted-session', { permissions: ['microphone'] });
     const { page, button } = app;
     const headers = { 'X-Moodi-Workspace': app.workspace(), Origin: origin };
     const question = 'What did my therapist and I agree about the garden?';
-    const saved = page.waitForResponse(response => response.url().endsWith('/api/demo/transcripts'));
+    const generated = page.waitForResponse(response => /\/api\/recordings\/[^/]+\/insights$/.test(new URL(response.url()).pathname) && response.ok());
     await app.launch();
-    await button('Open tools').click();
-    await button('Use a sample session, Demo only').click();
-    await button(/Low mood/).click();
-    const { recording_id: id } = await (await saved).json();
+    await button('Record a session').click();
+    await page.getByRole('checkbox', { name: 'Everyone agrees to be recorded' }).check();
+    await button('Start recording').click();
+    await page.getByLabel(/Recorded duration 00:0[1-9]/).waitFor();
+    await button('End recording').click();
+    const id = new URL((await generated).url()).pathname.split('/')[3];
     await button('Review summary draft').waitFor();
     const draft = await app.api(`/recordings/${id}/insights`);
     const lines = draft.result.sections.flatMap(section => section.bullets);
@@ -608,19 +610,23 @@ const flows = {
     await page.waitForURL(/\/session\//);
     const remove = async () => {
       page.once('dialog', dialog => dialog.accept());
-      await button('Delete demo session').click();
+      await button('Delete recording').click();
     };
-    await button('Session options').click();
+    // An ordinary recording keeps its audio, export and delete controls. Only a sample goes without them.
+    await page.getByRole('heading', { name: 'Recording', exact: true }).waitFor();
+    await button('Play recording').waitFor();
+    await button('Recording options').click();
+    await button('Export recording').waitFor();
     await page.route(/\/api\/recordings\/[0-9a-f-]+$/, route => route.abort());
     await remove();
     await page.getByRole('alert').getByText('Moodi couldn’t be reached. Nothing was deleted. Please try again.').waitFor();
     await app.shot('offline');
     await page.unroute(/\/api\/recordings\/[0-9a-f-]+$/);
     await remove();
-    await button('Delete demo session').waitFor({ state: 'detached' });
+    await button('Delete recording').waitFor({ state: 'detached' });
 
     await button('Back to Moodi').click();
-    await button('Demo only · Close transcripts').click();
+    await button('Not now').click();
     await app.input.waitFor();
     await app.say('When was that?');
     await app.chat().getByText('What I found then has since been changed or deleted.').waitFor();

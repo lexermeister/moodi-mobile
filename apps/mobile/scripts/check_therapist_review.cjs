@@ -642,7 +642,7 @@ async function run(browser) {
   await stage(patient, 'Therapist approved').waitFor();
 
   step = 'Revoke a completed link and preserve the saved decision';
-  await button(patient, 'Session options').click();
+  assert.equal(await button(patient, 'Session options').count(), 0);
   await button(patient, 'Manage review link').click();
   await options.click();
   await confirmLinkChange(patient, revoke);

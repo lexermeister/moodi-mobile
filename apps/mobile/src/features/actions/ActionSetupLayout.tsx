@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button } from '@/ui/components';
 import { theme } from '@/ui/theme';
 
+/** A page around a review card. Its header links to the transcript, so the card doesn't repeat that link. */
 export type ActionSetupLayout = (content: ReactNode, footer?: ReactNode) => ReactNode;
 
 export function ActionReviewButtons({ busy, canAdd = true, onAdd, onSkip }: {
