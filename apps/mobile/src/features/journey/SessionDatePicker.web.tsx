@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { theme } from '@/ui/theme';
-import { appointmentDateLabel, calendarDateValue, localCalendarDate } from './upcomingSessionDateTime';
+import { calendarDateValue, localCalendarDate } from './upcomingSessionDateTime';
 import { appNow } from '../demo/appClock';
+import { AppointmentDate } from './AppointmentDate';
 
 const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 const fullDateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
@@ -78,7 +79,7 @@ export function SessionDatePicker({ label, value, disabled, onSelect, fieldStyle
       style={{ ...fieldStyle, width: '100%', textAlign: 'left', cursor: disabled ? 'default' : 'pointer' }}
       onClick={toggle}>
       <span>{label}</span>
-      <span style={{ color: theme.colors.accent }}>{selected ? appointmentDateLabel(selected) : 'Pick a date'} <span aria-hidden="true">▾</span></span>
+      <span style={{ color: theme.colors.accent }}>{selected ? <AppointmentDate date={selected} /> : 'Pick a date'} <span aria-hidden="true">▾</span></span>
     </button>
     {activeDate ? <div id={calendarId} role="group" aria-label="Calendar" style={styles.calendar}
       onKeyDown={event => {

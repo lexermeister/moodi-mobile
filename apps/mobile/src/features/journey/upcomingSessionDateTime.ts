@@ -29,10 +29,16 @@ export function localCalendarDate(value: string) {
 }
 
 const appointmentMonth = new Intl.DateTimeFormat('en-US', { month: 'long', calendar: 'gregory' });
-/** One plain, readable date label used by appointment cards and pickers on web and iOS. */
-export function appointmentDateLabel(date: Date, { includeYear = true } = {}) {
-  const label = `${appointmentMonth.format(date)} ${date.getDate()}`;
-  return includeYear ? `${label}, ${date.getFullYear()}` : label;
+/** Keep the ordinal as real letters so the UI can style it, not as fake Unicode superscripts. */
+export function appointmentDateParts(date: Date, { includeYear = true } = {}) {
+  const day = date.getDate();
+  const suffix = day >= 11 && day <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][day % 10] ?? 'th');
+  return { month: appointmentMonth.format(date), day, suffix, year: includeYear ? date.getFullYear() : undefined };
+}
+
+export function appointmentDateLabel(date: Date, options: { includeYear?: boolean } = {}) {
+  const { month, day, suffix, year } = appointmentDateParts(date, options);
+  return `${month} ${day}${suffix}${year === undefined ? '' : `, ${year}`}`;
 }
 
 export function localClockTime(value: string) {

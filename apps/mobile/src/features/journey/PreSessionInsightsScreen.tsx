@@ -19,10 +19,11 @@ import { loadPreSessionNote, savePreSessionNote } from './preSessionNoteStorage'
 import { SessionNotes } from './SessionNotes';
 import { sessionDate, sortedSessions } from './sessionPresentation';
 import { UpcomingSessionEditor } from './UpcomingSession';
-import { appointmentDateLabel, calendarDateValue, isUpcomingSessionSchedule, localCalendarDate, sessionTimeLabel,
+import { calendarDateValue, isUpcomingSessionSchedule, localCalendarDate, sessionTimeLabel,
   type UpcomingSessionSchedule } from './upcomingSessionDateTime';
 import { useUpcomingSessionSchedule } from './useUpcomingSessionSchedule';
 import { briefPeriodLabel } from './preSessionPeriod';
+import { AppointmentDate } from './AppointmentDate';
 
 const appointmentWeekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' });
 
@@ -91,9 +92,7 @@ function NextSessionDate({ schedule, onEdit }: { schedule: UpcomingSessionSchedu
     </View>
     <View style={styles.appointmentCopy}>
       <Text style={styles.appointmentLabel}>Next session</Text>
-      <Text style={styles.appointmentDate} accessibilityLabel={appointmentDateLabel(day)}>
-        {appointmentDateLabel(day)}
-      </Text>
+      <AppointmentDate date={day} style={styles.appointmentDate} />
       <Text style={styles.appointmentTime}>{appointmentWeekday.format(day)} · {sessionTimeLabel(schedule.time)}</Text>
     </View>
     <Button variant="tertiary" label="Edit" accessibilityLabel="Edit date & time" onPress={onEdit} />

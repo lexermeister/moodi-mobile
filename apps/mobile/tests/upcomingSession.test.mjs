@@ -1,18 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  appointmentDateLabel, calendarDateValue, clockTimeValue, isSessionStarting, isUpcomingSessionSchedule, localCalendarDate, localClockTime, parseSessionTime,
+  appointmentDateLabel, appointmentDateParts, calendarDateValue, clockTimeValue, isSessionStarting, isUpcomingSessionSchedule, localCalendarDate, localClockTime, parseSessionTime,
   parseUpcomingSessionSchedule,
 } from '../src/features/journey/upcomingSessionDateTime.ts';
 
-test('writes clean appointment dates with English month names and no ordinal suffix', () => {
+test('writes readable ordinal labels and exposes real letters for typographic styling', () => {
+  const expected = ['st', 'nd', 'rd', 'th', 'th', 'th', 'th', 'th', 'th', 'th', 'th', 'th', 'th', 'th', 'th',
+    'th', 'th', 'th', 'th', 'th', 'st', 'nd', 'rd', 'th', 'th', 'th', 'th', 'th', 'th', 'th', 'st'];
   for (let day = 1; day <= 31; day += 1) {
     const date = localCalendarDate(`2026-01-${String(day).padStart(2, '0')}`);
-    assert.equal(appointmentDateLabel(date), `January ${day}, 2026`);
-    assert.equal(appointmentDateLabel(date, { includeYear: false }), `January ${day}`);
+    assert.deepEqual(appointmentDateParts(date), { month: 'January', day, suffix: expected[day - 1], year: 2026 });
+    assert.equal(appointmentDateLabel(date), `January ${day}${expected[day - 1]}, 2026`);
+    assert.equal(appointmentDateLabel(date, { includeYear: false }), `January ${day}${expected[day - 1]}`);
   }
-  assert.equal(appointmentDateLabel(localCalendarDate('2028-02-29')), 'February 29, 2028');
-  assert.equal(appointmentDateLabel(localCalendarDate('2028-02-29'), { includeYear: false }), 'February 29');
+  assert.equal(appointmentDateLabel(localCalendarDate('2028-02-29')), 'February 29th, 2028');
+  assert.equal(appointmentDateLabel(localCalendarDate('2028-02-29'), { includeYear: false }), 'February 29th');
 });
 
 test('requires a valid date and time to save, including midnight as a valid time', () => {
