@@ -65,7 +65,7 @@ const flows = {
     await button('Not now').click();
     await button('Open tools').click();
     await button('Close tools').waitFor();
-    for (const name of ['Record a session', 'Prepare for my next session', 'Reminders', 'All my actions', 'Use a sample session, Demo only']) {
+    for (const name of ['Record a session', 'Prepare for my next session', 'Reminders', 'All my actions']) {
       await button(name).waitFor();
     }
     assert.equal(await button('Review my last session').count(), 0);
@@ -94,7 +94,7 @@ const flows = {
     assert.deepEqual(await app.suggestions(), ['Record my mood', 'Log my five-minute walk', 'Prepare for my next session, Tomorrow']);
     await app.fits('rest'); await app.shot('open');
     await button('Open tools').click();
-    await page.getByText('Waiting today').waitFor();
+    await page.getByText('To dos').waitFor();
     await app.fits('tools'); await app.shot('tools');
     await button('Close tools').click();
     await app.say('I’ve felt pretty low today.');
@@ -796,13 +796,16 @@ const flows = {
     const { page, button, input } = app;
     await app.launch();
     await button('Open tools').click();
-    await button('Use a sample session, Demo only').click();
+    await button('Record a session').click();
+    await button(/Use a sample transcript/).click();
     await page.getByText(/No microphone or audio upload/).waitFor();
     await app.shot('picker');
     await button('Demo only · Close transcripts').click();
+    await button('Not now').click();
     await input.waitFor();
     await button('Open tools').click();
-    await button('Use a sample session, Demo only').click();
+    await button('Record a session').click();
+    await button(/Use a sample transcript/).click();
     await page.getByText('Fictional sessions only.', { exact: false }).waitFor();
     await button(/Low mood/).click();
     await button('Review summary draft').waitFor();

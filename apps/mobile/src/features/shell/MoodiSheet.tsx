@@ -32,7 +32,6 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   const { dock, insets, present, progress } = motion;
   const [laneWidth, setLaneWidth] = useState<number>(theme.control.launcher);
   const [newRecordingForId, setNewRecordingForId] = useState<string | null>(null);
-  const [startWithSample, setStartWithSample] = useState(false);
   const [toolsRequested, setToolsOpen] = useState(false);
   const [answering, setAnswering] = useState(false);
   const [lastToolShown, setLastToolShown] = useState<string | null>(null);
@@ -47,7 +46,6 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
     if (!present) setRecordingRequested(false);
   }, [present, setRecordingRequested]);
   if (!present && newRecordingForId !== null) setNewRecordingForId(null);
-  if (!present && startWithSample) setStartWithSample(false);
   if (!present && toolsRequested) setToolsOpen(false);
   // A turn can start from the tools or a reminder too. Its question always comes into view, never behind the menu.
   if (waveConversation.busy !== answering) {
@@ -72,16 +70,14 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
     recordingRecovery(finishedRecording)?.action !== 'record';
   // A demo summary that is still being written keeps its place until it is ready.
   const canRecord = !active && !(showHandoff && finishedRecording?.demoCase && handoffState === 'processing');
-  function requestRecording(sample = false) {
+  function requestRecording() {
     if (!canRecord) return;
     setToolsOpen(false);
-    setStartWithSample(sample);
     setNewRecordingForId(finishedRecordingId);
     setRecordingRequested(true);
   }
   function returnToChat() {
     setRecordingRequested(false);
-    setStartWithSample(false);
     setNewRecordingForId(null);
   }
   const tools = useWaveTools(() => requestRecording());
@@ -206,7 +202,7 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
       <Animated.View pointerEvents={open ? 'box-none' : 'none'} style={[styles.panelReveal, motion.sheet, !present && styles.hidden]}>
         {chatShown || chatTool ? <WaveChat key="chat" hidden={!chatShown} conversation={waveConversation} tools={tools} toolsOpen={toolsOpen} setToolsOpen={setToolsOpen}
           toolsButton={toolsButton} canRecord={canRecord} reduceMotion={motion.reduceMotion} onReply={handleReply} onBreathe={setBreathingGuide}
-          onRecord={() => requestRecording()} onSample={library.demoTranscriptsEnabled ? () => requestRecording(true) : undefined}
+          onRecord={() => requestRecording()}
           notice={moodOpenError ?? tools.error ?? library.error ?? null}
           update={showHandoff ? <>
             <RecordingHandoff recording={finishedRecording} onRecordAgain={() => requestRecording()} reduceMotion={motion.reduceMotion} />
@@ -236,7 +232,7 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
                       <RecordingWaveform progress={waveformProgress} animating={library.isRecording && !motion.reduceMotion} />
                       <Text accessibilityLabel={`Recorded duration ${recordedDuration}`} style={styles.timer}>{recordedDuration}</Text>
                     </View>
-                  </> : <RecordingConsentPrompt startWithSample={startWithSample} onDismiss={returnToChat} />}
+                  </> : <RecordingConsentPrompt onDismiss={returnToChat} />}
                 {!recordingSaveFailed ? errorMessage : null}
               </>}
             </ScrollView>

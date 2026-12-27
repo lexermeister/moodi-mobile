@@ -126,7 +126,7 @@ async function loadSession(app) {
 
 const demoReminder = 'The demo turned this reminder on. You can change it.';
 
-async function reviewPlan(app, { todoTime = '10:30', moodStart = null, testCustom = false } = {}) {
+async function reviewPlan(app, { todoTime = '10:30', moodStart = null, practiceStart = null, testCustom = false } = {}) {
   const { page, button } = app;
   const row = name => (name === 'Date' || name === 'Time' ? page.getByTestId(`schedule-picker-Scheduled ${name.toLowerCase()}`) : button(name)).textContent();
   await button('Review summary draft').click();
@@ -156,6 +156,7 @@ async function reviewPlan(app, { todoTime = '10:30', moodStart = null, testCusto
   assert.equal(await page.getByRole('checkbox', { checked: true }).count(), 4);
   assert.equal(await page.getByText(demoReminder).count(), 0, "No redundant demo reminder copy");
   await app.shot('breathing-prefilled');
+  if (practiceStart) await page.getByLabel('Scheduled date', { exact: true }).fill(practiceStart);
   await button('Add to my actions').click();
 
   await button('Review Ask which deadline comes first').click();
@@ -232,9 +233,16 @@ async function planOnHome(app) {
   assert.equal(suggested.some(label => /deadline/.test(label)), false, suggested.join());
   await app.shot('moodi-after-review');
   await button('Open tools').click();
-  await page.getByText('Waiting today', { exact: true }).waitFor();
-  await button('Record my mood').waitFor();
-  await button('Practice breathing').waitFor();
+  await page.getByText('To dos', { exact: true }).waitFor();
+  const menu = page.getByRole('group', { name: 'Tools' });
+  await menu.getByRole('heading', { name: 'Tools' }).waitFor();
+  await menu.getByRole('button', { name: /^Record my mood/ }).waitFor();
+  await menu.getByRole('button', { name: /^Practice breathing/ }).waitFor();
+  await menu.getByRole('button', { name: /^Ask which deadline comes first, Later/ }).waitFor();
+  assert.equal(await menu.getByRole('button', { name: /Use a sample session/ }).count(), 0);
+  const taskLabels = await menu.getByRole('button').evaluateAll(nodes => nodes.map(node => node.ariaLabel)
+    .filter(name => /^(Record my mood|Practice breathing|Ask which deadline)/.test(name)));
+  assert.equal(taskLabels.length, rows.length);
   await app.shot('moodi-tools-after-review');
   await button('Minimize Moodi').click();
 }
@@ -268,6 +276,22 @@ async function openLaterMood(app) {
   await row.waitFor();
   assert.deepEqual(app.calls.slice(calls), [], 'Looking at the plan saves nothing');
   assert.deepEqual((await records(app)).ids, before);
+  await button('Ask Moodi').click();
+  const suggestions = page.getByRole('group', { name: 'Suggestions' });
+  assert.equal(await suggestions.getByRole('button', { name: /Record my mood/ }).count(), 0, 'Tomorrow is not an immediate suggestion');
+  await button('Open tools').click();
+  const tools = page.getByRole('group', { name: 'Tools' });
+  const future = tools.getByRole('button', { name: new RegExp(`^Record mood, Tomorrow · .*${next}`) });
+  await future.waitFor();
+  await app.shot('tools-later-mood');
+  const prior = app.calls.length;
+  await future.click();
+  await page.getByText('Next occurrence', { exact: true }).waitFor();
+  assert.equal(await button('Edit schedule').count(), 1);
+  await button('Done viewing action').click();
+  assert.deepEqual(app.calls.slice(prior), [], 'Toolbox previews write nothing');
+  assert.deepEqual((await records(app)).ids, before);
+  await button('Minimize Moodi').click();
 }
 
 /** Everything the demo saved, read back through the app's ordinary API. */
@@ -421,6 +445,49 @@ const flows = {
   schedule: scheduleFlow('schedule', { width: 390, height: 844 }),
   pickerSmall: scheduleFlow('picker-small', { width: 320, height: 640 }),
   pickerDesktop: scheduleFlow('picker-desktop', { width: 1280, height: 900 }),
+
+  async toolbox(browser) {
+    const app = await open(browser, 'toolbox', { width: 390, height: 844 });
+    const { page, button } = app;
+    const later = new Date(Date.parse(today + 'T12:00:00Z') + 2 * 86_400_000).toISOString().slice(0, 10);
+    await loadSession(app);
+    await reviewPlan(app, { practiceStart: later });
+    await button('Done').click();
+    await button(/^Practice breathing\. Later\./).waitFor();
+    await button('Ask Moodi').click();
+    await button('Open tools').click();
+    const menu = page.getByRole('group', { name: 'Tools' });
+    const nextPractice = menu.getByRole('button', { name: /^Practice breathing, Later/ });
+    await nextPractice.click();
+    await page.getByText('Next occurrence', { exact: true }).waitFor();
+    assert.equal(await button('Start breathing').count(), 0);
+    await app.shot('future-practice');
+    await button('Done viewing action').click();
+    await page.getByText('Next occurrence', { exact: true }).waitFor({ state: 'detached' });
+    await menu.getByRole('button', { name: /^Ask which deadline comes first, Later/ }).click();
+    await app.shot('one-off-early');
+    const outcome = page.getByRole('radio', { name: 'Completed' });
+    await outcome.or(button('Log outcome')).or(button('Mark as done')).first().waitFor();
+    assert.equal((await records(app)).todos.length, 0, 'Merely opening the to-do logs nothing');
+    await button('Minimize Moodi').click();
+
+    // A fictional overdue due date is test setup only; check that Home and tools both call it overdue.
+    const { actions } = await app.api('/actions?include_todos=true');
+    const todo = actions.find(action => action.type === 'todo');
+    const settings = await app.api(`/actions/${todo.id}/action-schedule`);
+    const yesterday = new Date(Date.parse(today + 'T12:00:00Z') - 86_400_000).toISOString().slice(0, 10);
+    const update = await app.request('PUT', `/api/actions/${todo.id}/action-schedule`, {
+      schedule: { ...settings.action.schedule, date: yesterday, alert: 'off' }, expected_revision: settings.revision,
+    });
+    assert.ok(update.ok(), await update.text());
+    await page.reload();
+    await button(/^Ask which deadline comes first\. Overdue\./).waitFor();
+    await button('Ask Moodi').click();
+    await button('Open tools').click();
+    await menu.getByRole('button', { name: /^Ask which deadline comes first, Overdue/ }).waitFor();
+    await app.shot('overdue');
+    return app;
+  },
 
   // The two-minute story, in the presenter's order.
   async story(browser) {

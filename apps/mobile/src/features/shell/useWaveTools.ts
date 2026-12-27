@@ -3,13 +3,16 @@ import { useEffect, useRef, useState } from 'react';
 import type { ActionKind } from '@/ui/ActionIcon';
 import { getRatingAction, invalidateActionReads, listActions, listConfirmedActions } from '../actions/actionsApi';
 import { getActionResetVersion } from '../actions/actionReadCache';
-import { activityTitle } from '../actions/actionPresentation';
+import { actionKinds, actionTitle, activityTitle } from '../actions/actionPresentation';
 import { isBreathing, practiceTitle } from '../actions/practiceFlowDomain';
-import { todoOccurrenceDate, todoStatus } from '../actions/todoDates';
+import { homeActionLimit, homeRows, isOneOffTodo, type NextRow } from '../actions/homeRows';
+import { nextActionSubtitle } from '../actions/UpcomingActionOverview';
+import { todoOccurrenceDate, todoScheduleLabel, todoStatus } from '../actions/todoDates';
 import { isTodoAction, todoTitle } from '../actions/todoTypes';
 import { useMoodCheckInOpener, useScheduledCheckInOpeners } from '../actions/useCheckInOpeners';
 import { useFocusedActionData } from '../actions/useFocusedActionData';
 import { useLocalDay } from '../actions/useLocalDay';
+import { sessionStage } from '../journey/sessionStage';
 import { sortedSessions } from '../journey/sessionPresentation';
 import { calendarDateValue } from '../journey/upcomingSessionDateTime';
 import { useSessionReviewStatus } from '../journey/useSessionReviewStatus';
@@ -40,8 +43,10 @@ export function useWaveTools(onRecord: () => void) {
   const day = useLocalDay();
   const [opened, setOpened] = useState(() => ({ count: 0, now: appNow() }));
   const [openError, setOpenError] = useState<string | null>(null);
+  const [upcoming, setUpcoming] = useState<NextRow | null>(null);
   const opening = useRef<symbol | null>(null);
   useEffect(() => () => { opening.current = null; }, [open]);
+  if (!open && upcoming) setUpcoming(null);
   const refreshKey = entryVersion + opened.count;
   const pending = useFocusedActionData(loadWaveCheckIns, `${day}:${refreshKey}`);
   const nextSession = useUpcomingSessionSchedule();
@@ -65,16 +70,37 @@ export function useWaveTools(onRecord: () => void) {
     practices: suggested(practices).map(item => ({ ...item, breathing: isBreathing(item.action.settings) })),
     todos: suggested(todos).map(item => ({ ...item, title: todoTitle(item.action.title, item.action.settings.exact_task) })),
   });
-  const waiting: WaitingItem[] = [
-    ...moods.map(({ action, draft }): WaitingItem => ({ key: action.id, kind: 'mood',
-      title: draft ? 'Finish my mood check-in' : 'Record my mood', open: () => void mood.open(action, undefined, { words: draft ? 'Finish my mood check-in' : 'Record my mood' }) })),
-    ...activities.map(({ action }): WaitingItem => ({ key: action.id, kind: 'activity', title: activityTitle(action.settings),
+  const selection = verified && homeRows(verified.homeOpen, verified.homeRest, {
+    localDay: calendarDateValue(checkedAt), now: checkedAt,
+    limit: homeActionLimit(library.hasActiveSession, latest && sessionStage(latest).label, review.needsReview, Boolean(review.error)),
+  });
+  // Only the toolbox uses Home's topped-up list. The suggestion chips above remain immediate.
+  const immediate: WaitingItem[] = [
+    ...moods.map(({ action, draft, suggestion }): WaitingItem => ({ key: action.id, kind: 'mood',
+      title: draft ? 'Finish my mood check-in' : 'Record my mood',
+      detail: suggestion ? waveCheckInDetail(action, suggestion) : undefined,
+      open: () => void mood.open(action, undefined, { words: draft ? 'Finish my mood check-in' : 'Record my mood' }) })),
+    ...activities.map(({ action, suggestion }): WaitingItem => ({ key: action.id, kind: 'activity', title: activityTitle(action.settings),
+      detail: suggestion ? waveCheckInDetail(action, suggestion) : undefined,
       open: () => openActivity(action, activityTitle(action.settings)) })),
-    ...practices.map(({ action }): WaitingItem => ({ key: action.id, kind: 'practice', title: practiceTitle(action.settings),
+    ...practices.map(({ action, suggestion }): WaitingItem => ({ key: action.id, kind: 'practice', title: practiceTitle(action.settings),
+      detail: suggestion ? waveCheckInDetail(action, suggestion) : undefined,
       open: () => openPractice(action, { words: practiceTitle(action.settings) }) })),
-    ...todos.map(({ action }): WaitingItem => ({ key: action.id, kind: 'todo',
-      title: todoTitle(action.title, action.settings.exact_task), detail: todoStatus(action, day) === 'overdue' ? 'Overdue' : undefined,
+    ...[...todos].sort((a, b) => Number(todoStatus(a.action, day) === 'overdue') - Number(todoStatus(b.action, day) === 'overdue'))
+      .map(({ action, suggestion }): WaitingItem => ({ key: action.id, kind: 'todo',
+      title: todoTitle(action.title, action.settings.exact_task),
+      detail: todoStatus(action, day) === 'overdue' ? 'Overdue' : suggestion ? waveCheckInDetail(action, suggestion) : undefined,
       open: () => openTodoAction(action, todoOccurrenceDate(action), { words: todoTitle(action.title, action.settings.exact_task) }) })),
+  ];
+  const waiting = [
+    ...immediate.filter(item => selection?.due.has(item.key)),
+    ...selection?.next.map((row): WaitingItem => {
+      const { action, when } = row;
+      const early = isOneOffTodo(action);
+      const detail = early ? todoScheduleLabel(action, undefined, checkedAt) : nextActionSubtitle(row);
+      return { key: action.id, kind: actionKinds[action.type], title: actionTitle(action), detail: [when, detail].filter(Boolean).join(' · '),
+        open: () => early ? openTodoAction(action, null, { words: actionTitle(action) }) : setUpcoming(row) };
+    }) ?? [],
   ];
 
   /** Leave the sheet for a full screen. */
@@ -177,7 +203,13 @@ export function useWaveTools(onRecord: () => void) {
   }
 
   return {
-    suggestions, waiting, openSuggestion, openDestination, openReceipt, openReview, prepare, openReminders,
+    suggestions, waiting, upcoming, closeUpcoming: () => setUpcoming(null),
+    editUpcoming() {
+      if (!upcoming) return;
+      setUpcoming(null);
+      visit({ pathname: '/actions/[actionId]/schedule', params: { actionId: upcoming.action.id } });
+    },
+    openSuggestion, openDestination, openReceipt, openReview, prepare, openReminders,
     openActions: () => visit('/me'),
     // Suggestions wait for everything they are based on, so none appears or moves under a finger.
     ready: pending.settled && (nextSession.schedule !== undefined || nextSession.loadError) &&
