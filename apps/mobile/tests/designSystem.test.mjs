@@ -75,8 +75,12 @@ test('session and reminder controls use the shared light and compact field style
   const native = source('features/actions/SchedulePickerRow.tsx');
   const web = source('features/actions/SchedulePickerRow.web.tsx');
   assert.match(native, /DateTimePickerAndroid\.open/);
+  assert.match(native, /localCalendarDate\(value\) : appNow\(\)/, 'An unset date starts on the demo-aware current day');
+  assert.match(native, /value && !required/, 'Only optional values expose Clear');
   assert.match(native, /<DateTimePicker\b/);
   assert.match(web, /<input aria-label=\{inputLabel\} type=\{kind\}/);
   assert.match(web, /inset: 0, width: '100%', height: '100%'/);
+  assert.match(web, /value && !required/);
+  assert.match(schedule, /dateRequired = timeRequired \|\| value.repeat !== null/);
   assert.doesNotMatch(schedule, /<TextInput\b/, 'The card delegates all date and time fields to the shared controls');
 });

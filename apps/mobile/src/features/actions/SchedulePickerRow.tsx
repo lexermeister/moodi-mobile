@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
+import { appNow } from '../demo/appClock';
 import { calendarDateValue, clockTimeValue, localCalendarDate, localClockTime } from '../journey/upcomingSessionDateTime';
 
 export type SchedulePickerRowProps = {
@@ -19,11 +20,11 @@ export type SchedulePickerRowProps = {
 /** Opens the system control from the schedule row; no intermediate expand-and-tap field. */
 export function SchedulePickerRow({ kind, title, inputLabel, value, detail, required, disabled, onChange }: SchedulePickerRowProps) {
   const [draft, setDraft] = useState<Date | null>(null);
-  const selected = kind === 'date' ? value ? localCalendarDate(value) : new Date() : localClockTime(value || '20:00');
   function commit(picked: Date) {
     onChange(kind === 'date' ? calendarDateValue(picked) : clockTimeValue(picked));
   }
   function open() {
+    const selected = kind === 'date' ? value ? localCalendarDate(value) : appNow() : localClockTime(value || '20:00');
     if (Platform.OS === 'android') {
       DateTimePickerAndroid.open({ mode: kind, value: selected, onValueChange: (_, picked) => { if (picked) commit(picked); } });
     } else setDraft(selected);
