@@ -24,7 +24,6 @@ export function PracticeSetupCard({ candidate, recordingId, draftId, sourceVersi
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<PracticeAction | null>(null);
   const [schedule, setSchedule] = useState(() => withAskedReminder(initialSchedule(candidate), asksForReminder));
-  const [demoReminder] = useState(asksForReminder && schedule.alert === 'at');
   const timeRequired = needsTime(candidate);
   const canAdd = scheduleReady(schedule, 'practise_relaxation_breathing', timeRequired);
   const submitting = useRef(false);
@@ -80,7 +79,7 @@ export function PracticeSetupCard({ candidate, recordingId, draftId, sourceVersi
     </View>
     {status === 'needs_setup' ? <ActionScheduleCard kind="practise_relaxation_breathing" value={schedule} timeRequired={timeRequired} disabled={busy}
       onChange={value => { setSchedule(value); setError(null); }}
-      demoReminder={demoReminder} /> : null}
+      /> : null}
     {status === 'active' && action ? <SavedActionSchedule id={action.id} /> : null}
     {status === 'needs_setup' && !layout ? <>
       <View style={styles.buttons}>

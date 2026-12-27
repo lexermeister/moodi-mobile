@@ -258,14 +258,13 @@ async function addPastSessions(page) {
 
 async function checkSchedule(page) {
   const add = button(page, 'Add to my actions');
-  const row = name => button(page, name);
+  const row = name => name === 'Date' || name === 'Time' ? page.getByTestId(`schedule-picker-Scheduled ${name.toLowerCase()}`) : button(page, name);
   const day = name => page.getByRole('checkbox', { name, exact: true });
   assert.match(await row('Time').textContent(), /7:15\sPM/);
   assert.doesNotMatch(await row('Date').textContent(), /Required|Optional/);
   await snapshot(page, 'schedule-suggested.png');
 
   // The walk was agreed for an evening, so it cannot be added without its time.
-  await row('Time').click();
   assert.equal(await button(page, 'Clear scheduled time').count(), 0);
   const time = page.getByLabel('Scheduled time', { exact: true });
   await time.fill('');
@@ -274,7 +273,6 @@ async function checkSchedule(page) {
   await snapshot(page, 'schedule-time-required.png');
   await time.fill('19:15');
   assert.equal(await add.isDisabled(), false);
-  await row('Time').click();
 
   const repeat = page.getByRole('switch', { name: 'Repeat', exact: true });
   assert.equal(await page.getByRole('checkbox').count(), 0);
@@ -448,8 +446,7 @@ async function run(browser) {
     if (!index) await checkSchedule(patient);
     else {
       // The note was agreed for a day only, so its time is optional.
-      assert.match(await button(patient, 'Time').textContent(), /Optional/);
-      await button(patient, 'Time').click();
+      assert.match(await patient.getByTestId('schedule-picker-Scheduled time').textContent(), /Optional/);
       await patient.getByLabel('Scheduled time', { exact: true }).fill('18:00');
     }
     await button(patient, 'Add to my actions').click();

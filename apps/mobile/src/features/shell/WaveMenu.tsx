@@ -9,7 +9,7 @@ import type { WaveTools } from './useWaveTools';
 import type { WaveSuggestion } from './waveSuggestions';
 
 const { colors, spacing, type, control, radius } = theme;
-type IconName = WaveSuggestion['icon'] | 'reminders' | 'actions' | 'sample';
+type IconName = WaveSuggestion['icon'] | 'reminders' | 'actions';
 
 const symbols: Record<Exclude<IconName, 'mood'>, SymbolViewProps['name']> = {
   recording: { ios: 'mic', android: 'mic', web: 'mic' },
@@ -20,7 +20,6 @@ const symbols: Record<Exclude<IconName, 'mood'>, SymbolViewProps['name']> = {
   todo: { ios: 'checklist', android: 'checklist', web: 'checklist' },
   reminders: { ios: 'bell', android: 'notifications', web: 'notifications' },
   actions: { ios: 'square.grid.2x2', android: 'grid_view', web: 'grid_view' },
-  sample: { ios: 'play.circle', android: 'play_circle', web: 'play_circle' },
 };
 
 function Icon({ name, color = colors.panelAccent }: { name: IconName; color?: string }) {
@@ -54,10 +53,8 @@ export function WaveSuggestions({ tools, inPanel, reduceMotion }: { tools: WaveT
 }
 
 /** Every guided tool, in one stable place. It works without the chat. */
-export function WaveToolsMenu({ tools, canRecord, onRecord, onSample }: {
+export function WaveToolsMenu({ tools, canRecord, onRecord }: {
   tools: WaveTools; canRecord: boolean; onRecord: () => void;
-  /** Demo workspaces only. */
-  onSample?: () => void;
 }) {
   const first = useRef<ComponentRef<typeof Pressable>>(null);
   useEffect(() => {
@@ -65,6 +62,7 @@ export function WaveToolsMenu({ tools, canRecord, onRecord, onSample }: {
     if (Platform.OS === 'web') first.current?.focus();
   }, []);
   return <ScrollView role="group" accessibilityLabel="Tools" keyboardShouldPersistTaps="handled" style={styles.menu} contentContainerStyle={styles.menuContent}>
+    <Text accessibilityRole="header" style={styles.section}>Tools</Text>
     <Row ref={first} icon="recording" label="Record a session" detail={canRecord ? undefined : 'When this summary is ready'}
       disabled={!canRecord} onPress={onRecord} />
     {tools.hasSession ? <Row icon="session" label="Review my last session" detail={tools.needsReview ? 'To review' : undefined}
@@ -72,26 +70,25 @@ export function WaveToolsMenu({ tools, canRecord, onRecord, onSample }: {
     <Row icon="prepare" label="Prepare for my next session" detail={tools.sessionLabel} onPress={tools.prepare} />
     <Row icon="reminders" label="Reminders" onPress={tools.openReminders} />
     <Row icon="actions" label="All my actions" onPress={tools.openActions} />
-    {tools.waiting.length || tools.incomplete ? <Text accessibilityRole="header" style={styles.section}>Waiting today</Text> : null}
+    {tools.waiting.length || tools.incomplete ? <Text accessibilityRole="header" style={styles.section}>To dos</Text> : null}
     {tools.waiting.map(item => <Row key={item.key} icon={item.kind as ActionKind} label={item.title} detail={item.detail} onPress={item.open} />)}
     {tools.incomplete ? <View style={styles.incomplete}>
       <Text accessibilityRole="alert" style={styles.error}>Some check-ins couldn’t load.</Text>
       <Pressable accessibilityRole="button" onPress={tools.retry} style={styles.retry}><Text style={styles.retryText}>Try again</Text></Pressable>
     </View> : null}
-    {onSample ? <Row icon="sample" demo label="Use a sample session" detail="Demo only" disabled={!canRecord} onPress={onSample} /> : null}
   </ScrollView>;
 }
 
-function Row({ ref, icon, label, detail, disabled = false, demo, onPress }: {
+function Row({ ref, icon, label, detail, disabled = false, onPress }: {
   ref?: React.Ref<ComponentRef<typeof Pressable>>;
-  icon: IconName; label: string; detail?: string; disabled?: boolean; demo?: boolean; onPress: () => void;
+  icon: IconName; label: string; detail?: string; disabled?: boolean; onPress: () => void;
 }) {
   return <Pressable ref={ref} accessibilityRole="button" accessibilityLabel={detail ? `${label}, ${detail}` : label}
     accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [styles.row, pressed && styles.rowPressed, disabled && styles.dim]}>
-    <Icon name={icon} color={demo ? colors.demo : undefined} />
+    <Icon name={icon} />
     <View style={styles.rowWords}>
-      <Text style={[styles.rowLabel, demo && styles.demo]}>{label}</Text>
+      <Text style={styles.rowLabel}>{label}</Text>
       {detail ? <Text style={styles.rowDetail}>{detail}</Text> : null}
     </View>
   </Pressable>;
@@ -120,7 +117,6 @@ const styles = StyleSheet.create({
   rowWords: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: spacing.compact },
   rowLabel: { ...type.label, color: colors.panelText, maxWidth: '100%' },
   rowDetail: { ...type.caption, color: colors.panelMuted, maxWidth: '100%' },
-  demo: { color: colors.demo },
   incomplete: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.compact, paddingHorizontal: spacing.compact },
   error: { ...type.secondary, color: colors.panelError, flexShrink: 1 },
   retry: { minHeight: control.target, justifyContent: 'center' },

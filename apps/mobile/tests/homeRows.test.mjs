@@ -133,8 +133,12 @@ test('a later row opens the plan or the to-do, never a check-in', () => {
   const row = source('features/actions/NextActionRow.tsx');
   assert.match(row, /pathname: '\/actions\/\[actionId\]\/schedule'/);
   assert.doesNotMatch(row, /openPractice|openActivity|openMood|useScheduledCheckInOpeners/);
-  assert.doesNotMatch(source('features/shell/useWaveTools.ts') + source('features/shell/loadWaveCheckIns.ts'), /homeRows|NextRow/,
-    'Moodi suggests only what can be done now');
+  const wave = source('features/shell/useWaveTools.ts');
+  assert.match(wave, /homeRows\(verified.homeOpen, verified.homeRest/);
+  const suggestions = wave.slice(wave.indexOf('const suggestions = waveSuggestions'), wave.indexOf('const selection ='));
+  assert.doesNotMatch(suggestions, /homeRows|NextRow|selection/, 'The suggestion chips remain immediate');
+  assert.match(wave, /early \? openTodoAction\(action, null/);
+  assert.match(wave, /: setUpcoming\(row\)/, 'Future recurring actions open preview, not check-in');
 });
 
 test('a changed start date makes the unrecorded occurrence due today in either schedule zone, but not twice', async () => {

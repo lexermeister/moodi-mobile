@@ -14,6 +14,13 @@ export type NextRow = { action: HomeAction; day: string; when: 'Tomorrow' | 'Lat
 /** Home lists at most `max` rows. A quiet day is topped up to `min`, and only with what is really planned. */
 export const HOME_ROWS = { min: 3, max: 5 };
 
+/** The recording/review takes one of the five Home places, also when viewing the same To dos in Wave. */
+export function homeActionLimit(recordingActive: boolean, stage: string | undefined, needsReview: boolean | null, reviewError: boolean) {
+  return recordingActive || stage === 'Processing' || stage === 'Needs retry' || reviewError || needsReview === true
+    ? HOME_ROWS.max - 1 : HOME_ROWS.max;
+}
+
+
 export function isOneOffTodo(action: HomeAction): action is TodoAction {
   return action.type === 'todo' && !action.schedule?.repeat;
 }

@@ -29,7 +29,9 @@ test('the chat leads to the consent step and never starts recording itself', () 
     assert.doesNotMatch(source(`features/shell/${file}.tsx`), /startRecording|startDemoTranscript/, file);
   }
   assert.doesNotMatch(source('features/shell/useWaveTools.ts'), /startRecording|startDemoTranscript/);
-  assert.match(source('features/shell/MoodiSheet.tsx'), /<RecordingConsentPrompt startWithSample=\{startWithSample\} onDismiss=\{returnToChat\} \/>/);
+  assert.doesNotMatch(source('features/shell/WaveMenu.tsx'), /Use a sample session|Waiting today/);
+  assert.match(source('features/recordings/DemoTranscriptPicker.tsx'), /Use a sample transcript/);
+  assert.match(source('features/shell/MoodiSheet.tsx'), /<RecordingConsentPrompt onDismiss=\{returnToChat\} \/>/);
 });
 
 test('a receipt is drawn only from what the server returned as saved', () => {

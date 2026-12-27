@@ -1,6 +1,7 @@
 import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Keyboard, StyleSheet, Text, View, type Pressable } from 'react-native';
 import { theme } from '@/ui/theme';
+import { UpcomingActionOverview } from '../actions/UpcomingActionOverview';
 import type { BreathingGuide } from '../actions/BreatheWithMoodi';
 import type { useWaveConversation } from './useWaveConversation';
 import type { WaveTools } from './useWaveTools';
@@ -15,7 +16,7 @@ import { WaveToolTurn } from './WaveToolTurn';
  * update or the tools turn the same surface into a panel, and the composer never remounts in between.
  */
 export function WaveChat({ conversation, tools, toolsOpen, setToolsOpen, toolsButton, update, notice, canRecord, reduceMotion,
-  hidden, onRecord, onSample, onReply, onBreathe }: {
+  hidden, onRecord, onReply, onBreathe }: {
   conversation: ReturnType<typeof useWaveConversation>;
   tools: WaveTools;
   toolsOpen: boolean;
@@ -29,7 +30,6 @@ export function WaveChat({ conversation, tools, toolsOpen, setToolsOpen, toolsBu
   /** Something else has the panel. An open check-in stays mounted here with its answers. */
   hidden: boolean;
   onRecord: () => void;
-  onSample?: () => void;
   onReply: (reply: WaveReply | undefined) => void;
   onBreathe: (guide: BreathingGuide | null) => void;
 }) {
@@ -61,8 +61,9 @@ export function WaveChat({ conversation, tools, toolsOpen, setToolsOpen, toolsBu
         onBreathe={onBreathe} /> : null}
       onTurn={turn => void send(turn)} onRetry={() => void retry()}
       onOpen={(destination, words, id, reminder) => void tools.openDestination(destination, id, reminder, words)} onReceipt={tools.openReceipt} /> : null}
-    {toolsOpen ? <WaveToolsMenu tools={tools} canRecord={canRecord} onRecord={onRecord} onSample={onSample} /> : null}
+    {toolsOpen ? <WaveToolsMenu tools={tools} canRecord={canRecord} onRecord={onRecord} /> : null}
     {!talking && !toolsOpen && !update ? <WaveSuggestions tools={tools} inPanel={inPanel} reduceMotion={reduceMotion} /> : null}
+    {tools.upcoming ? <UpcomingActionOverview row={tools.upcoming} onClose={tools.closeUpcoming} onEdit={tools.editUpcoming} /> : null}
     <WaveComposer key="composer" conversation={conversation} answer={answer} toolsOpen={toolsOpen} toolsButton={toolsButton} inPanel={inPanel}
       onToggleTools={() => { Keyboard.dismiss(); setToolsOpen(!toolsOpen); }} onSend={sendDraft} />
   </View>;
