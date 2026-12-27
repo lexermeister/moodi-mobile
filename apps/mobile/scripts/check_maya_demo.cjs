@@ -124,7 +124,7 @@ async function loadSession(app) {
 
 const demoReminder = 'The demo turned this reminder on. You can change it.';
 
-async function reviewPlan(app, { todoTime = '10:30' } = {}) {
+async function reviewPlan(app, { todoTime = '10:30', moodStart = null } = {}) {
   const { page, button } = app;
   const row = name => button(name).textContent();
   await button('Review summary draft').click();
@@ -140,6 +140,11 @@ async function reviewPlan(app, { todoTime = '10:30' } = {}) {
   await app.shot('mood-prefilled');
   await page.getByText(demoReminder).scrollIntoViewIfNeeded();
   await app.shot('mood-reminder-from-demo');
+  if (moodStart) {
+    await button('Date').click();
+    await page.getByLabel('Scheduled date', { exact: true }).fill(moodStart);
+    await button('Date').click();
+  }
   await button('Add to my actions').click();
 
   await button('Review Practice breathing').click();
@@ -244,8 +249,8 @@ async function openLaterMood(app) {
   await button('Done viewing action').click();
   await row.click();
   await button('Edit schedule').click();
-  await page.getByText(`Next: ${next} · 9:00 PM`).waitFor();
-  await button('Date').waitFor();
+  await button('Start date').waitFor();
+  assert.equal(await page.getByText(/^Next:/).count(), 0, 'A schedule editor does not display a stale next occurrence');
   await button('Back').click();
   await row.waitFor();
   assert.deepEqual(app.calls.slice(calls), [], 'Looking at the plan saves nothing');
@@ -342,6 +347,43 @@ async function simulate(app) {
 }
 
 const flows = {
+  async schedule(browser) {
+    const app = await open(browser, 'schedule', { width: 390, height: 844 });
+    const { page, button } = app;
+    const tomorrow = new Date(Date.parse(today + 'T12:00:00Z') + 86_400_000).toISOString().slice(0, 10);
+    await loadSession(app);
+    await reviewPlan(app, { moodStart: tomorrow });
+    await button('Done').click();
+    const future = button(/^Record mood\. Tomorrow\./);
+    await future.waitFor();
+    assert.equal((await records(app)).moods.length, 0);
+    await future.click();
+    await page.getByText(`${short(1)} · 9:00 PM`, { exact: true }).last().waitFor();
+    await button('Edit schedule').click();
+    assert.equal(await button('Advanced').count(), 0, 'Technical timezone configuration is not exposed');
+    assert.equal(await page.getByLabel('Timezone', { exact: true }).count(), 0);
+    await button('Start date').click();
+    await page.getByLabel('Scheduled date', { exact: true }).fill(today);
+    await button('Start date').click();
+    await button('Time').click();
+    await page.getByLabel('Scheduled time', { exact: true }).fill('20:00');
+    await button('Save schedule').click();
+    await page.getByText('Schedule saved.', { exact: true }).waitFor();
+    assert.equal(await page.getByText(/^Next:/).count(), 0);
+    assert.equal(await button('Save schedule').isDisabled(), true);
+    const stored = (await app.api('/actions?include_todos=true')).actions.find(action => action.type === 'record_mood');
+    assert.equal(stored.schedule.date, today);
+    assert.equal(stored.schedule.time, '20:00');
+    assert.equal(stored.schedule.time_zone, zone, 'Device zone remains the persisted schedule zone');
+    await app.shot('saved-start-date');
+    await button('Back').click();
+    await button(/^Record mood\. Check in with your mood$/).waitFor();
+    assert.equal(await future.count(), 0);
+    assert.equal((await records(app)).moods.length, 0);
+    await app.shot('now-due-today');
+    return app;
+  },
+
   // The two-minute story, in the presenter's order.
   async story(browser) {
     const app = await open(browser, 'story');
@@ -1041,7 +1083,7 @@ const flows = {
   const dayLeft = 86_400 - hours * 3600 - minutes * 60 - seconds;
   if (dayLeft <= 90) throw new Error('Too close to midnight in ' + zone + '. Run this again in two minutes.');
   // Tonight's reminders arrive by themselves then. tests/test_maya_demo.py covers those minutes.
-  if (minutesNow() >= 20 * 60 + 55 && minutesNow() <= 21 * 60 + 31) {
+  if (only !== 'schedule' && minutesNow() >= 20 * 60 + 55 && minutesNow() <= 21 * 60 + 31) {
     throw new Error('Too close to the 9 PM reminders in ' + zone + '. Choose another MOODI_REVIEW_ZONE.');
   }
   const browser = await chromium.launch({ channel: 'chrome', headless: true });

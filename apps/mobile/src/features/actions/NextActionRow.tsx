@@ -8,6 +8,7 @@ import { TodoRow } from '@/ui/TodoRow';
 import { useMoodiPanel } from '../shell/MoodiPanel';
 import { actionKinds, actionTitle } from './actionPresentation';
 import { alertLabel, scheduleSummary } from './actionSchedule';
+import { foreignScheduleZoneLabel } from './scheduleFormatting';
 import { repeatLabel } from './repeatSchedule';
 import { isOneOffTodo, type NextRow } from './homeRows';
 import { TodoActionRow } from './TodoActionsSections';
@@ -21,7 +22,8 @@ export function NextActionRow({ row: { action, day, when } }: { row: NextRow }) 
   if (isOneOffTodo(action)) return <TodoActionRow action={action} when={when} onOpen={openTodoAction} />;
   const title = actionTitle(action);
   const schedule = action.schedule;
-  const next = schedule && scheduleSummary({ ...schedule, date: day, repeat: null, alert: 'off' });
+  const next = schedule && [scheduleSummary({ ...schedule, date: day, repeat: null, alert: 'off' }),
+    foreignScheduleZoneLabel(schedule.time_zone)].filter(Boolean).join(' · ');
   const task = action.settings.exact_task.trim();
   const rhythm = schedule && repeatLabel(schedule);
   return <>
@@ -31,7 +33,7 @@ export function NextActionRow({ row: { action, day, when } }: { row: NextRow }) 
     {preview ? <EntrySheet title={title} doneLabel="Done viewing action" onClose={() => setPreview(false)}
       action={<Button label="Edit schedule" variant="tertiary" onPress={() => {
         setPreview(false);
-        router.push({ pathname: '/actions/[actionId]/schedule', params: { actionId: action.id, next: day } });
+        router.push({ pathname: '/actions/[actionId]/schedule', params: { actionId: action.id } });
       }} />}>
       {task && task.toLowerCase() !== title.toLowerCase() ? <Text style={typography.body}>{task}</Text> : null}
       <View style={styles.schedule}>

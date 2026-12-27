@@ -172,7 +172,7 @@ async function editMoodSchedule(page) {
   await checkInTime.waitFor();
   assert.equal(await checkInTime.inputValue(), '20:00');
   await checkInTime.fill('21:30');
-  await button(page, 'Date').click();
+  await button(page, 'Start date').click();
   const scheduledDate = page.getByLabel('Scheduled date', { exact: true });
   const monday = new Date((await scheduledDate.inputValue()) + 'T12:00:00Z');
   monday.setUTCDate(monday.getUTCDate() + (8 - monday.getUTCDay()) % 7);

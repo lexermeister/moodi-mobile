@@ -54,3 +54,20 @@ export function formatNextReminder(preview: MoodSchedulePreview, now = appNow())
     default: return 'No upcoming reminder';
   }
 }
+
+/** Show only a non-device schedule zone, in readable language rather than an editable IANA field. */
+export function foreignScheduleZoneLabel(zone: string, deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  try {
+    const canonical = (timeZone: string) => new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone;
+    if (canonical(zone) === canonical(deviceZone)) return null;
+    const city = zone.split('/').at(-1)?.replaceAll('_', ' ');
+    // UTC and fixed offsets are better expressed with their standard readable name.
+    const name = !city || zone.startsWith('Etc/') || !zone.includes('/')
+      ? new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'shortGeneric' })
+        .formatToParts(appNow()).find(part => part.type === 'timeZoneName')?.value
+      : city + ' time';
+    return name ?? null;
+  } catch {
+    return null;
+  }
+}

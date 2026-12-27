@@ -136,3 +136,32 @@ test('a later row opens the plan or the to-do, never a check-in', () => {
   assert.doesNotMatch(source('features/shell/useWaveTools.ts') + source('features/shell/loadWaveCheckIns.ts'), /homeRows|NextRow/,
     'Moodi suggests only what can be done now');
 });
+
+test('a changed start date makes the unrecorded occurrence due today in either schedule zone, but not twice', async () => {
+  const { isMoodActionDue, hasConfirmedMoodForToday } = await import('../src/features/actions/moodSchedule.ts');
+  const { chooseDate } = await import('../src/features/actions/repeatSchedule.ts');
+  const instant = new Date('2026-12-27T17:19:00Z'); // 18:19 Belgrade, 21:19 Dubai
+  for (const time_zone of ['Europe/Belgrade', 'Asia/Dubai']) {
+    const tomorrow = mood('mood', repeat(week, '20:00', '2026-12-28', { time_zone }));
+    const options = { now: instant, localDay: '2026-12-27' };
+    assert.equal(isMoodActionDue(tomorrow, instant), false);
+    assert.deepEqual(list([], [tomorrow], options).next, ['mood 2026-12-28 Tomorrow']);
+    const rescheduled = { ...tomorrow, schedule: chooseDate(tomorrow.schedule, '2026-12-27') };
+    assert.equal(isMoodActionDue(rescheduled, instant), true);
+    assert.equal(hasConfirmedMoodForToday(rescheduled, [], instant), false);
+    assert.deepEqual(list(open(rescheduled), [rescheduled], options), { due: ['mood'], next: [] });
+    assert.equal(hasConfirmedMoodForToday(rescheduled, [{ status: 'confirmed', values: { relevant_date: '2026-12-27' } }], instant), true);
+    assert.deepEqual(list([], [rescheduled], options), { due: [], next: ['mood 2026-12-28 Tomorrow'] });
+  }
+});
+
+test('timezone labels are hidden for device-zone plans and readable for a different persisted zone', async () => {
+  const { foreignScheduleZoneLabel } = await import('../src/features/actions/scheduleFormatting.ts');
+  assert.equal(foreignScheduleZoneLabel('Europe/Belgrade', 'Europe/Belgrade'), null);
+  assert.equal(foreignScheduleZoneLabel('Asia/Dubai', 'Europe/Belgrade'), 'Dubai time');
+  assert.equal(foreignScheduleZoneLabel('Europe/Belgrade', 'Asia/Dubai'), 'Belgrade time');
+  assert.equal(foreignScheduleZoneLabel('Asia/Dubai', 'Asia/Dubai'), null);
+  assert.equal(foreignScheduleZoneLabel('invalid zone', 'Asia/Dubai'), null);
+  const ui = source('features/actions/ActionScheduleCard.tsx');
+  assert.doesNotMatch(ui, /accessibilityLabel="Timezone"|row\('zone'/);
+});

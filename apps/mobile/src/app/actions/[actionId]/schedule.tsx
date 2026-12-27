@@ -4,7 +4,7 @@ import { Page, typography } from '@/ui/components';
 import { Text } from 'react-native';
 
 export default function ScheduleRoute() {
-  const { actionId, next } = useLocalSearchParams<{ actionId: string; next?: string }>();
-  return typeof actionId === 'string' ? <ActionScheduleScreen actionId={actionId} next={next} /> :
+  const { actionId } = useLocalSearchParams<{ actionId: string }>();
+  return typeof actionId === 'string' ? <ActionScheduleScreen actionId={actionId} /> :
     <Page><Text style={typography.error}>This schedule could not be opened.</Text></Page>;
 }
