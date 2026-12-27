@@ -6,7 +6,7 @@ import { Button, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { briefHeadings, briefSectionPoints, type PreSessionBrief } from './preSessionBrief';
 import { briefPeriodLabel } from './preSessionPeriod';
-import { metricNames, outcomeCounts, outcomeNames, plotRatings, ratingDetails, reportDayLabel,
+import { coverageNotes, metricNames, outcomeCounts, outcomeNames, plotRatings, ratingDetails, reportDayLabel,
   type ActionFacts, type MetricSeries } from './preSessionFacts';
 
 const { colors, control, radius, spacing, type } = theme;
@@ -136,13 +136,12 @@ function OutcomeDetail({ record }: { record: ActionFacts['records'][number] }) {
 function MoodEvidence({ brief, facts }: { brief: PreSessionBrief; facts: NonNullable<PreSessionBrief['facts']> }) {
   const mood = facts.metrics.filter(series => series.metric === 'mood');
   const other = facts.metrics.filter(series => series.metric !== 'mood');
-  const hasGaps = facts.metrics.some(series => series.rated_days < facts.eligible_days);
   const ratedFirstDay = facts.metrics.some(series => series.ratings.some(rating => rating.day === brief.period_start));
   return <View style={styles.moodEvidence}>
     {mood.length ? mood.map(series => <MetricChart key={series.number} series={series} brief={brief}
       eligibleDays={facts.eligible_days} name={mood.length === 1 ? metricNames.mood : `${metricNames.mood} · scale ${series.number}`} />)
       : <Text style={typography.secondary}>{other.length ? 'No whole-day mood ratings in this period.' : 'No numeric check-ins in this period.'}</Text>}
-    {hasGaps ? <Text style={typography.caption}>Gaps show days without a saved rating.</Text> : null}
+    {coverageNotes(facts, brief.period_end).map(note => <Text key={note} style={typography.caption}>{note}</Text>)}
     {ratedFirstDay && facts.partial_first_day ? <Text style={typography.caption}>
       First-day ratings were entered after the previous session began.
     </Text> : null}

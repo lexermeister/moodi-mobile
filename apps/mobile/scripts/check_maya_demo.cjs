@@ -399,6 +399,11 @@ const flows = {
     await share.waitFor();
     const scores = saved.moods.map(entry => entry.values.mood_value);
     await page.getByText(`${7 - first} of 8 days recorded`).waitFor();
+    await page.getByText(`${day(7, { month: 'short', day: 'numeric' })} is the day of this report. It has no rating.`).waitFor();
+    await page.getByRole('heading', { name: 'Practice breathing', exact: true }).waitFor();
+    const points = app.brief.sections.find(section => section.key === 'carry_forward').bullets;
+    assert.equal(points.length, 3, 'Each point comes from its own records');
+    await app.panel.getByText(/The rest of this week is simulated\./).waitFor();
     await page.getByText(`Range ${Math.min(...scores)}–${Math.max(...scores)} / 10`).waitFor();
     await page.getByText('Completed · 2', { exact: true }).waitFor();
     await page.getByText('Stopped early · 1', { exact: true }).waitFor();
@@ -413,6 +418,8 @@ const flows = {
     // The therapist's own browser: the same report, read only.
     const { context: reader, report, words } = await readReport(app, link);
     assert.match(words, new RegExp(`${7 - first} of 8 days`));
+    assert.match(words, /is the day of this report\. It has no rating\./);
+    assert.match(words, /Practice breathing/);
     assert.match(words, /What was different about the easier days\?/);
     if (shots) await report.screenshot({ path: `${shots}/story-therapist-report.png`, fullPage: true });
     await share.click();
@@ -424,6 +431,51 @@ const flows = {
     await report.goto(link);
     await report.getByText(/no longer available|isn’t available|unavailable/i).first().waitFor();
     await reader.close();
+    return app;
+  },
+
+  // Questions about the plan are answered in the chat, whatever words they use. Only asking for the report opens it.
+  async today(browser) {
+    const app = await open(browser, 'today', { width: 390, height: 844 });
+    const { page, button } = app;
+    await loadSession(app);
+    await reviewPlan(app);
+    await button('Done').click();
+    await button('Ask Moodi').click();
+    const input = page.getByRole('textbox', { name: 'Message Moodi' });
+    const ask = async message => {
+      const answered = page.waitForResponse(response => /\/api\/wave\/[^/]+$/.test(new URL(response.url()).pathname));
+      await input.fill(message);
+      await input.press('Enter');
+      return (await answered).json();
+    };
+    const [before, path] = [(await records(app)).ids, new URL(page.url()).pathname];
+    for (const question of ['What should I focus on today, based on my therapy session?',
+      'Can you remind me what I agreed to work on today, and when?']) {
+      const reply = await ask(question);
+      assert.equal(reply.destination, null, question);
+      for (const said of [/mood check-in at 9:00 PM/, /breathing practice at 9:30 PM/, /Later: .*deadline/]) assert.match(reply.message, said);
+      await page.getByText(reply.message, { exact: true }).last().waitFor();
+      await input.waitFor();
+      assert.equal(new URL(page.url()).pathname, path, 'A question never leaves the chat');
+      assert.equal(await page.getByRole('heading', { name: 'Next session', exact: true }).count(), 0, 'No date is asked for');
+      await app.shot('question');
+    }
+    assert.deepEqual((await records(app)).ids, before, 'Asking saves nothing');
+    const opened = await ask('Get me ready for my next session');
+    assert.equal(opened.destination, 'brief');
+    await page.waitForURL(/\/journey\/pre-session-insights/);
+    await app.shot('request');
+
+    // The check-in opens with the reason Maya approved. The notification says nothing about it.
+    const reason = 'You wanted a record of the ordinary days as well as the hard ones.';
+    await page.goto(origin + '/moodi');
+    await next(app, 'Time for your check-in');
+    assert.doesNotMatch(await app.banner.innerText(), /ordinary|hard/);
+    await app.banner.locator('.moodi-reminder-open').click();
+    await button('Check in').click();
+    await page.getByText(reason).first().waitFor();
+    await app.shot('check-in-reason');
     return app;
   },
 
@@ -476,9 +528,9 @@ const flows = {
 
     // Editing the report leaves the link on the earlier version, so the app says so and replaces it.
     await button('Edit summary').click();
-    await page.getByLabel('What to discuss', { exact: true }).fill(question);
+    await page.getByLabel('What to discuss, point 3', { exact: true }).fill(question);
     await button('Save changes').click();
-    await page.getByLabel('What to discuss', { exact: true }).waitFor({ state: 'detached' });
+    await page.getByLabel('What to discuss, point 3', { exact: true }).waitFor({ state: 'detached' });
     await page.getByText(question, { exact: true }).waitFor();
     await button('Share with therapist').click();
     await page.getByText('Your active link shows an earlier version of this report.', { exact: true }).waitFor();
