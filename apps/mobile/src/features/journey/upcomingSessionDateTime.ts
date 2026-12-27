@@ -29,15 +29,16 @@ export function localCalendarDate(value: string) {
 }
 
 const appointmentMonth = new Intl.DateTimeFormat('en-US', { month: 'long', calendar: 'gregory' });
-const ordinalSuffixes = ['th', 'st', 'nd', 'rd'];
-const raisedOrdinalSuffixes = ['ᵗʰ', 'ˢᵗ', 'ⁿᵈ', 'ʳᵈ'];
-
-export function appointmentDateLabel(date: Date, { includeYear = true, raisedOrdinal = false } = {}) {
+/** Keep the ordinal as real letters so the UI can style it, not as fake Unicode superscripts. */
+export function appointmentDateParts(date: Date, { includeYear = true } = {}) {
   const day = date.getDate();
-  const suffixes = raisedOrdinal ? raisedOrdinalSuffixes : ordinalSuffixes;
-  const suffix = day >= 11 && day <= 13 ? suffixes[0] : suffixes[day % 10] ?? suffixes[0];
-  const label = `${appointmentMonth.format(date)} ${day}${suffix}`;
-  return includeYear ? `${label}, ${date.getFullYear()}` : label;
+  const suffix = day >= 11 && day <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][day % 10] ?? 'th');
+  return { month: appointmentMonth.format(date), day, suffix, year: includeYear ? date.getFullYear() : undefined };
+}
+
+export function appointmentDateLabel(date: Date, options: { includeYear?: boolean } = {}) {
+  const { month, day, suffix, year } = appointmentDateParts(date, options);
+  return `${month} ${day}${suffix}${year === undefined ? '' : `, ${year}`}`;
 }
 
 export function localClockTime(value: string) {

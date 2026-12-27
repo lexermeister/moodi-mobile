@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { setAppClockOffset } from './appClock';
-import { isDemoCycle, type DemoCycle, type DemoReminder } from './demoSteps';
+import { demoControlsAllowed, isDemoCycle, type DemoCycle, type DemoReminder } from './demoSteps';
 import { isPrivateSession, moodiFetch, workspacesEnabled } from './workspaceSession';
 
 const path = '/api/demo/cycle';
@@ -22,9 +22,14 @@ function show(next: DemoCycle | null) {
   listeners.forEach(listener => listener());
 }
 
-/** The controls exist only for guests of the browser demo. */
+/** Browser guests and explicitly enabled native guests may use the demo controls. */
 export function hasDemoControls() {
-  return typeof document !== 'undefined' && workspacesEnabled() && !isPrivateSession();
+  return demoControlsAllowed({
+    browser: typeof document !== 'undefined',
+    nativeEnabled: process.env.EXPO_PUBLIC_NATIVE_DEMO_CONTROLS === '1',
+    workspaces: workspacesEnabled(),
+    privateSession: isPrivateSession(),
+  });
 }
 
 async function request(suffix = '', body?: object) {
@@ -45,6 +50,7 @@ export async function loadDemoCycle() {
 }
 
 async function control(suffix: string, body: object) {
+  if (!hasDemoControls()) throw new Error('The demo controls are unavailable.');
   changes += 1;
   try {
     const data = await request(suffix, body);

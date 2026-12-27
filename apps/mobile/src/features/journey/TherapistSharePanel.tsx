@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { Alert } from '@/ui/alert';
 import { Button, typography } from '@/ui/components';
 import { EntrySheet } from '@/ui/EntrySheet';
@@ -28,17 +28,19 @@ export function TherapistSharePanel({ open, recordingId, stage, review, canShare
   const working = useRef(false);
   const pending = review?.status === 'pending' && review.link_active;
   const link = pending && review.link_id === created?.linkId ? created?.url : undefined;
-  const canOpenShareSheet = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const web = Platform.OS === 'web';
+  const canOpenShareSheet = !web || (typeof navigator !== 'undefined' && typeof navigator.share === 'function');
   const disabled = checking || busy;
   const newLink = canShare && review && !review.link_active;
 
   async function openShareSheet(url: string) {
     try {
-      await navigator.share({
+      if (web) await navigator.share({
         title: 'Moodi', text: 'Review the fictional session summary and action plan in Moodi.', url,
       });
+      else await Share.share({ title: 'Moodi', message: url });
     } catch (cause) {
-      if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
+      if (!(cause instanceof Error && cause.name === 'AbortError')) {
         setFeedback('Tap Share review link again or copy the link.');
       }
     }
@@ -86,6 +88,11 @@ export function TherapistSharePanel({ open, recordingId, stage, review, canShare
 
   async function copyLink() {
     if (!link) return;
+    if (!web) {
+      setManualCopy(true);
+      setFeedback('Select the link below to copy it.');
+      return;
+    }
     try {
       await navigator.clipboard.writeText(link);
       setFeedback('Review link copied.');
@@ -121,9 +128,11 @@ export function TherapistSharePanel({ open, recordingId, stage, review, canShare
           onPress={() => { setFeedback(undefined); void openShareSheet(link); }} /></View> : null}
         <View style={styles.action}><Button label="Copy review link" secondary={canOpenShareSheet} disabled={disabled}
           onPress={() => void copyLink()} /></View>
+        {!web ? <View style={styles.action}><Button label="Open review link" secondary disabled={disabled}
+          onPress={() => void Linking.openURL(link).catch(() => { setManualCopy(true); setFeedback('Open the link below in your browser.'); })} /></View> : null}
       </View> : null}
       {feedback && link ? <Text accessibilityLiveRegion="polite" aria-live="polite" style={typography.secondary}>{feedback}</Text> : null}
-      {manualCopy && link ? <Text selectable accessibilityLabel="Fictional review link" style={styles.link}>{link}</Text> : null}
+      {(manualCopy || !web) && link ? <Text selectable accessibilityLabel="Fictional review link" style={styles.link}>{link}</Text> : null}
       {review?.link_active ? <>
         <Pressable accessibilityRole="button" aria-expanded={optionsOpen}
           onPress={() => setOptionsOpen(open => !open)} style={styles.options}>
