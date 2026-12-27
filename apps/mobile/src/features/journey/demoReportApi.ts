@@ -5,8 +5,9 @@ import { reportUrl } from './preSessionSampleApi';
 const path = '/api/demo/cycle/report-link';
 
 export type DemoReport = { recording_id: string; session_started_at: string; brief_id: string; expected_revision: number };
-export type DemoReportLink = { link_id: string; expires_at: number };
-/** Only a report made from nothing but the demo's script can have a public link. The server decides. */
+/** `current` is false when the link opens an earlier version of this report. */
+export type DemoReportLink = { link_id: string; expires_at: number; current: boolean };
+/** The server shares a report only when all of it comes from the demo's own sessions. */
 export type DemoReportState = { shareable: boolean; link: DemoReportLink | null };
 
 async function linkRequest(suffix = '', init?: RequestInit) {
@@ -18,7 +19,7 @@ async function linkRequest(suffix = '', init?: RequestInit) {
 
 function linkFrom(data: Partial<DemoReportLink> | null): DemoReportLink {
   if (typeof data?.link_id !== 'string' || !Number.isSafeInteger(data.expires_at)) throw new Error('Could not read the report link.');
-  return { link_id: data.link_id, expires_at: data.expires_at! };
+  return { link_id: data.link_id, expires_at: data.expires_at!, current: data.current !== false };
 }
 
 export async function loadDemoReportState({ expected_revision, ...report }: DemoReport, signal: AbortSignal): Promise<DemoReportState> {

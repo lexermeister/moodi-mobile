@@ -4,7 +4,8 @@ import { isDemoCycle, type DemoCycle, type DemoReminder } from './demoSteps';
 import { isPrivateSession, moodiFetch, workspacesEnabled } from './workspaceSession';
 
 const path = '/api/demo/cycle';
-let cycle: DemoCycle | undefined;
+// Undefined until the server has answered, and null when it has no demo controls.
+let cycle: DemoCycle | null | undefined;
 let sent: DemoReminder | undefined;
 // A slow read must not undo what a control has done since it started.
 let changes = 0;
@@ -15,7 +16,7 @@ function subscribe(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-function show(next: DemoCycle | undefined) {
+function show(next: DemoCycle | null) {
   cycle = next;
   setAppClockOffset(next ? Math.round(next.offset_seconds * 1000) : 0);
   listeners.forEach(listener => listener());
@@ -40,7 +41,7 @@ export async function loadDemoCycle() {
   if (!hasDemoControls()) return;
   const started = changes;
   const next = await request();
-  if (started === changes) show(isDemoCycle(next) ? next : undefined);
+  if (started === changes) show(isDemoCycle(next) ? next : null);
 }
 
 async function control(suffix: string, body: object) {

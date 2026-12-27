@@ -5,9 +5,10 @@ import { Button, typography } from '@/ui/components';
 import { EntrySheet } from '@/ui/EntrySheet';
 import { theme } from '@/ui/theme';
 
-/** Create, copy, replace and revoke the read-only link to a fictional report. The URL is known only right after it was made. */
+/** Create, copy, replace and revoke the read-only link to a demo report. The URL is known only right after it was made. */
 export function ReportShareSheet({ link, note, intro, url, busy, error, onClose, onCreate, onRevoke }: {
-  link: { expires_at: number; active: boolean; includes_note?: boolean } | null;
+  /** `outdated` is a link that opens an earlier version of the report on screen. */
+  link: { expires_at: number; active: boolean; includes_note?: boolean; outdated?: boolean } | null;
   /** The supplied note, when the person saved it and may include it. */
   note?: string; intro: string; url?: string; busy: boolean; error?: string;
   onClose: () => void; onCreate: (includeNote: boolean) => void; onRevoke: () => void;
@@ -18,8 +19,9 @@ export function ReportShareSheet({ link, note, intro, url, busy, error, onClose,
   const [manual, setManual] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
   const expires = link?.expires_at;
-  const active = !!link?.active && expires !== undefined && expires * 1000 > clock;
+  const active = !!link?.active && link.expires_at * 1000 > clock;
   const mayIncludeNote = note !== undefined;
+  const managing = options || !!link?.outdated;
   const web = Platform.OS === 'web';
   const canShare = !web || (typeof navigator !== 'undefined' && typeof navigator.share === 'function');
 
@@ -54,11 +56,12 @@ export function ReportShareSheet({ link, note, intro, url, busy, error, onClose,
   return <EntrySheet title="Share with therapist" doneLabel="Close report sharing" closeLabel="Close" onClose={onClose}>
     <View style={styles.sheet}>
       {active ? <>
-        <Text style={typography.body}>The fictional report link is active.</Text>
-        <Text style={typography.secondary}>Expires {new Date(expires! * 1000).toLocaleString(undefined, {
+        <Text style={typography.body}>{link.outdated
+          ? 'Your active link shows an earlier version of this report.' : 'The report link is active.'}</Text>
+        <Text style={typography.secondary}>Expires {new Date(link.expires_at * 1000).toLocaleString(undefined, {
           dateStyle: 'medium', timeStyle: 'short',
         })}</Text>
-        {link?.includes_note ? <Text style={typography.caption}>Includes the saved sample note.</Text> : null}
+        {link.includes_note ? <Text style={typography.caption}>Includes the saved sample note.</Text> : null}
         {url ? <>
           <View style={styles.actions}>
             {canShare ? <Button label="Share report link" disabled={busy} onPress={() => void share()} /> : null}
@@ -66,9 +69,10 @@ export function ReportShareSheet({ link, note, intro, url, busy, error, onClose,
           </View>
           {manual || !web ? <Text selectable style={typography.secondary}>{url}</Text> : null}
           {feedback ? <Text aria-live="polite" accessibilityLiveRegion="polite" style={typography.secondary}>{feedback}</Text> : null}
-        </> : <Text style={typography.secondary}>Replace the active link if you need a new copy.</Text>}
-        <Button variant="tertiary" label={options ? 'Hide link options' : 'Link options'} onPress={() => setOptions(!options)} />
-        {options ? <Button variant="destructive" label="Revoke link" disabled={busy}
+        </> : <Text style={typography.secondary}>{link.outdated
+          ? 'Replace it to share what you see now.' : 'Replace the active link if you need a new copy.'}</Text>}
+        {link.outdated ? null : <Button variant="tertiary" label={options ? 'Hide link options' : 'Link options'} onPress={() => setOptions(!options)} />}
+        {managing ? <Button variant="destructive" label="Revoke link" disabled={busy}
           onPress={() => Alert.alert('Revoke report link?', 'Anyone using this link will lose access.', [
             { text: 'Cancel', style: 'cancel' }, { text: 'Revoke link', style: 'destructive', onPress: onRevoke },
           ])} /> : null}
@@ -76,7 +80,7 @@ export function ReportShareSheet({ link, note, intro, url, busy, error, onClose,
         {expires && expires * 1000 <= clock ? <Text style={typography.secondary}>The previous link expired.</Text> : null}
         <Text style={typography.body}>{intro}</Text>
       </>}
-      {!active || options ? <>
+      {!active || managing ? <>
         {mayIncludeNote ? <>
           <Pressable accessibilityRole="checkbox" aria-checked={includeNote} accessibilityState={{ checked: includeNote, disabled: busy }}
             disabled={busy} onPress={() => setIncludeNote(!includeNote)} style={styles.noteOption}>

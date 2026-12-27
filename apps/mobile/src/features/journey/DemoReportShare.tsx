@@ -5,14 +5,10 @@ import { theme } from '@/ui/theme';
 import { createDemoReportLink, loadDemoReportState, revokeDemoReportLink, type DemoReport, type DemoReportLink } from './demoReportApi';
 import { ReportShareSheet } from './ReportShareSheet';
 
-/**
- * Shares the report above with a fictional therapist, but only when Maya's script is all it was made from. The words of
- * a report come from the check-ins and notes behind it, so one with a visitor's own entry stays here. `onPrivate` then
- * offers the labelled sample in its place.
- */
-export function DemoReportShare({ report, onPrivate }: { report: DemoReport; onPrivate: (value: boolean) => void }) {
+/** Shares the report above, as it is shown there. The server checks that all of it comes from the demo's own sessions. */
+export function DemoReportShare({ report }: { report: DemoReport }) {
   const { recording_id, session_started_at, brief_id, expected_revision } = report;
-  const [access, setAccess] = useState<'checking' | 'scripted' | 'own' | 'unknown'>('checking');
+  const [access, setAccess] = useState<'checking' | 'ready' | 'blocked' | 'unknown'>('checking');
   const [checks, setChecks] = useState(0);
   const [link, setLink] = useState<DemoReportLink | null>(null);
   const [url, setUrl] = useState<string>();
@@ -26,15 +22,13 @@ export function DemoReportShare({ report, onPrivate }: { report: DemoReport; onP
     void loadDemoReportState({ recording_id, session_started_at, brief_id, expected_revision }, controller.signal).then(state => {
       if (controller.signal.aborted) return;
       setLink(state.link);
-      setAccess(state.shareable ? 'scripted' : 'own');
-      onPrivate(!state.shareable);
+      setAccess(state.shareable ? 'ready' : 'blocked');
     }).catch(() => {
-      if (controller.signal.aborted) return;
-      setAccess('unknown');
-      onPrivate(true);
+      // Once it was allowed, the open sheet stays and shows what went wrong there.
+      if (!controller.signal.aborted) setAccess(current => current === 'ready' ? current : 'unknown');
     });
     return () => controller.abort();
-  }, [recording_id, session_started_at, brief_id, expected_revision, checks, onPrivate]);
+  }, [recording_id, session_started_at, brief_id, expected_revision, checks]);
 
   async function run(change: () => Promise<void>) {
     if (working.current) return;
@@ -58,19 +52,19 @@ export function DemoReportShare({ report, onPrivate }: { report: DemoReport; onP
     setUrl(undefined);
   }
 
-  if (access === 'own' || access === 'unknown') return <View style={styles.share}>
-    <Text style={typography.secondary}>{access === 'own'
-      ? 'This report uses something you entered or changed, so it stays in Moodi. Only Maya’s scripted week can be shared by link.'
-      : 'Moodi couldn’t check this report for sharing, so it stays here for now.'}</Text>
+  if (access === 'blocked' || access === 'unknown') return <View style={styles.share}>
+    <Text style={typography.secondary}>{access === 'blocked'
+      ? 'Moodi can only share a report made entirely from the demo session.'
+      : 'Moodi couldn’t check whether this report can be shared.'}</Text>
+    {access === 'unknown' ? <Button secondary label="Try again" onPress={() => setChecks(count => count + 1)} /> : null}
     {link ? <Button variant="tertiary" label={busy ? 'Updating link…' : 'Revoke the earlier report link'} disabled={busy} onPress={() => void run(revoke)} /> : null}
     {error ? <Text accessibilityRole="alert" style={typography.error}>{error}</Text> : null}
   </View>;
 
   return <View style={styles.share}>
-    <Text style={typography.caption}>Fictional demo. Entries marked “Simulated” in Journey were filled in by the demo controls.</Text>
     <Button label="Share with therapist" disabled={access === 'checking'} onPress={() => setOpen(true)} />
-    {open ? <ReportShareSheet link={link && { ...link, active: true }} url={url} busy={busy} error={error}
-      intro="The link opens a read-only copy of this report and expires within 24 hours. The report was made only from Maya’s fictional script and simulated entries. A personal note you add isn’t included."
+    {open ? <ReportShareSheet link={link && { ...link, active: true, outdated: !link.current }} url={url} busy={busy} error={error}
+      intro="Anyone with the link can view this demo report for up to 24 hours."
       onClose={() => { setError(undefined); setOpen(false); }}
       onCreate={() => void run(async () => {
         const created = await createDemoReportLink(report);

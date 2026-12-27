@@ -46,6 +46,11 @@ async function open(browser, name, { width = 1280, height = 900, ...options } = 
   let workspace;
   let picture = 0;
   page.on('pageerror', error => errors.push(error.message));
+  // The report on screen is the last one the app was given.
+  page.on('response', async response => {
+    if (!/\/api\/pre-session-insights$/.test(new URL(response.url()).pathname) || !response.ok()) return;
+    app.brief = await response.json().catch(() => null) ?? app.brief;
+  });
   page.on('request', request => {
     workspace = request.headers()['x-moodi-workspace'] ?? workspace;
     if (request.method() !== 'GET') calls.push(`${request.method()} ${new URL(request.url()).pathname}`);
@@ -250,20 +255,64 @@ async function records(app) {
 }
 
 /** The presenter's own check-in, by replying to the reminder. */
-async function logMood(app, note = 'Lunch outside helped') {
+async function logMood(app, { said = 'Please log my mood: five out of ten', score = 5, note = 'Lunch outside helped' } = {}) {
   const { page, button } = app;
   await app.banner.locator('.moodi-reminder-open').click();
   await button('Check in').waitFor();
   assert.equal(await page.getByRole('heading', { name: 'Your session summary is ready' }).count(), 0, 'The reviewed summary is old news');
   await app.shot('wave-from-reminder');
   const input = page.getByRole('textbox', { name: 'Message Moodi' });
-  await input.fill(`Please log my mood: five out of ten. ${note}.`);
+  await input.fill(`${said}. ${note}.`);
   await input.press('Enter');
   await page.getByText('Today · Not saved yet').waitFor();
   await app.shot('wave-draft');
   await button('Save').click();
-  await button('Mood logged. 5/10 · Today. View').waitFor();
+  await button(`Mood logged. ${score}/10 · Today. View`).waitFor();
   await app.shot('wave-saved');
+}
+
+const shareLine = 'Anyone with the link can view this demo report for up to 24 hours.';
+
+/** Confirms a link to the report on screen and copies it, as the presenter does. */
+async function shareReport(app, confirm = 'Confirm and create link') {
+  const { page, button } = app;
+  await button('Share with therapist').click();
+  const sheet = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Share with therapist' }) }).last();
+  assert.doesNotMatch(await sheet.innerText(), /fictional|simulated|script/i, 'One plain line is enough');
+  if (confirm === 'Confirm and create link') await page.getByText(shareLine, { exact: true }).waitFor();
+  await app.shot('share-report');
+  await button(confirm).click();
+  await button('Copy report link').click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(link, /\/pre-session-report#[\w-]{43}$/);
+  await app.shot('report-link');
+  await button('Close report sharing').click();
+  return link;
+}
+
+/** Opens a report link in a browser of its own, and checks that it holds what the app shows and nothing more. */
+async function readReport(app, link) {
+  const context = await app.context.browser().newContext({ viewport: { width: 900, height: 1100 }, locale: 'en-US',
+    timezoneId: zone, serviceWorkers: 'block' });
+  const report = await context.newPage();
+  report.setDefaultTimeout(9000);
+  const [answer] = await Promise.all([report.waitForResponse(/\/pre-session-report\/snapshot$/), report.goto(link)]);
+  if (!answer.ok()) {
+    await report.getByText(/This report link is unavailable/).waitFor();
+    return { context, report, unavailable: true };
+  }
+  const { period_start, period_end, facts, sections, ...rest } = await answer.json();
+  assert.deepEqual(rest, { note: null, simulated: true });
+  await report.getByText('Demo report from a fictional session.', { exact: false }).waitFor();
+  const { brief } = app;
+  assert.deepEqual([period_start, period_end, { ...facts, time_zone: zone }], [brief.period_start, brief.period_end, brief.facts]);
+  assert.doesNotMatch(JSON.stringify(facts), new RegExp(zone), 'The presenter’s own time zone is not shown, so it is not sent');
+  // Both pages show the same points, word for word.
+  for (const point of sections.flatMap(section => section.points)) {
+    for (const shown of [app.page, report]) assert.ok(await shown.getByText(point, { exact: true }).count(), point);
+  }
+  assert.equal(await report.getByRole('textbox').count(), 0);
+  return { context, report, sections, words: await answer.text() + await report.locator('body').innerText() };
 }
 
 async function next(app, title) {
@@ -357,27 +406,13 @@ const flows = {
     await share.scrollIntoViewIfNeeded();
     await app.shot('brief-end');
     assert.equal(await page.getByText('Try sharing a fictional report').count(), 0, 'One report to share, and it is this one');
-    await share.click();
-    await page.getByText(/made only from Maya’s fictional script/).waitFor();
-    await app.shot('share-report');
-    await button('Confirm and create link').click();
-    await button('Copy report link').click();
-    const link = await page.evaluate(() => navigator.clipboard.readText());
-    assert.match(link, /\/pre-session-report#[\w-]{43}$/);
-    await app.shot('report-link');
-
-    // The therapist's own browser: read only, and none of the presenter's words.
-    const reader = await browser.newContext({ viewport: { width: 900, height: 1100 }, locale: 'en-US', timezoneId: zone, serviceWorkers: 'block' });
-    const report = await reader.newPage();
-    report.setDefaultTimeout(9000);
-    await report.goto(link);
-    await report.getByText(/Fictional demo report/).waitFor();
-    const words = await report.locator('body').innerText();
+    const link = await shareReport(app);
+    // The therapist's own browser: the same report, read only.
+    const { context: reader, report, words } = await readReport(app, link);
     assert.match(words, new RegExp(`${7 - first} of 8 days`));
     assert.match(words, /What was different about the easier days\?/);
-    assert.doesNotMatch(words, /Lunch outside|About a five/);
-    assert.equal(await report.getByRole('textbox').count(), 0);
     if (shots) await report.screenshot({ path: `${shots}/story-therapist-report.png`, fullPage: true });
+    await share.click();
     await button('Link options').click();
     page.once('dialog', dialog => dialog.accept());
     await button('Revoke link').click();
@@ -389,41 +424,93 @@ const flows = {
     return app;
   },
 
-  // A visitor writes something of their own. It shapes their report, stays out of every link, and time goes back to real
-  // before they can record.
+  // Another presenter picks their own score and words, moves the plan and edits the report. The therapist gets that report,
+  // and nothing it doesn't show. Then time goes back to real before anyone can record.
   async own(browser) {
     const app = await open(browser, 'own');
     const { page, button, control } = app;
-    const secret = 'Priya Raman at Northgate Clinic called about my diagnosis';
+    const own = 'Rode my bike along the canal and called Aunt Iris';
+    const question = 'How do I keep a quiet evening free?';
+    const kept = 'Ask about the summer trip';
+    const sample = page.getByText(/fictional report/i);
     await loadSession(app);
     await reviewPlan(app);
+    await button('Review Record mood').click();
+    await button('Edit schedule').click();
+    await button('Time').click();
+    await page.getByLabel('Scheduled time', { exact: true }).fill('21:10');
+    await button('Save schedule').click();
+    await page.getByText('Schedule saved.', { exact: true }).waitFor();
+    // The controls read the plan again after each change, a moment later.
+    await app.panel.getByText(/Next: Mood check-in, .*9:10\sPM/).waitFor();
+    await button('Back').click();
+    await button('Session review').click();
+    await button('Back to Moodi').click();
+    await button('Minimize Moodi').click();
     await next(app, 'Time for your check-in');
-    await logMood(app, secret);
+    await app.banner.getByText(`Demo notification · ${weekday(first)} 9:10 PM`).waitFor();
+    await logMood(app, { said: 'My mood is 7 out of 10 today', score: 7, note: own });
     await simulate(app);
     await control('Prepare for the session').click();
-    await page.getByText(new RegExp(`You wrote “${secret}”`)).waitFor();
-    await page.getByText(/uses something you entered or changed, so it stays in Moodi/).waitFor();
-    assert.equal(await button('Share with therapist').count(), 0, 'Their report has no link to offer');
-    await button('View fictional report').scrollIntoViewIfNeeded();
-    await app.shot('stays-in-moodi');
+    await page.getByText(new RegExp(`You wrote “${own}”`)).waitFor();
+    await button('Share with therapist').waitFor();
+    assert.equal(await sample.count(), 0, 'Their own report is the one to share');
+    const mood = app.brief.facts.metrics.find(metric => metric.metric === 'mood');
+    assert.equal(mood.ratings.find(rating => rating.day.endsWith(day(first, { day: '2-digit' }))).value, 7);
 
-    // The labelled sample is there instead, and has nothing of theirs in it.
-    await button('View fictional report').click();
-    await page.getByText('Fictional report', { exact: true }).first().waitFor();
-    assert.equal(await page.getByText(/Priya|Northgate/).count(), 0);
+    // A personal note is saved beside the report. It isn't part of it.
+    await button('Add something of your own').click();
+    await page.getByLabel('Anything you’d like to add?').fill(kept);
+    await button('Save note').click();
+    await button('Edit note').waitFor();
+    await button('Share with therapist').scrollIntoViewIfNeeded();
+    await app.shot('own-report');
+    const link = await shareReport(app);
+    const sent = await readReport(app, link);
+    assert.ok(sent.words.includes(own) && !sent.words.includes(kept));
+    if (shots) await sent.report.screenshot({ path: `${shots}/own-therapist-report.png`, fullPage: true });
+    await sent.context.close();
+
+    // Editing the report leaves the link on the earlier version, so the app says so and replaces it.
+    await button('Edit summary').click();
+    await page.getByLabel('What to discuss', { exact: true }).fill(question);
+    await button('Save changes').click();
+    await page.getByLabel('What to discuss', { exact: true }).waitFor({ state: 'detached' });
+    await page.getByText(question, { exact: true }).waitFor();
     await button('Share with therapist').click();
-    await button('Confirm and create link').click();
-    await button('Copy report link').click();
-    const link = await page.evaluate(() => navigator.clipboard.readText());
-    const reader = await browser.newContext({ viewport: { width: 900, height: 1100 }, locale: 'en-US', timezoneId: zone, serviceWorkers: 'block' });
-    const report = await reader.newPage();
-    const [answer] = await Promise.all([report.waitForResponse(/\/pre-session-report\/snapshot$/), report.goto(link)]);
-    await report.getByText(/Fictional, patient-reviewed report/).waitFor();
-    assert.doesNotMatch(await answer.text() + await report.locator('body').innerText(), /Priya|Northgate|diagnosis/);
-    await reader.close();
+    await page.getByText('Your active link shows an earlier version of this report.', { exact: true }).waitFor();
+    await app.shot('earlier-version');
     await button('Close report sharing').click();
-    await button('Back to your brief').click();
-    await page.getByText(/so it stays in Moodi/).waitFor();
+    const replaced = await shareReport(app, 'Confirm and replace link');
+    const old = await readReport(app, link);
+    assert.equal(old.unavailable, true, 'Only the latest link opens');
+    await old.context.close();
+    const now = await readReport(app, replaced);
+    assert.ok(now.words.includes(question) && now.words.includes(own) && !now.words.includes('easier days'));
+    await now.context.close();
+
+    // The canned sample never stands in for this report: not before the demo's stage is known, and not when a check fails.
+    const stage = /\/api\/demo\/cycle$/;
+    await page.route(stage, route => route.abort());
+    await page.route(/\/report-link/, route => route.abort());
+    await page.reload();
+    await page.getByText(question, { exact: true }).waitFor();
+    await page.waitForTimeout(600);
+    assert.equal(await sample.count() + await button('Share with therapist').count(), 0);
+    // A server without the controls has no such week, so there the sample is offered as before.
+    await page.unroute(stage);
+    await page.route(stage, route => route.fulfill({ status: 404, json: { detail: 'Not Found' } }));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await sample.first().waitFor();
+    await page.unroute(stage);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.getByText('Moodi couldn’t check whether this report can be shared.', { exact: true }).waitFor();
+    assert.equal(await sample.count(), 0);
+    await app.shot('cannot-check');
+    await page.unroute(/\/report-link/);
+    await button('Try again').click();
+    await button('Share with therapist').waitFor();
+    assert.equal(await sample.count(), 0);
 
     // Demo time can't touch a real session: recording asks for a new workspace, which is on today's date.
     const record = async () => {
@@ -442,6 +529,9 @@ const flows = {
     await app.panel.getByText('Real time').waitFor();
     assert.notEqual(app.workspace(), before);
     await page.waitForURL(origin + '/moodi');
+    const gone = await readReport(app, replaced);
+    assert.equal(gone.unavailable, true, 'Starting over ends the link');
+    await gone.context.close();
     await record();
     await button('Start recording').waitFor();
     assert.equal(await page.getByText('Start over to record your own session').count(), 0);
@@ -519,6 +609,10 @@ const flows = {
     await control('Prepare for the session').click();
     await button('Share with therapist').waitFor();
     await app.shot('brief');
+    await button('Share with therapist').scrollIntoViewIfNeeded();
+    await app.shot('brief-end');
+    const { context: reader } = await readReport(app, await shareReport(app));
+    await reader.close();
     return app;
   },
 
@@ -534,6 +628,14 @@ const flows = {
     await app.fits('header with a date'); await app.shot('reminder');
     await app.controls();
     await app.fits('controls'); await app.shot('controls');
+    await app.control('Simulate the week').click();
+    await app.page.getByRole('heading', { name: 'Journey' }).waitFor();
+    await app.controls();
+    await app.control('Prepare for the session').click();
+    await app.button('Share with therapist').scrollIntoViewIfNeeded();
+    await app.fits('report');
+    const { context: reader } = await readReport(app, await shareReport(app));
+    await reader.close();
     return app;
   },
 
