@@ -167,12 +167,10 @@ async function editMoodSchedule(page) {
   await skill.click();
   await page.waitForURL('**/settings/reminders?*');
   await button(page, 'Record mood').click();
-  await button(page, 'Time').click();
   const checkInTime = page.getByLabel('Scheduled time', { exact: true });
   await checkInTime.waitFor();
   assert.equal(await checkInTime.inputValue(), '20:00');
   await checkInTime.fill('21:30');
-  await button(page, 'Start date').click();
   const scheduledDate = page.getByLabel('Scheduled date', { exact: true });
   const monday = new Date((await scheduledDate.inputValue()) + 'T12:00:00Z');
   monday.setUTCDate(monday.getUTCDate() + (8 - monday.getUTCDay()) % 7);
@@ -207,7 +205,6 @@ async function editMoodSchedule(page) {
   await page.waitForURL('**/me');
   await skill.click();
   await button(page, 'Record mood').click();
-  await button(page, 'Time').click();
   await checkInTime.waitFor();
   assert.equal(await checkInTime.inputValue(), '21:30');
   await button(page, 'Back to Me').click();

@@ -2,9 +2,11 @@
 // Maya is fictional. Every AI reply comes from tests/maya_demo_fixture.py, so this proves the flow and the numbers,
 // not what a live model would write. MOODI_REVIEW_SCREENSHOTS keeps pictures, MOODI_REVIEW_ONLY picks flows.
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');
 assert.match(process.argv[2] ?? '', /^\d+$/, 'Launch via tests.web_review');
-const origin = 'http://127.0.0.1:' + process.argv[2];
+// WebKit needs HTTPS loopback for the fixture's Secure __Host- workspace cookie.
+const tls = process.env.MOODI_REVIEW_HTTPS === '1';
+const origin = (tls ? 'https' : 'http') + '://127.0.0.1:' + process.argv[2];
 const zone = process.env.MOODI_REVIEW_ZONE || 'America/New_York';
 const shots = process.env.MOODI_REVIEW_SCREENSHOTS;
 const only = process.env.MOODI_REVIEW_ONLY;
@@ -34,11 +36,11 @@ const comingUp = () => [0, 1, 2, 3, 4, 5, 6].flatMap(offset => [
 
 async function open(browser, name, { width = 1280, height = 900, ...options } = {}) {
   const phone = width < 500;
-  const context = await browser.newContext({ viewport: { width, height }, isMobile: phone, hasTouch: phone, locale: 'en-US',
+  const context = await browser.newContext({ ignoreHTTPSErrors: tls, viewport: { width, height }, isMobile: phone, hasTouch: phone, locale: 'en-US',
     timezoneId: zone, serviceWorkers: 'block', deviceScaleFactor: shots ? 2 : 1, ...options });
   // Creating a review link also opens the computer's own share sheet, which nobody can close here. Copying is tested.
   await context.addInitScript(() => Object.defineProperty(navigator, 'share', { value: undefined }));
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+  if (process.env.MOODI_REVIEW_ENGINE !== 'webkit') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
   const page = await context.newPage();
   page.setDefaultTimeout(9000);
   const errors = [];
@@ -124,9 +126,9 @@ async function loadSession(app) {
 
 const demoReminder = 'The demo turned this reminder on. You can change it.';
 
-async function reviewPlan(app, { todoTime = '10:30', moodStart = null } = {}) {
+async function reviewPlan(app, { todoTime = '10:30', moodStart = null, testCustom = false } = {}) {
   const { page, button } = app;
-  const row = name => button(name).textContent();
+  const row = name => (name === 'Date' || name === 'Time' ? page.getByTestId(`schedule-picker-Scheduled ${name.toLowerCase()}`) : button(name)).textContent();
   await button('Review summary draft').click();
   await button('Mark summary reviewed').click();
   await page.getByText('In Review', { exact: true }).waitFor();
@@ -142,9 +144,7 @@ async function reviewPlan(app, { todoTime = '10:30', moodStart = null } = {}) {
   await button("Remind me").scrollIntoViewIfNeeded();
   await app.shot('mood-reminder-from-demo');
   if (moodStart) {
-    await button('Date').click();
     await page.getByLabel('Scheduled date', { exact: true }).fill(moodStart);
-    await button('Date').click();
   }
   await button('Add to my actions').click();
 
@@ -166,10 +166,21 @@ async function reviewPlan(app, { todoTime = '10:30', moodStart = null } = {}) {
   assert.equal(await page.getByText(demoReminder).count(), 0, 'The demo sets nothing here');
   await app.shot('todo-no-time');
   if (todoTime) {
-    await button('Time').click();
-    await page.getByLabel('Scheduled time', { exact: true }).fill(todoTime);
-    await button('Time').click();
+    const time = page.getByLabel('Scheduled time', { exact: true });
+    await time.fill(todoTime);
+    await button('Clear scheduled time').click();
+    assert.equal(await time.inputValue(), '');
+    await time.fill(todoTime);
     await button('Remind me').click();
+    if (testCustom) {
+      await page.getByRole('radio', { name: 'Custom' }).or(button('Custom')).first().click();
+      const customDate = page.getByLabel('Custom reminder date', { exact: true });
+      const customTime = page.getByLabel('Custom reminder time', { exact: true });
+      await customDate.fill(new Date(Date.parse(today + 'T12:00:00Z') + todoDay * 86_400_000).toISOString().slice(0, 10));
+      await customTime.fill('10:00');
+      assert.match(await button('Remind me').textContent(), /10:00\sAM/);
+      await app.shot('custom-reminder-pickers');
+    }
     await page.getByRole('radio', { name: 'At scheduled time' }).or(button('At scheduled time')).first().click();
     await app.shot('todo-time-chosen');
   }
@@ -243,14 +254,14 @@ async function openLaterMood(app) {
   await page.getByText('Next occurrence', { exact: true }).waitFor();
   await page.getByText(`${next} · 9:00 PM`, { exact: true }).last().waitFor();
   await page.getByRole('heading', { name: 'Record mood', exact: true }).waitFor();
-  assert.equal(await button('Date').count(), 0, 'Future action opens an overview, not the editor');
+  assert.equal(await page.getByLabel('Scheduled date', { exact: true }).count(), 0, 'Future action opens an overview, not the editor');
   assert.equal(await button('Edit schedule').count(), 1);
   await app.fits('future action overview');
   await app.shot('later-mood-plan');
   await button('Done viewing action').click();
   await row.click();
   await button('Edit schedule').click();
-  await button('Start date').waitFor();
+  await page.getByLabel('Scheduled date', { exact: true }).waitFor();
   // The wide demo panel intentionally has its own live “Next: Mood check-in” reminder.
   assert.equal(await page.getByText(/^Next: (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),/).count(), 0, 'A schedule editor does not display a stale next occurrence');
   await button('Back').click();
@@ -348,13 +359,12 @@ async function simulate(app) {
   await app.control('Prepare for the session').waitFor();
 }
 
-const flows = {
-  async schedule(browser) {
-    const app = await open(browser, 'schedule', { width: 390, height: 844 });
+const scheduleFlow = (name, size) => async browser => {
+    const app = await open(browser, name, size);
     const { page, button } = app;
     const tomorrow = new Date(Date.parse(today + 'T12:00:00Z') + 86_400_000).toISOString().slice(0, 10);
     await loadSession(app);
-    await reviewPlan(app, { moodStart: tomorrow });
+    await reviewPlan(app, { moodStart: tomorrow, testCustom: true });
     await button('Done').click();
     const future = button(/^Record mood\. Tomorrow\./);
     await future.waitFor();
@@ -364,11 +374,32 @@ const flows = {
     await button('Edit schedule').click();
     assert.equal(await button('Advanced').count(), 0, 'Technical timezone configuration is not exposed');
     assert.equal(await page.getByLabel('Timezone', { exact: true }).count(), 0);
-    await button('Start date').click();
-    await page.getByLabel('Scheduled date', { exact: true }).fill(today);
-    await button('Start date').click();
-    await button('Time').click();
-    await page.getByLabel('Scheduled time', { exact: true }).fill('20:00');
+    const dateInput = page.getByLabel('Scheduled date', { exact: true });
+    const timeInput = page.getByLabel('Scheduled time', { exact: true });
+    await dateInput.waitFor();
+    await timeInput.waitFor();
+    for (const input of [dateInput, timeInput]) {
+      // Tapping either visible field hits the actual browser date/time input, not a separate reveal button.
+      await input.scrollIntoViewIfNeeded();
+      const hits = await input.evaluate(node => {
+        const box = node.getBoundingClientRect();
+        return [0.25, 0.75].every(fraction => document.elementFromPoint(box.left + box.width * fraction, box.top + box.height / 2) === node);
+      });
+      assert.equal(hits, true, 'The entire visible row is the native control');
+      await input.focus();
+      assert.equal(await input.evaluate(node => node === document.activeElement), true);
+    }
+    await dateInput.click();
+    await dateInput.fill(today);
+    await timeInput.click();
+    await timeInput.fill('20:00');
+    const end = page.getByLabel('End date', { exact: true });
+    await end.fill(tomorrow);
+    assert.equal(await end.inputValue(), tomorrow);
+    await button('Clear end date').click();
+    assert.equal(await end.inputValue(), '');
+    await app.fits('direct date/time controls');
+    await app.shot('direct-schedule-inputs');
     await button('Save schedule').click();
     await page.getByText('Schedule saved.', { exact: true }).waitFor();
     assert.equal(await page.getByText(/^Next: (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),/).count(), 0);
@@ -384,7 +415,12 @@ const flows = {
     assert.equal((await records(app)).moods.length, 0);
     await app.shot('now-due-today');
     return app;
-  },
+};
+
+const flows = {
+  schedule: scheduleFlow('schedule', { width: 390, height: 844 }),
+  pickerSmall: scheduleFlow('picker-small', { width: 320, height: 640 }),
+  pickerDesktop: scheduleFlow('picker-desktop', { width: 1280, height: 900 }),
 
   // The two-minute story, in the presenter's order.
   async story(browser) {
@@ -544,7 +580,6 @@ const flows = {
     await reviewPlan(app);
     await button('Review Record mood').click();
     await button('Edit schedule').click();
-    await button('Time').click();
     await page.getByLabel('Scheduled time', { exact: true }).fill('21:10');
     await button('Save schedule').click();
     await page.getByText('Schedule saved.', { exact: true }).waitFor();
@@ -897,7 +932,6 @@ const flows = {
       await page.setViewportSize({ width: 390, height: 844 });
       await app.shot('action-header');
       // What was changed on the page is still there after reading the transcript.
-      await button('Time').click();
       const time = page.getByLabel('Scheduled time', { exact: true });
       await time.fill('22:10');
       await link.click();
@@ -930,7 +964,6 @@ const flows = {
     await app.shot('saved-mood');
     const calls = app.calls.length;
     await button('Edit schedule').click();
-    await button('Time').click();
     await page.getByLabel('Scheduled time', { exact: true }).fill('20:30');
     await button('Save schedule').click();
     await text('Schedule saved.').waitFor();
@@ -1088,7 +1121,8 @@ const flows = {
   if (only !== 'schedule' && minutesNow() >= 20 * 60 + 55 && minutesNow() <= 21 * 60 + 31) {
     throw new Error('Too close to the 9 PM reminders in ' + zone + '. Choose another MOODI_REVIEW_ZONE.');
   }
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const browser = process.env.MOODI_REVIEW_ENGINE === 'webkit' ? await webkit.launch({ headless: true }) :
+    await chromium.launch({ channel: 'chrome', headless: true });
   const names = Object.keys(flows).filter(name => !only || only.split(',').includes(name));
   // Each flow has a guest workspace of its own, so a few can run at once.
   async function worker() {

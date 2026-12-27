@@ -70,7 +70,13 @@ test('session and reminder controls use the shared light and compact field style
   assert.match(source('features/actions/MoodTimeField.tsx'), /fieldStyles\.control/);
   assert.match(source('features/actions/MoodTimeField.web.tsx'), /webFieldControl/);
   const schedule = source('features/actions/ActionScheduleCard.tsx');
-  assert.match(schedule, /<SessionDateTimeFields\b/);
-  assert.match(schedule, /<MoodTimeField\b/);
+  assert.match(schedule, /<SchedulePickerRow\b/);
+  assert.doesNotMatch(schedule, /row\('date'|row\('time'/, 'No intermediate reveal step before the picker');
+  const native = source('features/actions/SchedulePickerRow.tsx');
+  const web = source('features/actions/SchedulePickerRow.web.tsx');
+  assert.match(native, /DateTimePickerAndroid\.open/);
+  assert.match(native, /<DateTimePicker\b/);
+  assert.match(web, /<input aria-label=\{inputLabel\} type=\{kind\}/);
+  assert.match(web, /inset: 0, width: '100%', height: '100%'/);
   assert.doesNotMatch(schedule, /<TextInput\b/, 'The card delegates all date and time fields to the shared controls');
 });
