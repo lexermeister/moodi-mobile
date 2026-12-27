@@ -278,3 +278,23 @@ and switching between two invited accounts and a guest with no cross-account dat
 unauthenticated API calls fail closed and a failed upload does not fall back to the shared
 backend. The browser fixture and JS bundle checks do not prove the native cookie transport,
 OTP delivery, account isolation or file operations on device.
+
+### Native Maya demo (opt-in development build)
+
+Use an isolated fictional guest workspace, not the standalone local recordings
+store or private account. From `apps/mobile`, use the existing development client:
+
+```sh
+EXPO_PUBLIC_API_URL=https://moodi-workspaces-production.up.railway.app \
+EXPO_PUBLIC_WORKSPACES=1 EXPO_PUBLIC_PRIVATE_ACCESS=0 \
+EXPO_PUBLIC_NATIVE_DEMO_CONTROLS=1 EXPO_PUBLIC_AGENT_INSPECTOR=0 \
+npx expo start --dev-client --lan --port 8083
+```
+
+Open the new Metro URL on the device and tap **Demo** in the header. Load Maya's
+sample session, confirm actions, deliver the next scheduled reminder inside the
+app, simulate the remainder of the week, and prepare/share the reviewed report.
+No native push is sent for the simulated reminder. This is fictional data only.
+To return to ordinary local development, close the port 8083 Metro session,
+open the regular Metro server, and leave the native demo flag unset.
+No production configuration or private account data is changed.

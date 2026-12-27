@@ -63,7 +63,15 @@ test('native guest session verifies the cookie and never sends a bearer token', 
   };
   await session.openWorkspaceSession();
   assert.equal(session.workspaceStorageKey('recordings'), `recordings.${id}`);
+  let writes = 0;
+  const stop = session.watchWorkspaceWrites(() => { writes += 1; });
   assert.equal((await session.moodiFetch('/api/actions')).status, 204);
+  assert.equal(writes, 0);
+  assert.equal((await session.moodiFetch('/api/demo/cycle/advance', { method: 'POST' })).status, 204);
+  assert.equal(writes, 1);
+  stop();
+  await session.moodiFetch('/api/demo/cycle/simulate', { method: 'POST' });
+  assert.equal(writes, 1);
   await assert.rejects(session.moodiFetch('/private-api/session'));
   await session.leaveWorkspace();
   assert.equal(globalThis.reloaded, true);
@@ -88,7 +96,12 @@ test('native invitation sign-in validates server identity and does not enter gue
   assert.equal(session.workspaceApiUrl(), root + '/private-api');
   assert.throws(() => session.workspaceStorageKey('recordings'));
   await assert.rejects(session.moodiFetch('/api/actions'));
+  let writes = 0;
+  const stop = session.watchWorkspaceWrites(() => { writes += 1; });
   assert.equal((await session.moodiFetch('/private-api/session')).status, 200);
+  await session.moodiFetch('/private-api/session', { method: 'POST' });
+  assert.equal(writes, 0, 'Private changes must not advance or refresh a demo clock');
+  stop();
   await session.leaveWorkspace();
   await assert.rejects(session.moodiFetch('/private-api/session'));
 });
