@@ -16,12 +16,12 @@ export type WaveChoice = {
   role: 'accept' | 'option' | 'decline';
   kind?: ActionKind | null;
   /** Opens a guided screen on this device. It is never sent back. */
-  destination?: ActionKind | 'brief' | null;
+  destination?: WaveDestination | null;
   action_id?: string | null;
 };
 export type WaveOffer = {
   id: string;
-  kind: 'mood_consent' | 'note_consent' | 'confirm' | 'outcome' | 'action' | 'reminder';
+  kind: 'mood_consent' | 'note_consent' | 'confirm' | 'outcome' | 'action' | 'reminder' | 'open';
   choices: WaveChoice[];
 };
 /** What a yes would save. Nothing in it is stored yet. */
