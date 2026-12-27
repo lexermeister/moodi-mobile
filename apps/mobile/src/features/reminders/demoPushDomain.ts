@@ -2,7 +2,10 @@ import type { DemoReminder } from '../demo/demoSteps.ts';
 import { currentReminders, type ReminderFeed } from './inAppReminderDomain.ts';
 import type { ActionReminder, SessionReminderCard } from './reminderTypes.ts';
 
-export type DemoPushCard = { id: string; kind: DemoReminder['kind'] };
+export type DemoPushCard = {
+  id: string; kind: DemoReminder['kind'];
+  practiceLabel?: 'Practice breathing' | 'Practice relaxation';
+};
 
 /** Match the real scheduler card, not whatever happened to be first in the feed. */
 export function selectDemoPushReminder({ feed, actions, session }: {
@@ -14,7 +17,12 @@ export function selectDemoPushReminder({ feed, actions, session }: {
       ? currentReminders(feed, now).find(item => item.action_id === reminder.action_id)
       : actions.find(item => item.kind === reminder.kind && item.card.action_id === reminder.action_id &&
         Date.parse(item.card.expires_at) > now.getTime())?.card;
-  if (card) return { id: card.id, kind: reminder.kind };
+  if (card) return {
+    id: card.id, kind: reminder.kind,
+    // Use the same generic category titles as Today, never the reminder's raw details.
+    ...(reminder.kind === 'practice' && { practiceLabel: /breath/i.test(card.text ?? '')
+      ? 'Practice breathing' as const : 'Practice relaxation' as const }),
+  };
 }
 
 const names: Record<DemoPushCard['kind'], string> = {
@@ -23,7 +31,7 @@ const names: Record<DemoPushCard['kind'], string> = {
 
 export function demoPushMessage(to: string, card: DemoPushCard, now = Date.now()) {
   return {
-    to, title: `Moodi demo · ${names[card.kind]}`,
+    to, title: `Moodi demo · ${card.kind === 'practice' ? card.practiceLabel ?? names.practice : names[card.kind]}`,
     body: 'Tap to open your fictional demo reminder.',
     data: { reminderId: card.id, demo: true },
     expiration: Math.floor(now / 1000) + 300,

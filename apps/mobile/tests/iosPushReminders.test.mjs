@@ -198,3 +198,17 @@ test('demo selects only the newly scheduled reminder, even when old cards are wa
   assert.equal(acceptedDemoPush({ data: { status: 'error' } }), false);
   assert.equal(acceptedDemoPush({ data: { status: 'ok', id: 'ticket' } }), true);
 });
+
+test('a breathing demo push uses the regular Practice breathing title, not a generic Practice label or raw content', async () => {
+  const { selectDemoPushReminder, demoPushMessage } = await import('../src/features/reminders/demoPushDomain.ts');
+  const now = new Date('2026-12-28T21:30:01Z');
+  const reminder = { kind: 'practice', action_id: 'practice-action', at: now.toISOString() };
+  const card = { id: 'practice', action_id: 'practice-action', expires_at: '2026-12-29T00:00:00Z', text: 'Box breathing — fictional context' };
+  const feed = { feed: { enabled: true, reminders: [] }, actions: [{ kind: 'practice', card }] };
+  const selected = selectDemoPushReminder(feed, reminder, now);
+  const payload = demoPushMessage('token', selected, now.getTime());
+  assert.equal(payload.title, 'Moodi demo · Practice breathing');
+  assert.doesNotMatch(JSON.stringify(payload), /fictional context/);
+  card.text = 'Progressive muscle relaxation';
+  assert.equal(demoPushMessage('token', selectDemoPushReminder(feed, reminder, now)).title, 'Moodi demo · Practice relaxation');
+});
