@@ -1,6 +1,6 @@
 import { calendarDateValue, isCalendarDate, localCalendarDate } from '../journey/upcomingSessionDateTime.ts';
 import { dayInZone, nextOccurrence, occursOn } from './moodSchedule.ts';
-import { scheduleDateLabel, shortRhythm, shortTime } from './compactSchedule.ts';
+import { scheduleDateLabel, scheduleToday, shortRhythm, shortTime } from './compactSchedule.ts';
 import type { TodoAction } from './todoTypes';
 import { appNow } from '../demo/appClock.ts';
 
@@ -105,9 +105,8 @@ export function todoScheduleLabel(action: TodoAction, occurrenceDate?: string | 
   if (action.schedule?.repeat) {
     const day = occurrenceDate ?? nextTodoOccurrence(action, now);
     if (!day) return [shortRhythm(action.schedule), 'Schedule ended'].join(' · ');
-    const today = dayInZone(now, action.schedule.time_zone).key;
     return [shortRhythm(action.schedule), action.schedule.time && shortTime(action.schedule.time),
-      day !== today && scheduleDateLabel(day)].filter(Boolean).join(' · ');
+      day !== scheduleToday(action.schedule, now) && scheduleDateLabel(day)].filter(Boolean).join(' · ');
   }
   if (action.schedule) {
     const time = action.schedule.time ? shortTime(action.schedule.time) : null;

@@ -1168,6 +1168,51 @@ const flows = {
     await journey(other, `${when(7)} · 4:30 PM`);
     await other.context.close();
 
+    // Another tab changes the appointment at the worst moments. It is never overwritten, and the card shows it.
+    const race = await summary(390, 844);
+    const clock = race.page.locator('input[type=time]').last();
+    const elsewhere = async (hour, act) => {
+      assert.ok((await race.put({ date: agreed.date, time: `${hour}:00` })).ok());
+      const from = race.calls.length;
+      await act();
+      await race.shows('This changed. Check it and try again.');
+      await race.shows(`${when(7)} · ${Number(hour)}:00 AM`);
+      await clock.waitFor({ state: 'detached' });
+      assert.equal((await race.saved()).time, `${hour}:00`, 'The other tab’s appointment is still there');
+      return race.calls.slice(from);
+    };
+    await race.title.waitFor();
+    // While the editor is open, before anything was saved here.
+    await race.button('Adjust next session').click();
+    await clock.fill('17:00');
+    assert.deepEqual(await elsewhere('09', () => race.button('Save').click()), []);
+    await race.button(/^Replace with .*4:00\sPM$/).waitFor();
+    await race.page.mouse.wheel(0, 2000);
+    await race.shot('changed-while-editing');
+    // Between the last look and the save itself, only the server can tell.
+    const save = /\/api\/reminders\/session\/appointment$/;
+    await race.page.route(save, async route => {
+      assert.ok((await race.put({ date: agreed.date, time: '10:00' })).ok());
+      await route.continue();
+    }, { times: 1 });
+    await race.button(/^Replace with .*4:00\sPM$/).click();
+    await race.shows(`Journey has ${when(7)} · 10:00 AM.`);
+    await race.shows('This changed. Check it and try again.');
+    assert.equal((await race.saved()).time, '10:00', 'The server refused the late save');
+    await race.button(/^Replace with .*4:00\sPM$/).click();
+    await race.shows('Saved in Journey');
+    // After it was saved here, both before the editor opens and while it is open.
+    assert.deepEqual(await elsewhere('08', () => race.button('Change next session').click()), []);
+    await race.button('Change next session').click();
+    await clock.fill('17:00');
+    assert.deepEqual(await elsewhere('11', () => race.button('Save').click()), []);
+    await race.button('Change next session').click();
+    await clock.fill('17:00');
+    await race.button('Save').click();
+    await race.shows(`${when(7)} · 5:00 PM`);
+    assert.equal((await race.saved()).time, '17:00', 'Once the newer value was seen, it can be changed');
+    await race.context.close();
+
     // Dismiss saves no appointment and is remembered.
     const no = await summary(390, 844);
     await no.title.waitFor();

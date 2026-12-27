@@ -29,10 +29,6 @@ function isOver(draft: UpcomingSessionDraft, now: Date) {
     ? new Date(`${draft.date}T${draft.time}:00`) <= now : draft.date < calendarDateValue(now);
 }
 
-export function sameAppointment(first: UpcomingSessionDraft | null | undefined, second: UpcomingSessionDraft | null | undefined) {
-  return first?.date === second?.date && (first?.time ?? null) === (second?.time ?? null);
-}
-
 /** What the card asks. It asks nothing when the day has passed or Journey already has this appointment. */
 export function nextSessionQuestion(offer: NextSessionOffer | null, current: UpcomingSessionDraft | null, now = appNow()) {
   if (!offer || isOver(offer, now)) return null;

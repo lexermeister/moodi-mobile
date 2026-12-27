@@ -7,6 +7,10 @@ export type UpcomingSessionDraft = {
 
 export type UpcomingSessionSchedule = UpcomingSessionDraft & { time: string };
 
+export function sameAppointment(first: UpcomingSessionDraft | null | undefined, second: UpcomingSessionDraft | null | undefined) {
+  return first?.date === second?.date && (first?.time ?? null) === (second?.time ?? null);
+}
+
 export type SessionDateTimeFieldsHandle = {
   read: () => UpcomingSessionDraft;
 };

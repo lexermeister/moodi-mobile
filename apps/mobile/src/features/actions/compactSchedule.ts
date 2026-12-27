@@ -1,6 +1,6 @@
 import type { ActionSchedule } from './actionSchedule';
 import { appNow } from '../demo/appClock.ts';
-import { localCalendarDate } from '../journey/upcomingSessionDateTime.ts';
+import { calendarDateValue, localCalendarDate } from '../journey/upcomingSessionDateTime.ts';
 import { localMoodDate } from './moodPreparationDomain.ts';
 import { firstOccurrence, repeatDays, repeatLabel } from './repeatSchedule.ts';
 
@@ -23,6 +23,12 @@ export function scheduleDateLabel(date: string) {
   }).format(localCalendarDate(date));
 }
 
+/** Today where the schedule runs. A damaged zone has its own message in the editor, so a label never fails on it. */
+export function scheduleToday(schedule: ActionSchedule, now: Date) {
+  try { return localMoodDate(schedule.time_zone, now); }
+  catch { return calendarDateValue(now); }
+}
+
 /** A repeat on one weekday names it, because its date is left out. */
 export function shortRhythm(schedule: ActionSchedule) {
   const { repeat, every_days: every, date } = schedule;
@@ -43,7 +49,7 @@ export function shortSchedule(schedule: ActionSchedule, now = appNow()) {
   const { date, time, repeat } = schedule;
   const clock = time && shortTime(time);
   if (!repeat) return [date && scheduleDateLabel(date), clock].filter(Boolean).join(' · ');
-  const today = localMoodDate(schedule.time_zone, now);
+  const today = scheduleToday(schedule, now);
   const days = repeatDays(schedule);
   const expected = days.length ? firstOccurrence(today, days) : today;
   return [shortRhythm(schedule), clock, date && date > expected && `from ${scheduleDateLabel(date)}`].filter(Boolean).join(' · ');

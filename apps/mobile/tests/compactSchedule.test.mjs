@@ -15,7 +15,9 @@ const { setAppClockOffset } = await import('../src/features/demo/appClock.ts');
 const { plannedFor, scheduleSummary } = await import('../src/features/actions/actionSchedule.ts');
 const { chooseRepeat, WEEK } = await import('../src/features/actions/repeatSchedule.ts');
 const { shortTime } = await import('../src/features/actions/compactSchedule.ts');
-const { todoScheduleLabel } = await import('../src/features/actions/todoDates.ts');
+const { nextTodoOccurrence, todoScheduleLabel, todoStatus } = await import('../src/features/actions/todoDates.ts');
+const { occursOn } = await import('../src/features/actions/moodSchedule.ts');
+const { attemptSuggestion, moodSuggestion, todoSuggestion, waveCheckInDetail } = await import('../src/features/shell/waveCheckInEligibility.ts');
 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const once = { date: '2026-12-27', time: '21:00', time_zone: zone, repeat: null, days: [], every_days: null,
@@ -77,4 +79,52 @@ test('a to-do row says the rhythm first and names a day only when it is not toda
   assert.equal(read(todo(every({ days: ['wednesday'] }))), 'Wednesdays · 9 PM · Wed, Dec 30');
   assert.equal(read(todo(every({ days: WEEK }, { end_date: '2026-12-26', date: '2026-12-20' }))), 'Daily · Schedule ended');
   assert.equal(read(todo({ ...once, date: '2026-12-31', time: '10:30' })), 'Due Thu, Dec 31 · 10:30 AM');
+});
+
+test('every label names exactly the days its schedule runs', () => {
+  const day = offset => {
+    const instant = new Date(Date.parse('2026-12-27T00:00:00Z') + offset * 86_400_000);
+    return { key: instant.toISOString().slice(0, 10), weekday: (instant.getUTCDay() + 6) % 7 };
+  };
+  const runs = schedule => Array.from({ length: 28 }, (_, offset) => day(offset)).filter(item => occursOn(schedule, item)).map(item => item.weekday);
+  for (let mask = 1; mask < 128; mask += 1) {
+    const days = WEEK.filter((_, index) => mask & (1 << index));
+    const schedule = every({ days });
+    const [rhythm] = label(schedule).split(' · ');
+    const named = rhythm === 'Daily' ? [0, 1, 2, 3, 4, 5, 6] : rhythm === 'Weekdays' ? [0, 1, 2, 3, 4]
+      : rhythm.split(', ').map(name => WEEK.findIndex(full => full.startsWith(name.slice(0, 3).toLowerCase())));
+    assert.deepEqual([...new Set(runs(schedule))].sort(), named, rhythm);
+    assert.doesNotMatch(rhythm, /Every|other/);
+  }
+  for (let count = 2; count <= 30; count += 1) {
+    const [rhythm] = label(every({ every_days: count })).split(' · ');
+    assert.equal(rhythm, count === 7 ? 'Sundays' : count % 7 ? `Every ${count} days` : `Every ${count / 7} weeks`);
+  }
+});
+
+test('reading a label changes neither the schedule nor what Wave offers', () => {
+  const freeze = value => { Object.values(value).forEach(item => item && typeof item === 'object' && freeze(item)); return Object.freeze(value); };
+  const now = new Date(2026, 11, 27, 12, 30);
+  for (const change of [null, { days: WEEK }, { days: ['tuesday', 'sunday'] }, { days: ['monday'] }, { every_days: 2 }]) {
+    for (const time of [null, '09:00', '21:00']) {
+      const schedule = freeze(every(change, { time }));
+      const action = freeze({ id: 'a', revision: 1, completed_at: null, occurrence_completions: [], schedule,
+        settings: { due_date: schedule.date, frequency: null, preferred_check_in_time: null } });
+      const wave = () => [moodSuggestion(action, false, now), attemptSuggestion(action, [], now), todoSuggestion(action, now),
+        nextTodoOccurrence(action, now), todoStatus(action, '2026-12-27', now)];
+      const before = wave();
+      scheduleSummary(schedule);
+      todoScheduleLabel(action, null, now);
+      assert.deepEqual(wave(), before);
+      // The detail is words beside an offer. It never decides whether there is one.
+      for (const status of ['early', 'due', 'draft', 'overdue']) {
+        assert.equal(Boolean(waveCheckInDetail(action, status)), status === 'early' && Boolean(time));
+      }
+    }
+  }
+});
+
+test('a damaged time zone never breaks a label', () => {
+  const broken = every({ days: WEEK }, { time_zone: 'Nowhere/Lost' });
+  assert.equal(label(broken), 'Daily · 9 PM');
 });

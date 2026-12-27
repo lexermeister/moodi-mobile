@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
-import { appointmentLabel, nextSessionQuestion, parseNextSessionOffer, sameAppointment } from '../src/features/journey/nextSessionOffer.ts';
+import { appointmentLabel, nextSessionQuestion, parseNextSessionOffer } from '../src/features/journey/nextSessionOffer.ts';
+import { sameAppointment } from '../src/features/journey/upcomingSessionDateTime.ts';
 import { setAppClockOffset } from '../src/features/demo/appClock.ts';
 
 const offer = { draft_id: 'sha256:one', date: '2027-01-03', time: '16:00' };
