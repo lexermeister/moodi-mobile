@@ -12,7 +12,7 @@ export function MoodiHeader({ showDemoReset = true }: { showDemoReset?: boolean 
   return <View style={styles.header}>
     <MoodiWave color={theme.colors.accent} width={32} />
     <View style={styles.actions}>
-      {showDemoReset && !isPrivateSession() ? (demo.available ? <DemoControlsButton /> : <DemoResetButton />) : null}
+      {showDemoReset && !isPrivateSession() ? (demo.available ? <DemoControlsButton /> : demo.pending ? null : <DemoResetButton />) : null}
       {privateEntryEnabled() ? <LeaveButton /> : null}
     </View>
   </View>;

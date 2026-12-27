@@ -131,10 +131,12 @@ export function useDemoController() {
 export function useDemoHeader() {
   const cycle = useDemoCycle();
   const today = useLocalDay();
+  const enabled = hasDemoControls();
   const day = cycle?.offset_seconds
     ? localCalendarDate(today).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : undefined;
   return {
-    available: Boolean(cycle) && hasDemoControls(),
+    available: Boolean(cycle) && enabled,
+    pending: cycle === undefined && enabled,
     label: 'Demo' + (day ? ' · ' + day : ''),
     accessibilityLabel: day ? 'Demo controls, demo date ' + day : 'Demo controls',
   };
