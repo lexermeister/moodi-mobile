@@ -325,3 +325,27 @@ test('words someone has already typed are never replaced or cleared', async t =>
   await chat.send({ message: 'Don’t save', cancel: true });
   assert.equal(chat.get().draft, 'Something new');
 });
+
+
+test('an opened mood guide replaces just its own short conversational transition', async t => {
+  const { chat, posts } = setup(json(reply('Log that as today’s mood?', { waiting: true, offer: consent })),
+    json(reply('Let’s check in. You can review what you shared before saving.', { destination: 'mood', action_id: 'mood-1' })));
+  t.after(chat.dispose);
+  await chat.send({ message: 'I don’t feel good today' });
+  await chat.send({ message: 'Log mood', choice: { offer_id: 'offer-1', choice_id: 'log_mood' } });
+  assert.equal(posts.at(-1).guided_mood, true);
+  assert.equal(chat.get().messages.at(-1).destination, 'mood', 'The unopened destination stays available');
+  const id = chat.startTool({ kind: 'mood', actionId: 'mood-1' });
+  assert.deepEqual(texts(chat), ['I don’t feel good today', 'Log that as today’s mood?', 'Log mood', '']);
+  chat.describeTool(id, { text: 'How do you feel today?', title: 'Mood check-in', day: null });
+  assert.equal(texts(chat).at(-1), 'How do you feel today?');
+});
+
+test('mood handoff keeps meaningful explanations about another draft', async t => {
+  const message = 'I’ve set your walk aside. Let’s check in.';
+  const { chat } = setup(json(reply(message, { destination: 'mood', action_id: 'mood-1' })));
+  t.after(chat.dispose);
+  await chat.send({ message: 'Log my mood' });
+  chat.startTool({ kind: 'mood', actionId: 'mood-1' });
+  assert.deepEqual(texts(chat), ['Log my mood', message, '']);
+});

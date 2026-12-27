@@ -290,6 +290,16 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
     if (!active) scheduleArchive();
   }
 
+  /** The guided question itself replaces the short transition from conversational mood consent.
+   * Keep a real explanatory message, or a destination that has not opened yet. */
+  function withoutMoodTransition(tool: Pick<WaveTool, 'kind' | 'actionId'>): WaveMessage[] {
+    const last = state.messages.at(-1);
+    return tool.kind === 'mood' && last?.destination === 'mood' && last.actionId === tool.actionId &&
+      !last.offer && !last.draft && !last.receipt && !last.reminder &&
+      (last.text === 'Let’s check in.' || last.text === 'Let’s check in. You can review what you shared before saving.')
+      ? state.messages.slice(0, -1) : state.messages;
+  }
+
   return {
     get: () => state,
     subscribe(listener: () => void) {
@@ -342,7 +352,7 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
       composed = '';
       failed = null;
       const id = newMessageId();
-      show([...state.messages.filter(item => !item.tool),
+      show([...withoutMoodTransition(tool).filter(item => !item.tool),
         ...(words ? [{ id: newMessageId(), role: 'user' as const, text: words }] : []),
         { id, role: 'assistant', text: '', tool: { ...tool, opened: 1 } }]);
       return id;
@@ -359,7 +369,7 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
       if (!current?.tool) return;
       const { folded, opened } = current.tool;
       const next = { ...current, tool: { ...current.tool, folded: false, opened: opened + 1 } };
-      show([...state.messages.filter(item => item !== current),
+      show([...withoutMoodTransition(current.tool).filter(item => item !== current),
         ...(words && folded ? [{ id: newMessageId(), role: 'user' as const, text: words }] : []), next]);
     },
     endTool,

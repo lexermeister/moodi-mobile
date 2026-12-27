@@ -307,6 +307,7 @@ const flows = {
     await tap(app, 'Log mood');
     await mood(app).waitFor();
     await app.chat().getByText('Already shared: ' + words).waitFor();
+    assert.equal(await app.chat().getByText(/^Let’s check in\./).count(), 0, 'The guide replaces its transition');
     assert.equal(await mood(app).getAttribute('aria-valuetext'), 'Not rated');
     assert.equal(await button('Continue').isDisabled(), true);
     const [initial] = await moods();
