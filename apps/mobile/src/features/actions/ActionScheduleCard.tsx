@@ -1,11 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Button, typography } from '@/ui/components';
+import { typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
-import { SessionDateTimeFields } from '../journey/SessionDateTimeFields';
 import { ReminderToggle } from '../reminders/ReminderControls';
 import { Choice } from './Choice';
-import { MoodTimeField } from './MoodTimeField';
+import { SchedulePickerRow } from './SchedulePickerRow';
 import { RepeatPicker } from './RepeatPicker';
 import { chooseDate, chooseRepeat, WEEK } from './repeatSchedule';
 import { foreignScheduleZoneLabel, formatClockTime } from './scheduleFormatting';
@@ -14,16 +13,15 @@ import {
   type ActionSchedule, type AlertChoice, type ScheduleKind,
 } from './actionSchedule';
 
-type Panel = 'date' | 'time' | 'end' | 'alert';
+type Panel = 'alert';
 
 const REQUIRED = 'Required';
 
 export function ActionScheduleCard({ value, kind, timeRequired = false, disabled = false, alertsAvailable = true,
-  legacyDetail, dateLabel = 'Date', demoReminder = false, onChange, footer }: {
+  legacyDetail, dateLabel = 'Date', onChange, footer }: {
   value: ActionSchedule; kind: ScheduleKind; timeRequired?: boolean; disabled?: boolean; alertsAvailable?: boolean;
   legacyDetail?: string; dateLabel?: string;
-  /** The demo chose this reminder, not the summary or the person, so the card says so. */
-  demoReminder?: boolean; onChange: (value: ActionSchedule) => void; footer?: ReactNode;
+  onChange: (value: ActionSchedule) => void; footer?: ReactNode;
 }) {
   const [panel, setPanel] = useState<Panel>();
   const issue = scheduleProblem(value, kind);
@@ -51,22 +49,10 @@ export function ActionScheduleCard({ value, kind, timeRequired = false, disabled
     </View>;
   }
 
-  function dateEditor(label: string, date: string | null, update: (date: string | null) => void, required = false) {
-    return <>
-      <SessionDateTimeFields dateOnly dateOptional compactDate dateLabel={label} disabled={disabled}
-        schedule={{ date: date ?? '', time: null }} onChange={next => update(next.date || null)} />
-      {date && !required ? <Button label={`Clear ${label.toLowerCase()}`} variant="tertiary" disabled={disabled}
-        onPress={() => update(null)} /> : null}
-    </>;
-  }
-
-  function timeEditor(label: string, clock: string | null, update: (clock: string | null) => void, required = false) {
-    return <>
-      <MoodTimeField label={label} compact optional value={clock ?? ''} disabled={disabled}
-        onChange={next => update(next || null)} />
-      {clock && !required ? <Button label={`Clear ${label.toLowerCase()}`} variant="tertiary" disabled={disabled}
-        onPress={() => update(null)} /> : null}
-    </>;
+  function picker(kind: 'date' | 'time', title: string, label: string, selected: string | null, detail: string,
+    update: (selected: string | null) => void, required = false) {
+    return <View style={styles.divider}><SchedulePickerRow kind={kind} title={title} inputLabel={label}
+      value={selected} detail={detail} disabled={disabled} required={required} onChange={update} /></View>;
   }
 
   function selectAlert(alert: AlertChoice) {
@@ -82,10 +68,12 @@ export function ActionScheduleCard({ value, kind, timeRequired = false, disabled
 
   return <View style={styles.card}>
     <Text accessibilityRole="header" style={styles.heading}>Schedule</Text>
-    {row('date', dateLabel, value.date ? withZone(scheduleDateLabel(value.date), !value.time ? scheduleZone : null) : dateRequired ? REQUIRED : 'Optional',
-      dateEditor('Scheduled date', value.date, date => onChange(chooseDate(value, date)), dateRequired))}
-    {row('time', 'Time', value.time ? withZone(formatClockTime(value.time), scheduleZone) : timeRequired ? REQUIRED : 'Optional',
-      timeEditor('Scheduled time', value.time, time => change({ time }), timeRequired))}
+    {picker('date', dateLabel, 'Scheduled date', value.date,
+      value.date ? withZone(scheduleDateLabel(value.date), !value.time ? scheduleZone : null) : dateRequired ? REQUIRED : 'Optional',
+      date => onChange(chooseDate(value, date)), dateRequired)}
+    {picker('time', 'Time', 'Scheduled time', value.time,
+      value.time ? withZone(formatClockTime(value.time), scheduleZone) : timeRequired ? REQUIRED : 'Optional',
+      time => change({ time }), timeRequired)}
     {<>
       <View style={[styles.divider, styles.repeat]}>
         <ReminderToggle label="Repeat" value={value.repeat !== null} disabled={disabled}
@@ -93,8 +81,8 @@ export function ActionScheduleCard({ value, kind, timeRequired = false, disabled
       </View>
       {value.repeat ? <>
         <RepeatPicker value={value} disabled={disabled} onChange={onChange} />
-        {row('end', 'End repeat', value.end_date ? scheduleDateLabel(value.end_date) : 'Never',
-          dateEditor('End date', value.end_date, end_date => change({ end_date })))}
+        {picker('date', 'End repeat', 'End date', value.end_date, value.end_date ? scheduleDateLabel(value.end_date) : 'Never',
+          end_date => change({ end_date }))}
       </> : null}
     </>}
     {row('alert', 'Remind me', alertDetail, <>
@@ -107,17 +95,18 @@ export function ActionScheduleCard({ value, kind, timeRequired = false, disabled
       {!alertsAvailable ? <Text style={typography.caption}>Reminders are currently unavailable.</Text> : null}
       {value.alert === 'legacy' && legacyDetail ? <Text style={typography.caption}>{legacyDetail}</Text> : null}
       {dateOnlyAlert ? <>
-        <Text style={styles.label}>Reminder time for date-only actions</Text>
-        {timeEditor('Date-only reminder time', value.date_only_time,
-          date_only_time => change({ date_only_time }))}
+        {picker('time', 'Reminder time', 'Date-only reminder time', value.date_only_time,
+          value.date_only_time ? formatClockTime(value.date_only_time) : REQUIRED, date_only_time => change({ date_only_time }), true)}
       </> : null}
       {value.alert === 'custom' ? <>
-        {dateEditor('Custom reminder date', custom.date, date => change({ custom: { ...custom, date: date ?? '' } }))}
-        {timeEditor('Custom reminder time', custom.time, time => change({ custom: { ...custom, time: time ?? '' } }))}
+        {picker('date', 'Date', 'Custom reminder date', custom.date || null,
+          custom.date ? scheduleDateLabel(custom.date) : REQUIRED,
+          date => change({ custom: { ...custom, date: date ?? '' } }), true)}
+        {picker('time', 'Time', 'Custom reminder time', custom.time || null,
+          custom.time ? withZone(formatClockTime(custom.time), customZone) : REQUIRED,
+          time => change({ custom: { ...custom, time: time ?? '' } }), true)}
       </> : null}
     </>)}
-    {demoReminder && value.alert === 'at'
-      ? <Text style={[typography.caption, styles.demoNote]}>The demo turned this reminder on. You can change it.</Text> : null}
     {issue ? <Text accessibilityRole="alert" style={[typography.error, styles.feedback]}>{issue}</Text> : null}
     {footer ? <View style={styles.feedback}>{footer}</View> : null}
   </View>;
@@ -131,7 +120,6 @@ const styles = StyleSheet.create({
   row: { minHeight: theme.control.target, paddingHorizontal: theme.spacing.compact, paddingVertical: theme.spacing.small,
     flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
   repeat: { paddingHorizontal: theme.spacing.compact },
-  demoNote: { paddingHorizontal: theme.spacing.compact, paddingBottom: theme.spacing.small },
   label: { ...theme.type.label, color: theme.colors.ink, flexShrink: 1 },
   value: { ...theme.type.secondary, color: theme.colors.muted, flex: 1, flexShrink: 1, textAlign: 'right' },
   required: { color: theme.colors.accent },

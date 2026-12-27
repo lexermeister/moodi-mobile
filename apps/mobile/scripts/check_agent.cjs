@@ -22,11 +22,11 @@ async function check(browser, scenario = 'ordinary') {
       await button('Ask Moodi').click();
       await page.getByPlaceholder('Ask Moodi').waitFor();
       await button('Open tools').click();
-      await button(/Use a sample session/).click();
+      await button('Record a session').click();
     } else {
       await page.getByText('Start with Moodi', { exact: true }).click();
     }
-    if (scenario !== 'wave') await button(/Use a sample transcript/).click();
+    await button(/Use a sample transcript/).click();
     await button(/Daily mood check-in/).click();
     await button('Review summary draft').click();
     if (scenario === 'interrupt') {

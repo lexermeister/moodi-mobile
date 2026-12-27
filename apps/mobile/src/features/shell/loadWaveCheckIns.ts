@@ -4,7 +4,9 @@ import { isActivityAction } from '../actions/activityTypes';
 import { loadTodayMoodActions } from '../actions/loadTodayMoodActions';
 import { isAttemptPending } from '../actions/pendingAttempts';
 import { isPracticeAction } from '../actions/practiceTypes';
-import { pendingTodos } from '../actions/todoDates';
+import { type HomeAction } from '../actions/homeRows';
+import { calendarDateValue } from '../journey/upcomingSessionDateTime';
+import { pendingTodos, todoStatus } from '../actions/todoDates';
 import { isTodoAction } from '../actions/todoTypes';
 import { attemptSuggestion, moodSuggestion, todoSuggestion, type WaveCheckInAction } from './waveCheckInEligibility';
 import { appNow } from '../demo/appClock';
@@ -33,24 +35,36 @@ export async function loadWaveCheckIns() {
     loadTodayMoodActions({ reuseRecent: false }, actions.filter(isRatingAction), now).catch(() => null),
     Promise.allSettled(actions.filter(isActivityAction).map(async action => {
       const attempts = await listActivityAttempts(action.id);
-      return { action, pending: isAttemptPending(action.settings, attempts, now, action.schedule),
+      return { action, pending: isAttemptPending(action.settings, attempts, now, action.schedule), started: attempts.some(item => item.status === 'draft'),
         suggestion: attemptSuggestion(action, attempts, now) };
     })),
     Promise.allSettled(actions.filter(isPracticeAction).map(async action => {
       const attempts = await listPracticeAttempts(action.id);
-      return { action, pending: isAttemptPending(action.settings, attempts, now, action.schedule),
+      return { action, pending: isAttemptPending(action.settings, attempts, now, action.schedule), started: attempts.some(item => item.status === 'draft'),
         suggestion: attemptSuggestion(action, attempts, now) };
     })),
   ]);
+  const activities = activityResults.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
+  const practices = practiceResults.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
+  const todoActions = actions.filter(isTodoAction);
+  const todos = pendingTodos(todoActions, now).map(action => ({ action, suggestion: todoSuggestion(action, now) }));
+  // Use exactly the same Home inputs (today's open rows and successfully read future candidates).
+  // A failed read must not make today's action appear as a future plan.
+  const localDay = calendarDateValue(now);
+  const homeOpen = [
+    ...(mood?.items ?? []).map(({ action, draft }) => ({ action, started: Boolean(draft) })),
+    ...[...activities, ...practices].filter(item => item.pending).map(({ action, started }) => ({ action, started })),
+    ...todos.map(({ action }) => ({ action, started: false, overdue: todoStatus(action, localDay, now) === 'overdue' }))
+      .sort((a, b) => Number(a.overdue) - Number(b.overdue)),
+  ];
+  const homeRest: HomeAction[] = [...(mood?.rest ?? []), ...[...activities, ...practices].filter(item => !item.pending).map(item => item.action), ...todoActions];
   return {
-    checkedAt: now,
+    checkedAt: now, homeOpen, homeRest,
     moods: mood?.items.filter(item => !item.confirmedToday).map(item => ({ ...item,
       suggestion: moodSuggestion(item.action, Boolean(item.draft), now) })) ?? [],
-    activities: activityResults.flatMap(result =>
-      result.status === 'fulfilled' && (result.value.pending || result.value.suggestion) ? [result.value] : []),
-    practices: practiceResults.flatMap(result =>
-      result.status === 'fulfilled' && (result.value.pending || result.value.suggestion) ? [result.value] : []),
-    todos: pendingTodos(actions.filter(isTodoAction), now).map(action => ({ action, suggestion: todoSuggestion(action, now) })),
+    activities: activities.filter(item => item.pending || item.suggestion),
+    practices: practices.filter(item => item.pending || item.suggestion),
+    todos,
     incomplete: !mood || [...activityResults, ...practiceResults].some(result => result.status === 'rejected'),
   };
 }
