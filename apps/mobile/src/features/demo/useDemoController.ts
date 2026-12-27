@@ -13,6 +13,7 @@ import { uncoverApp } from './demoPanel';
 import { demoMoment, demoStep, type DemoAction } from './demoSteps';
 import { useAppMinute } from './useAppMinute';
 import { watchWorkspaceWrites } from './workspaceSession';
+import { prepareDemoReminderPush } from '../reminders/demoPush';
 
 export const demoPanelCopy = {
   title: 'Demo controls',
@@ -94,11 +95,19 @@ export function useDemoController() {
         setResult({ text: 'The week is filled in.' });
         uncoverApp();
       } else if (cycle.next_reminder) {
-        const delivered = await advanceDemo(cycle.next_reminder);
+        const reminder = cycle.next_reminder;
+        // Check iOS permission and obtain this device's token before changing the fictional clock.
+        const push = await prepareDemoReminderPush();
+        const delivered = await advanceDemo(reminder);
         refreshApp();
         visit('/moodi');
-        setResult({ text: delivered ? 'Reminder sent. It shows in the app, not as a phone notification.'
-          : 'Moodi had no reminder to send for this one. The action is still on Today.' });
+        if (delivered && push) {
+          await push(reminder);
+          setResult({ text: 'Demo push accepted. Tap the iPhone notification to open it.' });
+        } else {
+          setResult({ text: delivered ? 'Reminder sent. It shows in the app, not as a phone notification.'
+            : 'Moodi had no reminder to send for this one. The action is still on Today.' });
+        }
         if (delivered) uncoverApp();
       }
     } catch (error) {

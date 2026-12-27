@@ -7,6 +7,17 @@ type Account = { userId: string; accessToken: () => Promise<string | undefined>;
 let guest: NativeGuest | undefined;
 let account: Account | undefined;
 let leaving = false;
+let startingOver = false;
+let resetCommitted = false;
+let nextGuestToken: string | undefined;
+let restartVersion = 0;
+const restartListeners = new Set<() => void>();
+
+export const getWorkspaceRestartVersion = () => restartVersion;
+export function subscribeWorkspaceRestart(listener: () => void) {
+  restartListeners.add(listener);
+  return () => { restartListeners.delete(listener); };
+}
 let pushInstallation: string | undefined;
 
 export function rememberPushInstallation(id: string | undefined) {
@@ -125,14 +136,18 @@ export async function startPrivateSession(identity: Account) {
 async function openGuest() {
   const root = origin();
   // Start a fresh temporary native guest session for this app process.
-  const response = await request(root + '/api/demo/session', { method: 'POST' }, new Headers({ Origin: root }));
+  const headers = new Headers({ Origin: root });
+  // A successful DELETE rotates the cookie. Resume that exact fresh workspace instead of creating another.
+  if (nextGuestToken) headers.set('Cookie', '__Host-moodi-workspace=' + nextGuestToken);
+  const response = await request(root + '/api/demo/session', { method: 'POST' }, headers);
   if (!response.ok) throw new Error('Could not open your demo workspace. Please try again.');
   const { workspace_id } = await response.json();
   const next = guestCredential(workspace_id, response.headers.get('set-cookie'));
   const check = await request(root + '/api/demo/session', undefined, scopedHeaders(root, undefined, next));
   if (check.status !== 204 || leaving) throw new Error('Could not resume your demo workspace.');
-  resetActionReads();
   guest = next;
+  nextGuestToken = undefined;
+  resetActionReads();
   return false;
 }
 
@@ -159,19 +174,44 @@ export async function moodiFetch(input: RequestInfo | URL, init?: RequestInit): 
   if (!guest) throw new Error('Wait for your demo workspace to open.');
   const identity = guest;
   const root = origin();
-  const result = await request(workspaceRequestUrl(root, input, 'guest'), init, scopedHeaders(root, init?.headers, identity));
+  const url = workspaceRequestUrl(root, input, 'guest');
+  const resetting = startingOver && init?.method === 'DELETE' && new URL(url).pathname === '/api/demo/data';
+  if (startingOver && !resetting && new URL(url).pathname !== '/api/health') throw new Error('Restarting the demo.');
+  const result = await request(url, init, scopedHeaders(root, init?.headers, identity));
   if (leaving || guest !== identity) throw new Error('Your session ended.');
   if (result.headers.get('X-Moodi-Workspace-Changed') === '1') {
-    void leaveWorkspace();
+    // The old workspace expires as soon as the reset rotates its cookie. A late poll must never close the app.
+    if (!startingOver) void leaveWorkspace();
     throw new Error('Your workspace changed. Reopening Moodi.');
   }
+  if (resetting && result.status === 204) {
+    resetCommitted = true;
+    try { nextGuestToken = guestCredential(identity.id, result.headers.get('set-cookie')).token; }
+    catch { nextGuestToken = undefined; } // Missing cookie: open a new empty guest instead.
+    return result;
+  }
+  if (startingOver && !resetting && new URL(url).pathname !== '/api/health') throw new Error('Restarting the demo.');
   if (result.ok && init?.method && init.method.toUpperCase() !== 'GET') {
     writeListeners.forEach(listener => listener());
   }
   return result;
 }
 
-/** Both ways of leaving a workspace end in the same place here. */
-export function setStartingOver(_value: boolean) {}
+export function setStartingOver(value: boolean) {
+  if (!workspacesEnabled() || account) return;
+  // A committed server reset cannot be rolled back, even if old local cache cleanup failed.
+  if (!value && resetCommitted) { finishWorkspaceReset(); return; }
+  startingOver = value;
+  if (value) { resetCommitted = false; nextGuestToken = undefined; }
+}
 
-export function finishWorkspaceReset() { if (guest && !account) void leaveWorkspace(); }
+/** Remount only the guest tree, never the native application or private account. */
+export function finishWorkspaceReset() {
+  if (!guest || account || !resetCommitted) return;
+  guest = undefined;
+  startingOver = false;
+  resetCommitted = false;
+  resetActionReads();
+  restartVersion += 1;
+  restartListeners.forEach(listener => listener());
+}

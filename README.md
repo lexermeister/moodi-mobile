@@ -305,9 +305,16 @@ npx expo start --dev-client --lan --port 8083
 ```
 
 Open the new Metro URL on the device and tap **Demo** in the header. Load Maya's
-sample session, confirm actions, deliver the next scheduled reminder inside the
-app, simulate the remainder of the week, and prepare/share the reviewed report.
-No native push is sent for the simulated reminder. This is fictional data only.
+sample session, confirm actions, deliver the next scheduled reminder, simulate
+the remainder of the week, and prepare/share the reviewed report.
+On iPhone, **Next reminder** requests a real Expo/APNs push for the current
+device only, after notification permission and scheduler confirmation. The
+demo push contains a generic fictional label and opaque reminder ID, expires
+after five real minutes, and opens the corresponding reminder in the live
+guest process. It does not register guest devices on the server or simulate
+background scheduling. Web keeps its in-app banner. No access token is
+embedded; an Expo project requiring authenticated push sends needs a
+server-side demo relay instead. This is fictional data only.
 For the same welcome screen and invitation entry as the web app, set
 `EXPO_PUBLIC_PRIVATE_ACCESS=1` along with the existing project's
 `EXPO_PUBLIC_SUPABASE_URL` and **publishable** `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.

@@ -50,7 +50,7 @@ export function useMoodCheckInOpener(result: Pick<ReturnType<typeof useTodayMood
     }
     finally { opening.current = false; }
   }
-  return { open, reminderFor, error, clearError: () => setError(null) };
+  return { open, error, clearError: () => setError(null) };
 }
 
 export function scheduledDay(schedule: ActionSchedule | null | undefined) {
