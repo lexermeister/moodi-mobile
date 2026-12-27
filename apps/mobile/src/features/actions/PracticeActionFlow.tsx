@@ -3,7 +3,7 @@ import { Button } from '@/ui/components';
 import { PracticeSummary, practiceStyles } from './PracticeUI';
 import { practiceDetails } from './actionPresentation';
 import { GuidedActionFooter, GuidedActionLoading, GuidedActionNavigation, GuidedAgreement, guidedStyles } from './GuidedActionUI';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { SymbolView } from 'expo-symbols';
 import { Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { formatElapsed, outcomeLabels } from './activityFlowDomain';
@@ -13,21 +13,27 @@ import { BreathSoundToggle } from './BreathSoundToggle';
 import { FeelingNow, FeelingRecall } from './PracticeRatings';
 import { feelingQuestions, parsePracticeMinutes, practiceDraftLabel, practiceEntryTitle, practiceTitle, practiceLogTime } from './practiceFlowDomain';
 import type { PracticeAttempt } from './practiceTypes';
-import { nothingStarted, usePracticeCheckIn, type PracticeFlowStep } from './usePracticeCheckIn';
+import { nothingStarted, usePracticeCheckIn } from './usePracticeCheckIn';
 import { PracticeAttemptDetail } from '../journey/PracticeAttemptDetail';
 import { appNow } from '../demo/appClock';
 
-export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, onClose, onSaved, onStepChange, onBreathe }: {
+export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, visible, onClose, onSaved, onStartedChange, onDraftChange, onBreathe, onReturnToChat }: {
   actionId: string; initialAttemptId?: string; reminderDay?: ScheduledReminderDay; onClose: () => void; onSaved: () => void;
-  onStepChange: (step: PracticeFlowStep) => void;
+  visible: boolean;
+  onStartedChange: (started: boolean) => void;
+  onDraftChange: (id: string | null) => void;
+  onReturnToChat: () => void;
   /** Shows the breathing guide over the whole app, or takes it away. */
   onBreathe: (guide: BreathingGuide | null) => void;
 }) {
   const [selectedHistory, setSelectedHistory] = useState<PracticeAttempt | null>(null);
   const { action, history, attempt, data, setData, step, minutesInput, setMinutes, loading, reload, busy, error, setError,
-    ticking, elapsed, breathing, draftStep, tensionNow, setTensionNow, justBreathed, afterOnly, rate, breathe, startBreathing, go, next, back, close, edit,
+    started, ticking, elapsed, breathing, draftStep, tensionNow, setTensionNow, justBreathed, afterOnly, rate, breathe, startBreathing, go, next, back, close, edit,
     startTimer, resumeTimer, pauseTimer, stopped, confirm,
-  } = usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, onClose, onSaved, onStepChange, onBreathe });
+  } = usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, visible, onClose, onSaved, onBreathe });
+  useLayoutEffect(() => { onStartedChange(started); }, [onStartedChange, started]);
+  const draftId = !nothingStarted(step) && attempt?.status === 'draft' ? attempt.id : null;
+  useLayoutEffect(() => { onDraftChange(draftId); }, [draftId, onDraftChange]);
   const title = step === 'agreement' ? action ? practiceTitle(action.settings) : 'Practice breathing'
     : step === 'before' ? feelingQuestions.before : step === 'choice' ? 'Have you already practiced?' : step === 'timer' ? 'Your practice timer'
     : step === 'outcome' ? 'How did it go?' : step === 'tension' ? afterOnly ? justBreathed ? feelingQuestions.now : feelingQuestions.afterward : 'How did you feel?'
@@ -60,7 +66,7 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
     if (/^https?:\/\//i.test(url)) void Linking.openURL(url).catch(() => setError('Could not open the original resource.'));
   }}><Text style={practiceStyles.link}>Original resource ↗</Text></Pressable> : null;
   return <View style={guidedStyles.sheet}>
-    <GuidedActionNavigation
+    <GuidedActionNavigation onReturnToChat={onReturnToChat}
       back={step !== 'agreement' ? { label: '‹ Back', accessibilityLabel: 'Back', disabled: busy,
         onPress: () => void back() } : undefined}
       save={!nothingStarted(step) && attempt?.status !== 'confirmed' ? {

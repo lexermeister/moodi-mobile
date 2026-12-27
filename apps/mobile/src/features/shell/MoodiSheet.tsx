@@ -5,9 +5,11 @@ import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { ActivityActionFlow } from '../actions/ActivityActionFlow';
 import { BreatheWithMoodi, type BreathingGuide } from '../actions/BreatheWithMoodi';
+import { GuidedActionNavigation } from '../actions/GuidedActionUI';
 import { MoodEntryWizard } from '../actions/MoodEntryWizard';
 import { PracticeActionFlow } from '../actions/PracticeActionFlow';
 import { TodoCheckIn } from '../actions/TodoCheckIn';
+import { todoTitle } from '../actions/todoTypes';
 import { formatDuration, recordingHandoffState } from '../journey/sessionPresentation';
 import { RecordingConsentPrompt } from '../recordings/RecordingConsentPrompt';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
@@ -16,16 +18,17 @@ import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement
 import { useMoodiPanel } from './MoodiPanel';
 import { WaveChat } from './WaveChat';
 import { useWaveTools } from './useWaveTools';
-import { savedInstead } from './waveReceipt';
+import { savedInstead, savedPracticeDraft, savedTodoReport } from './waveReceipt';
 import type { WaveReply } from './waveConversation';
 import { RecordingHandoff } from './RecordingHandoff';
 import { RecordingWaveform } from './RecordingWaveform';
 import type { MoodiDockMotion } from './useMoodiDockMotion';
 
 export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
-  const { practiceSession, setPracticeStep, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt,
-    recordingRequested, setRecordingRequested, checkInUntouched, moodSession, activityActionId, activityReminderDay, setActivityStep,
-    todoAction, todoOccurrenceDate, clearPanelFlow, todoSaved, moodOpening, moodOpenError, chatTool, toolStarted,
+  const { practiceSession, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt,
+    recordingRequested, setRecordingRequested, standaloneFolded, dismissCheckIn, resumeStandalone, moodSession,
+    activityActionId, activityReminderDay, setActivityStep, todoAction, todoOccurrenceDate, clearPanelFlow, todoSaved,
+    moodOpening, moodOpenError, chatTool, toolStarted, setToolStarted,
     refreshActions, waveConversation } = useMoodiPanel();
   const library = useSharedRecordingLibrary();
   const { finishedRecordingId, recordingSaveFailed } = library;
@@ -36,12 +39,17 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   const [answering, setAnswering] = useState(false);
   const [lastToolShown, setLastToolShown] = useState<string | null>(null);
   const [breathingGuide, setBreathingGuide] = useState<BreathingGuide | null>(null);
+  const todoReportDay = useRef('');
+  const trackTodoReportDay = useCallback((day: string) => { todoReportDay.current = day; }, []);
+  const practiceDraftId = useRef<string | null>(null);
+  const trackPracticeDraft = useCallback((id: string | null) => { practiceDraftId.current = id; }, []);
+  const [dismissals, setDismissals] = useState(0);
   const guide = open ? breathingGuide : null;
   // Defer teardown until the reverse motion ends. A save can also resolve while minimized.
   useEffect(() => {
-    // A check-in in the chat stays where it is, like the words around it.
-    if (!present && !chatTool && (finishing || todoAction || checkInUntouched || moodOpenError)) clearPanelFlow();
-  }, [chatTool, checkInUntouched, clearPanelFlow, finishing, moodOpenError, present, todoAction]);
+    if (finishing && (!present || standaloneFolded)) clearPanelFlow();
+  }, [clearPanelFlow, finishing, present, standaloneFolded]);
+  if (!open && breathingGuide) setBreathingGuide(null);
   useEffect(() => {
     if (!present) setRecordingRequested(false);
   }, [present, setRecordingRequested]);
@@ -82,7 +90,13 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   }
   const tools = useWaveTools(() => requestRecording());
   // These have the panel to themselves. One opened in the chat is part of it.
-  const checkInOpen = !chatTool && Boolean(practiceSession || moodSession || activityActionId || todoAction || moodOpening);
+  const hasStandalone = !chatTool && Boolean(practiceSession || moodSession || activityActionId || todoAction || moodOpening);
+  const checkInOpen = hasStandalone && !standaloneFolded;
+  const standaloneVisible = open && checkInOpen;
+  const resume = standaloneFolded && (practiceSession ? { kind: 'practice' as const, title: 'Practice' }
+    : moodSession ? { kind: 'mood' as const, title: 'Mood check-in' }
+    : todoAction ? { kind: 'todo' as const, title: todoTitle(todoAction.title, todoAction.settings.exact_task) }
+    : activityActionId ? { kind: 'activity' as const, title: 'Activity check-in' } : null);
   const showConsent = !showHandoff && !showRecordingControls && (recordingRequested || active);
   const showChat = !checkInOpen && !library.isStopping && !showRecordingControls && !showConsent;
   const chatShown = present && showChat;
@@ -92,22 +106,29 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
     if (active) { openRecordingPrompt(); return; }
     // Whatever changed since the last look is ready for the next one.
     tools.refresh();
+    dismissCheckIn();
     setRecordingRequested(false);
     setOpen(true);
   }
   // A reply can arrive after the sheet was minimized. It is kept in the chat, and never opens a screen by itself then.
   const heldTool = waveConversation.messages.find(({ tool }) => tool)?.tool;
   // A reply can take a while, so it is matched with what is open when it arrives.
-  const latest = useRef({ open, heldTool, toolStarted });
-  useEffect(() => { latest.current = { open, heldTool, toolStarted }; });
+  const suspendedTodo = standaloneFolded ? todoAction : null;
+  const suspendedPractice = standaloneFolded ? practiceSession?.actionId : undefined;
+  const latest = useRef({ open, heldTool, toolStarted, dismissals, suspendedTodo, suspendedPractice });
+  useLayoutEffect(() => { latest.current = { open, heldTool, toolStarted, dismissals, suspendedTodo, suspendedPractice }; });
   function handleReply(reply: WaveReply | undefined) {
     if (!reply) return;
     const now = latest.current;
     if (reply.changed) tools.saved();
     // Moodi saved it from what was typed instead, or has a draft of it while nothing was entered here.
-    if (now.heldTool && (savedInstead(reply.receipt, now.heldTool) ||
+    const todo = now.suspendedTodo;
+    if ((todo && savedTodoReport(reply.receipt, todo.id, todoReportDay.current, Boolean(todo.schedule?.repeat))) ||
+      (now.suspendedPractice && savedPracticeDraft(reply.receipt, now.suspendedPractice, practiceDraftId.current))) clearPanelFlow();
+    else if (now.heldTool && (savedInstead(reply.receipt, now.heldTool) ||
       (now.heldTool.folded && !now.toolStarted && now.heldTool.kind === reply.draft?.kind))) clearPanelFlow();
-    if (reply.destination && now.open) void tools.openDestination(reply.destination, reply.action_id);
+    const sameVisit = () => latest.current.open && latest.current.dismissals === dismissals;
+    if (reply.destination && !reply.support && sameVisit()) void tools.openDestination(reply.destination, reply.action_id, undefined, undefined, sameVisit);
   }
   const recordingStatus = library.isStopping ? 'Saving your recording…'
     : library.isTransitioning ? (library.isPaused ? 'Resuming recording…' : 'Pausing recording…')
@@ -145,11 +166,17 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
     // A chosen row leaves with the list. Keep keyboard focus on the sheet instead of dropping it to the page.
     if (Platform.OS === 'web' && open && document.activeElement === document.body) launcher.current?.focus();
   }, [checkInOpen, guide, open, showChat, toolsOpen]);
-  const closePanel = useCallback(() => {
+  const returnFromCheckIn = useCallback(() => {
     Keyboard.dismiss();
-    setOpen(false);
+    setBreathingGuide(null);
+    setDismissals(value => value + 1);
+    dismissCheckIn();
     if (Platform.OS === 'web') launcher.current?.focus();
-  }, [setOpen]);
+  }, [dismissCheckIn]);
+  const closePanel = useCallback(() => {
+    returnFromCheckIn();
+    setOpen(false);
+  }, [returnFromCheckIn, setOpen]);
   const toolsButton = useRef<ComponentRef<typeof Pressable>>(null);
   // Escape and Android Back leave the breathing guide first, then the tools, then the sheet.
   const dismiss = useCallback(() => {
@@ -191,7 +218,7 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   });
   return <View ref={overlay} pointerEvents="box-none" style={StyleSheet.absoluteFill} accessibilityViewIsModal={present}>
     {present ? <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}>
-      <Pressable accessible={false} tabIndex={-1} onPress={closePanel} style={StyleSheet.absoluteFill} />
+      <Pressable testID="moodi-backdrop" accessible={false} tabIndex={-1} onPress={closePanel} style={StyleSheet.absoluteFill} />
     </Animated.View> : null}
     <View ref={layer} pointerEvents="box-none" accessibilityElementsHidden={Boolean(guide)}
       importantForAccessibility={guide ? 'no-hide-descendants' : 'auto'} onLayout={event => setLaneWidth(event.nativeEvent.layout.width)}
@@ -200,9 +227,11 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
         bottom: Math.max(dock.launcherBottom, keyboardHeight + theme.spacing.small),
       }]}>
       <Animated.View pointerEvents={open ? 'box-none' : 'none'} style={[styles.panelReveal, motion.sheet, !present && styles.hidden]}>
-        {chatShown || chatTool ? <WaveChat key="chat" hidden={!chatShown} conversation={waveConversation} tools={tools} toolsOpen={toolsOpen} setToolsOpen={setToolsOpen}
+        {chatShown || chatTool ? <WaveChat key="chat" hidden={!chatShown} visible={open && chatShown}
+          conversation={waveConversation} tools={tools} toolsOpen={toolsOpen} setToolsOpen={setToolsOpen}
           toolsButton={toolsButton} canRecord={canRecord} reduceMotion={motion.reduceMotion} onReply={handleReply} onBreathe={setBreathingGuide}
-          onRecord={() => requestRecording()}
+          onRecord={() => requestRecording()} onReturnToChat={returnFromCheckIn}
+          resume={resume ? { ...resume, onPress: resumeStandalone } : null}
           notice={moodOpenError ?? tools.error ?? library.error ?? null}
           update={showHandoff ? <>
             <RecordingHandoff recording={finishedRecording} onRecordAgain={() => requestRecording()} reduceMotion={motion.reduceMotion} />
@@ -210,20 +239,26 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
               <Text style={styles.link}>{finishedRecording.demoCase ? 'New session' : 'New recording'}</Text>
             </Pressable> : null}
           </> : null} /> : null}
-        {checkInOpen && practiceSession ? <View style={styles.guidedPanel}>
+        {hasStandalone && practiceSession ? <View style={[styles.guidedPanel, !checkInOpen && styles.hidden]}>
           <PracticeActionFlow key={`${practiceSession.actionId}:${practiceSession.attemptId ?? practiceSession.reminderDay?.local_date ?? 'new'}`}
             actionId={practiceSession.actionId} initialAttemptId={practiceSession.attemptId} reminderDay={practiceSession.reminderDay}
-            onClose={finishCheckIn} onSaved={practiceSaved} onStepChange={setPracticeStep} onBreathe={setBreathingGuide} />
-        </View> : checkInOpen && moodSession ? <View style={styles.guidedPanel}>
-          <MoodEntryWizard key={moodSession.draft?.id ?? moodSession.action.id} action={moodSession.action} draft={moodSession.draft!} onClose={finishCheckIn} />
-        </View> : checkInOpen && activityActionId ? <View style={styles.guidedPanel}>
+            visible={standaloneVisible} onClose={finishCheckIn} onSaved={practiceSaved} onStartedChange={setToolStarted}
+            onBreathe={setBreathingGuide} onReturnToChat={returnFromCheckIn} onDraftChange={trackPracticeDraft} />
+        </View> : hasStandalone && moodSession ? <View style={[styles.guidedPanel, !checkInOpen && styles.hidden]}>
+          <MoodEntryWizard key={moodSession.draft?.id ?? moodSession.action.id} action={moodSession.action} draft={moodSession.draft!}
+            onClose={finishCheckIn} onStartedChange={setToolStarted} onReturnToChat={returnFromCheckIn} />
+        </View> : hasStandalone && activityActionId ? <View style={[styles.guidedPanel, !checkInOpen && styles.hidden]}>
           <ActivityActionFlow key={`${activityActionId}:${activityReminderDay?.local_date ?? "new"}`} actionId={activityActionId} reminderDay={activityReminderDay}
-            onClose={finishCheckIn} onSaved={refreshActions} onStepChange={setActivityStep} />
-        </View> : checkInOpen && todoAction ? <View style={[styles.panel, styles.todoPanel]}>
-          <TodoCheckIn key={todoAction.id + (todoOccurrenceDate ?? "")} action={todoAction} occurrenceDate={todoOccurrenceDate} onSaved={todoSaved} />
+            visible={standaloneVisible} onClose={finishCheckIn} onSaved={refreshActions} onStepChange={setActivityStep} onReturnToChat={returnFromCheckIn} />
+        </View> : hasStandalone && todoAction ? <View style={[styles.panel, styles.todoPanel, !checkInOpen && styles.hidden]}>
+          <TodoCheckIn key={todoAction.id + (todoOccurrenceDate ?? "")} action={todoAction} occurrenceDate={todoOccurrenceDate}
+            onSaved={todoSaved} onStartedChange={setToolStarted} onReturnToChat={returnFromCheckIn} onReportDateChange={trackTodoReportDay} />
         </View> : present && !showChat ? <View style={styles.panel}>
             <ScrollView style={styles.scroller} contentContainerStyle={styles.panelContent} keyboardShouldPersistTaps="handled">
-              {moodOpening ? <Text accessibilityLiveRegion="polite" style={styles.copy}>Opening your check-in…</Text> : <>
+              {moodOpening ? <>
+                <GuidedActionNavigation onReturnToChat={returnFromCheckIn} />
+                <Text accessibilityLiveRegion="polite" style={styles.copy}>Opening your check-in…</Text>
+              </> : <>
                 {recordingSaveFailed ? errorMessage : null}
                 {library.isStopping ? <RecordingHandoff recording={finishedRecording} onRecordAgain={() => requestRecording()} reduceMotion={motion.reduceMotion} />
                   : showRecordingControls ? <>

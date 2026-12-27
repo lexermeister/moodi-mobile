@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ActionKind } from '@/ui/ActionIcon';
 import { getRatingAction, invalidateActionReads, listActions, listConfirmedActions } from '../actions/actionsApi';
 import { getActionResetVersion } from '../actions/actionReadCache';
@@ -45,6 +45,14 @@ export function useWaveTools(onRecord: () => void) {
   const [openError, setOpenError] = useState<string | null>(null);
   const [upcoming, setUpcoming] = useState<NextRow | null>(null);
   const opening = useRef<symbol | null>(null);
+  const visitToken = useRef<symbol | undefined>(undefined);
+  useLayoutEffect(() => {
+    visitToken.current = open ? Symbol() : undefined;
+  }, [open]);
+  function thisVisit() {
+    const token = visitToken.current;
+    return () => Boolean(token && visitToken.current === token);
+  }
   useEffect(() => () => { opening.current = null; }, [open]);
   if (!open && upcoming) setUpcoming(null);
   const refreshKey = entryVersion + opened.count;
@@ -79,7 +87,7 @@ export function useWaveTools(onRecord: () => void) {
     ...moods.map(({ action, draft, suggestion }): WaitingItem => ({ key: action.id, kind: 'mood',
       title: draft ? 'Finish my mood check-in' : 'Record my mood',
       detail: suggestion ? waveCheckInDetail(action, suggestion) : undefined,
-      open: () => void mood.open(action, undefined, { words: draft ? 'Finish my mood check-in' : 'Record my mood' }) })),
+      open: () => void mood.open(action, thisVisit(), { words: draft ? 'Finish my mood check-in' : 'Record my mood' }) })),
     ...activities.map(({ action, suggestion }): WaitingItem => ({ key: action.id, kind: 'activity', title: activityTitle(action.settings),
       detail: suggestion ? waveCheckInDetail(action, suggestion) : undefined,
       open: () => openActivity(action, activityTitle(action.settings)) })),
@@ -166,12 +174,14 @@ export function useWaveTools(onRecord: () => void) {
   }
 
   /** `words` are the button someone tapped. A reply that opens something by itself has none. */
-  async function openDestination(destination: WaveDestination, id?: string | null, reminder?: WaveReminderRef, words?: string) {
+  async function openDestination(destination: WaveDestination, id?: string | null, reminder?: WaveReminderRef, words?: string,
+    stillHere = thisVisit()) {
+    if (!stillHere()) return;
     setOpenError(null);
     const inChat = { words };
     try {
       if (reminder) {
-        if (!await openGuided(reminder.reminder_id, inChat)) setOpenError('That reminder has passed or changed.');
+        if (!await openGuided(reminder.reminder_id, inChat, stillHere) && stillHere()) setOpenError('That reminder has passed or changed.');
         return;
       }
       switch (destination) {
@@ -182,18 +192,24 @@ export function useWaveTools(onRecord: () => void) {
         case 'activity': if (id) openActivityCheckIn(id); break;
         case 'practice': {
           const action = (await listConfirmedActions()).find(item => item.id === id);
+          if (!stillHere()) return;
           if (action?.type === 'practise_relaxation_breathing') openPractice(action, inChat);
           else setOpenError('That action has changed.');
           break;
         }
-        case 'mood': if (id) await openMoodCheckIn({ action: await getRatingAction(id) }, inChat); break;
+        case 'mood': {
+          if (!id) break;
+          const action = await getRatingAction(id);
+          if (stillHere()) await openMoodCheckIn({ action }, inChat);
+          break;
+        }
         case 'todo': {
           const action = (await listActions()).find(item => item.id === id);
-          if (action && isTodoAction(action)) openTodoAction(action, todoOccurrenceDate(action), inChat);
+          if (stillHere() && action && isTodoAction(action)) openTodoAction(action, todoOccurrenceDate(action), inChat);
           break;
         }
       }
-    } catch { setOpenError('I couldn’t open that. Please try again.'); }
+    } catch { if (stillHere()) setOpenError('I couldn’t open that. Please try again.'); }
   }
 
   function openReceipt(receipt: WaveReceipt) {

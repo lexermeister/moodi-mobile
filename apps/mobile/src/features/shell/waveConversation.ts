@@ -175,7 +175,8 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
     show([...state.messages.slice(0, at), { id: newMessageId(), ...message }, ...state.messages.slice(at)]);
   }
   function fold() {
-    if (!openTool()) return;
+    const current = openTool();
+    if (!current?.tool || current.tool.folded) return;
     update({ messages: state.messages.map(item => item.tool ? { ...item, tool: { ...item.tool, folded: true } } : item) });
   }
   function clear(archived: boolean) {
@@ -376,6 +377,7 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
       show([...withoutMoodTransition(current.tool).filter(item => item !== current),
         ...(words && folded ? [{ id: newMessageId(), role: 'user' as const, text: words }] : []), next]);
     },
+    foldTool: fold,
     endTool,
     /** Whatever check-in is open gives way to something else. */
     closeTool() {

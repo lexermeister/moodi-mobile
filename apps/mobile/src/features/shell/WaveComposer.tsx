@@ -2,10 +2,12 @@ import { SymbolView } from 'expo-symbols';
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputKeyPressEvent } from 'react-native';
 import { theme } from '@/ui/theme';
+import { ReturnToChat } from '../actions/GuidedActionUI';
 import type { useWaveConversation } from './useWaveConversation';
 
 /** The open check-in asked something, so the message box answers that instead of talking to Moodi. */
 export type WaveAnswer = {
+  draft: string;
   placeholder: string;
   maxLength: number;
   /** The question is still on its way. Words can be written, and sent once it is there. */
@@ -20,7 +22,7 @@ const maxInputHeight = 132;
 // Opening the chat with a mouse and keyboard is a request to type. On touch it would cover the suggestions with a keyboard.
 const typesFirst = () => web && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-export function WaveComposer({ conversation, answer, toolsOpen, toolsButton, inPanel, onToggleTools, onSend }: {
+export function WaveComposer({ conversation, answer, toolsOpen, toolsButton, inPanel, onToggleTools, onSend, onReturnToChat }: {
   conversation: ReturnType<typeof useWaveConversation>;
   answer: WaveAnswer | null;
   toolsOpen: boolean;
@@ -28,8 +30,10 @@ export function WaveComposer({ conversation, answer, toolsOpen, toolsButton, inP
   inPanel: boolean;
   onToggleTools: () => void;
   onSend: (message: string) => void;
+  onReturnToChat?: () => void;
 }) {
-  const { draft, setDraft, busy, status, messages } = conversation;
+  const { setDraft, busy, status, messages } = conversation;
+  const draft = answer?.draft ?? conversation.draft;
   const writing = messages.at(-1)?.writing === true;
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [focused, setFocused] = useState(false);
@@ -64,8 +68,8 @@ export function WaveComposer({ conversation, answer, toolsOpen, toolsButton, inP
     else onSend(words);
   }
   function write(text: string) {
-    setDraft(text);
-    answer?.onText(text);
+    if (answer) answer.onText(text);
+    else setDraft(text);
   }
   function onKeyPress(event: TextInputKeyPressEvent) {
     const key = event.nativeEvent as unknown as KeyboardEvent;
@@ -103,6 +107,7 @@ export function WaveComposer({ conversation, answer, toolsOpen, toolsButton, inP
       <SymbolView name={{ ios: 'arrow.up', android: 'arrow_upward', web: 'arrow_upward' }} size={21}
         tintColor={canSend ? theme.colors.panelInk : theme.colors.panelMuted} />
     </Pressable>
+    {onReturnToChat ? <ReturnToChat onPress={onReturnToChat} /> : null}
   </View>;
 }
 
