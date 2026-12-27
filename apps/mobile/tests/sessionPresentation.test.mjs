@@ -135,6 +135,11 @@ test('uses a concise saved summary before the note and never previews drafts or 
   assert.equal(preview(), 'Bring up the walk.');
   entry.ai_summary = { status: 'pending', text: null };
   assert.equal(preview(), 'Bring up the walk.');
+  // Words Moodi suggested are not the person’s own note, so the summary keeps its place.
+  entry.ai_reflection.reply.text = 'Bring up the walk.';
+  entry.ai_summary = { status: 'ready', text: 'A much longer summary that still says more than a suggestion.' };
+  assert.match(preview(), /^A much longer summary/);
+  entry.ai_summary = { status: 'pending', text: null };
   entry.values.session_note = '  ';
   assert.equal(preview(), null);
   entry.ai_summary = { status: 'ready', text: 'Mood 7/10' };

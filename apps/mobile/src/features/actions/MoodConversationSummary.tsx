@@ -2,22 +2,22 @@ import { theme } from '@/ui/theme';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { prepareMoodSummary } from './actionsApi';
-import type { MoodSummary, RatingEntryValues } from './actionTypes';
+import type { MoodSummary, RatingEntry, RatingEntryValues } from './actionTypes';
+import { moodCheckInView } from './moodEntryPresentation';
 import { hasMoodSummaryContent, MOOD_SUMMARY_TIMEOUT_MS } from './moodReflectionDomain';
-import { moodRatingsSummary, type MoodDraftWriter } from './moodWizardDomain';
+import type { MoodDraftWriter } from './moodWizardDomain';
 
 type DraftProps = {
-  actionId: string;
-  entryId: string;
+  draft: RatingEntry;
   values: RatingEntryValues;
   writer: MoodDraftWriter;
   locked: boolean;
   allowAI: boolean;
-  /** Off where the ratings are already listed beside it. */
-  showRatings?: boolean;
 };
 
-export function MoodConversationSummary({ actionId, entryId, values, writer, locked, allowAI, showRatings = true }: DraftProps) {
+/** What the entry will say, before it is saved. The guided review and the chat both show this under the ratings. */
+export function MoodConversationSummary({ draft, values, writer, locked, allowAI }: DraftProps) {
+  const { action_id: actionId, id: entryId } = draft;
   const canGenerate = allowAI && hasMoodSummaryContent(values);
   const [summary, setSummary] = useState<MoodSummary | null>();
   const [requestCount, setRequestCount] = useState(0);
@@ -62,16 +62,14 @@ export function MoodConversationSummary({ actionId, entryId, values, writer, loc
   }, [actionId, canGenerate, entryId, requestCount, values, writer]);
 
   const pending = canGenerate && (summary === undefined || summary?.status === 'pending');
-  const ready = summary?.status === 'ready';
-  const text = ready ? summary.text : showRatings ? moodRatingsSummary(values) : null;
-  const canRetry = canGenerate && !pending && !ready;
-  if (!canGenerate && !text) return null;
+  const { summary: text, note } = moodCheckInView({ ...draft, values, ai_summary: canGenerate ? summary : null });
+  const canRetry = canGenerate && !pending && summary?.status !== 'ready';
 
-  return <View style={styles.summary}>
+  return <>{text ? <View style={styles.summary}>
     <Text accessibilityRole="header" style={styles.label}>Check-in summary</Text>
-    {text ? <Text accessibilityLiveRegion="polite" style={styles.text}>{text}</Text> : null}
+    {pending ? null : <Text accessibilityLiveRegion="polite" style={styles.text}>{text}</Text>}
     {pending ? <Text accessibilityLiveRegion="polite" style={styles.status}>Summarizing your answers…</Text> : null}
-    {canRetry ? <Text accessibilityLiveRegion="polite" style={styles.status}>Moodi couldn’t summarize your answers.</Text> : null}
+    {canRetry ? <Text accessibilityLiveRegion="polite" style={styles.status}>Moodi couldn’t summarize your answers, so these are your own words.</Text> : null}
     {canRetry ?
       <Pressable accessibilityRole="button" disabled={locked} onPress={() => {
         setSummary(undefined);
@@ -79,7 +77,11 @@ export function MoodConversationSummary({ actionId, entryId, values, writer, loc
       }} style={styles.retry}>
         <Text style={styles.retryText}>Retry summary</Text>
       </Pressable> : null}
-  </View>;
+  </View> : null}
+  {note ? <View style={styles.summary}>
+    <Text accessibilityRole="header" style={styles.label}>Your note for next session</Text>
+    <Text style={styles.text}>{note}</Text>
+  </View> : null}</>;
 }
 
 const styles = StyleSheet.create({

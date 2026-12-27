@@ -172,9 +172,10 @@ async function check(browser, width, height) {
       return true;
     }, await done.elementHandle());
     if (!before) {
-      await heading('What was happening').waitFor();
+      // Without a recap from Moodi the person's own words are the summary, and there is nothing more to open.
+      await heading('Check-in summary').waitFor();
       await text(mood.values.context).waitFor();
-      assert.equal(await text('Check-in summary').count(), 0);
+      assert.equal(await button('View conversation').count(), 0);
       assert.equal(await button('Summarize check-in').count(), 0);
     }
     await shot('mood-detail');

@@ -1,15 +1,15 @@
-import { useState, type PropsWithChildren } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 import { ActionIcon, type ActionKind } from '@/ui/ActionIcon';
 import { Button, typography } from '@/ui/components';
+import { Disclosure } from '@/ui/Disclosure';
 import { theme } from '@/ui/theme';
 import { briefHeadings, briefSectionPoints, type PreSessionBrief } from './preSessionBrief';
 import { briefPeriodLabel } from './preSessionPeriod';
 import { coverageNotes, metricNames, outcomeCounts, outcomeNames, plotRatings, ratingDetails, reportDayLabel,
   type ActionFacts, type MetricSeries } from './preSessionFacts';
 
-const { colors, control, radius, spacing, type } = theme;
+const { colors, radius, spacing, type } = theme;
 const reportOrder = ['mood', 'since_last_session', 'last_session', 'carry_forward'] as const;
 const actionIcons: Record<ActionFacts['kind'], ActionKind> = {
   record_mood: 'mood',
@@ -69,23 +69,6 @@ function ReportPoints({ points, bulleted }: { points: string[]; bulleted: boolea
   </View>;
 }
 
-function ReportDisclosure({ label, accessibilityLabel, children }: PropsWithChildren<{
-  label: string; accessibilityLabel?: string;
-}>) {
-  const [expanded, setExpanded] = useState(false);
-  const [focused, setFocused] = useState(false);
-  return <View>
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ expanded }}
-      aria-expanded={expanded} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-      onPress={() => setExpanded(value => !value)}
-      style={({ pressed }) => [styles.toggle, (pressed || focused) && styles.toggleActive]}>
-      <Text style={styles.toggleLabel}>{label}</Text>
-      <Text aria-hidden style={styles.toggleSymbol}>{expanded ? '−' : '+'}</Text>
-    </Pressable>
-    {expanded ? <View style={styles.details}>{children}</View> : null}
-  </View>;
-}
-
 function ActionRow({ action, divided }: { action: ActionFacts; divided: boolean }) {
   const single = action.records.length === 1 ? action.records[0] : undefined;
   const scheduleLabel = action.schedule === 'unknown' ? 'Schedule unknown'
@@ -105,12 +88,12 @@ function ActionRow({ action, divided }: { action: ActionFacts; divided: boolean 
       {action.in_progress ? <Text style={styles.neutralPill}>In progress</Text> : null}
       {!action.records.length && !action.in_progress ? <Text style={typography.secondary}>No outcome recorded</Text> : null}
     </View> : null}
-    {action.records.length > 1 ? <ReportDisclosure label="Recorded outcomes"
+    {action.records.length > 1 ? <Disclosure label="Recorded outcomes"
       accessibilityLabel={`Recorded outcomes for ${action.title}`}>
       {action.records.map((record, index) => <View key={index} style={styles.detailRow}>
         <OutcomeDetail record={record} />
       </View>)}
-    </ReportDisclosure> : null}
+    </Disclosure> : null}
   </View>;
 }
 
@@ -145,10 +128,10 @@ function MoodEvidence({ brief, facts }: { brief: PreSessionBrief; facts: NonNull
     {ratedFirstDay && facts.partial_first_day ? <Text style={typography.caption}>
       First-day ratings were entered after the previous session began.
     </Text> : null}
-    {other.length ? <ReportDisclosure label="Other recorded ratings">
+    {other.length ? <Disclosure label="Other recorded ratings">
       {other.map(series => <MetricChart key={`${series.metric}-${series.number}`} series={series} brief={brief}
         eligibleDays={facts.eligible_days} name={metricNames[series.metric]} />)}
-    </ReportDisclosure> : null}
+    </Disclosure> : null}
   </View>;
 }
 
@@ -195,14 +178,14 @@ function MetricChart({ series, brief, name, eligibleDays }: {
         {end !== start ? <Text style={typography.caption}>{reportDayLabel(end)}</Text> : null}
       </View>
     </View>
-    <ReportDisclosure label={`${name} by day`}>
+    <Disclosure label={`${name} by day`}>
       {ratingDetails(series.ratings, start, end).map((row, index) => <View key={index} style={[styles.detailRow, styles.detailRating]}>
         <Text style={[typography.secondary, styles.shrink]}>{row.label}</Text>
         <Text style={row.value === null ? typography.caption : styles.ratingValue}>
           {row.value === null ? 'Not recorded' : `${row.value} out of 10`}
         </Text>
       </View>)}
-    </ReportDisclosure>
+    </Disclosure>
   </View>;
 }
 
@@ -229,12 +212,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.small, overflow: 'hidden', paddingHorizontal: spacing.small, paddingVertical: spacing.tiny },
   record: { gap: spacing.small },
   recordMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.small },
-  toggle: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.small,
-    minHeight: control.target, alignItems: 'center' },
-  toggleActive: { backgroundColor: colors.selected, borderRadius: radius.small },
-  toggleLabel: { ...type.label, color: colors.accent, flexShrink: 1 },
-  toggleSymbol: { ...type.section, color: colors.accent, minWidth: 28, textAlign: 'center' },
-  details: { gap: spacing.tiny },
   detailRow: { borderTopWidth: 1, borderColor: colors.line, paddingVertical: spacing.small },
   detailRating: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.tiny },
   ratingValue: { ...type.caption, fontWeight: '600', color: colors.ink },

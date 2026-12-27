@@ -1,6 +1,7 @@
 // Run against the loopback-only MOODI_REVIEW_MOOD_WIZARD fixture. Provider replies are scripted.
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
+const { dinner, ownWords, savedCheckIn } = require('./wave_review_page.cjs');
 
 assert.match(process.argv[2] ?? '', /^\d+$/, 'Launch via tests.web_review');
 const origin = `http://127.0.0.1:${process.argv[2]}`;
@@ -8,7 +9,7 @@ const evidence = process.env.MOODI_REVIEW_SCREENSHOTS;
 const zone = 'America/New_York';
 const question = 'Your ratings sound mixed. Is there anything about that you’d like to share?';
 
-async function check(browser, width, height) {
+async function check(browser, width, height, follow = quick) {
   const mobile = width < 500;
   const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile,
     locale: 'en-US', timezoneId: zone, deviceScaleFactor: evidence ? 2 : 1, serviceWorkers: 'block', reducedMotion: 'reduce' });
@@ -93,31 +94,83 @@ async function check(browser, width, height) {
       reflected.values.sleep_quality_value, reflected.values.motivation_value], [7, 2, null, 8]);
     await shot('first-reflection-fixture');
 
-    await button('Save and close mood check-in').click();
-    await button('Ask Moodi').waitFor();
-    assert.deepEqual((await entries()).map(entry => entry.status), ['draft']);
-    await button(/^Resume today’s check-in/).click();
-    await heading(question).waitFor();
-    await button('Skip question and review').click();
-    await heading('Review your entry').waitFor();
-    assert.equal(await page.getByText('Sleep quality', { exact: true }).count(), 0);
-    await button('Finish check-in').click();
-    await button('Ask Moodi').waitFor();
-    const [saved] = await entries();
-    assert.equal(saved.status, 'confirmed');
-    assert.equal(saved.values.sleep_quality_value, null);
-    assert.deepEqual(saved.values.reflection_answers, []);
+    await follow({ page, button, heading, entries, shot });
     assert.deepEqual(errors, []);
-    console.log(`PASS mood wizard at ${width}px`);
+    console.log(`PASS mood wizard at ${width}px: ${follow.name}`);
   } finally {
     await context.close();
   }
 }
 
+/** Put away, picked up again and saved without answering anything. */
+async function quick({ page, button, heading, entries }) {
+  await button('Save and close mood check-in').click();
+  await button('Ask Moodi').waitFor();
+  assert.deepEqual((await entries()).map(entry => entry.status), ['draft']);
+  await button(/^Resume today’s check-in/).click();
+  await heading(question).waitFor();
+  await button('Skip question and review').click();
+  await heading('Review your entry').waitFor();
+  assert.equal(await page.getByText('Sleep quality', { exact: true }).count(), 0);
+  await button('Finish check-in').click();
+  await button('Ask Moodi').waitFor();
+  const [saved] = await entries();
+  assert.equal(saved.status, 'confirmed');
+  assert.equal(saved.values.sleep_quality_value, null);
+  assert.deepEqual(saved.values.reflection_answers, []);
+}
+
+/** One answer in the guided screen, sent the way someone would. */
+async function reply({ page, button }, answer) {
+  await page.getByRole('textbox', { name: 'Your reply' }).fill(answer);
+  await button('Send reply').click();
+}
+
+/** Moodi asks on while each answer opens something new, then stops by itself. */
+async function conversation({ page, button, heading, entries, shot }) {
+  for (const [index, answer] of dinner.answers.entries()) {
+    await reply({ page, button }, answer);
+    if (dinner.questions[index]) await heading(dinner.questions[index]).waitFor();
+    if (index === 1) await shot('third-question');
+  }
+  await page.getByText('Thanks for sharing. We can leave it there.', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('checkbox').count(), 0, 'Nothing is put forward for the next session');
+  await button('Review check-in').click();
+  await heading('Check-in summary').waitFor();
+  await page.getByText(dinner.summary, { exact: true }).waitFor();
+  assert.equal(await page.getByText(/next session/i).count(), 0);
+  await shot('conversation-review');
+  await button('Finish check-in').click();
+  await button('Ask Moodi').waitFor();
+  const [saved] = await entries();
+  assert.deepEqual([saved.status, saved.values.reflection_answers.map(item => item.answer), saved.values.session_note],
+    ['confirmed', dinner.answers, null]);
+  await page.getByRole('tab', { name: 'Journey' }).click();
+  await button(/^Mood check-in,/).first().click();
+  await savedCheckIn(page, { ...dinner, questions: [question, ...dinner.questions] }, name => shot(`conversation-${name}`));
+}
+
+/** Enough after one answer, on a day Moodi cannot write the recap. */
+async function endedEarly({ page, button, heading, entries, shot }) {
+  await page.route(/\/summary$/, route => route.fulfill({ status: 503, json: {} }));
+  await reply({ page, button }, dinner.answers[0]);
+  await heading(dinner.questions[0]).waitFor();
+  await button('Skip question and review').click();
+  await page.getByText(ownWords, { exact: true }).waitFor();
+  await page.getByText(dinner.answers[0], { exact: true }).waitFor();
+  await button('Retry summary').waitFor();
+  await shot('own-words-review');
+  await button('Finish check-in').click();
+  await button('Ask Moodi').waitFor();
+  const [saved] = await entries();
+  assert.deepEqual([saved.status, saved.values.reflection_answers.map(item => item.answer)], ['confirmed', [dinner.answers[0]]]);
+}
+
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
-    await Promise.all([check(browser, 320, 640), check(browser, 390, 844), check(browser, 1280, 900)]);
+    await Promise.all([check(browser, 320, 640), check(browser, 390, 844), check(browser, 1280, 900),
+      check(browser, 390, 844, conversation), check(browser, 320, 640, endedEarly)]);
   } finally {
     await browser.close();
   }
