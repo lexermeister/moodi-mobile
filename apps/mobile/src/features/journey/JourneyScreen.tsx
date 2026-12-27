@@ -2,7 +2,7 @@ import { practiceEntryTitle } from '../actions/practiceFlowDomain';
 import { isPracticeAction } from '../actions/practiceTypes';
 import { PracticeAttemptDetail } from './PracticeAttemptDetail';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Button, Card, Page, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { useState } from 'react';
@@ -26,6 +26,7 @@ import { sessionStage } from './sessionStage';
 import { UpcomingSession } from './UpcomingSession';
 import { useSessionReviewStatus } from './useSessionReviewStatus';
 import { useTherapistReview } from './useTherapistReview';
+import { canUseFictionalTherapistReview } from './therapistReviewDomain';
 
 export function JourneyScreen() {
   const library = useSharedRecordingLibrary();
@@ -107,8 +108,8 @@ function ReviewedJourneySession({ recording, latest, last, count, onPress }: {
   const time = new Date(recording.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const title = latest ? 'Last session' : 'Past session';
   const summary = currentSavedSummary(recording);
-  const recordingId = Platform.OS === 'web' && workspacesEnabled() && !isPrivateSession() &&
-    recording.demoCase && summary?.status === 'reviewed' ? recording.backendRecordingId : undefined;
+  const recordingId = canUseFictionalTherapistReview(workspacesEnabled(), isPrivateSession(), recording.demoCase) &&
+    summary?.status === 'reviewed' ? recording.backendRecordingId : undefined;
   const therapist = useTherapistReview(recordingId, [summary?.draft_id, summary?.revision].join(':'));
   const { needsReview, error } = useSessionReviewStatus(therapist.review ? undefined : recording);
   const stage = sessionStage(recording, { review: therapist.review, needsReview,

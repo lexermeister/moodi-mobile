@@ -34,6 +34,7 @@ import { TherapistSharePanel } from './TherapistSharePanel';
 import { SessionStatusBadge } from './SessionStatusBadge';
 import { matchesReviewedSnapshot, sessionStage } from './sessionStage';
 import { useTherapistReview } from './useTherapistReview';
+import { canUseFictionalTherapistReview } from './therapistReviewDomain';
 import { SummaryPoints } from './SummaryPoints';
 import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
 import { formatDuration, hasSessionTranscript, isProcessing, sessionDate, sessionProcessingMessage, summaryFolds } from './sessionPresentation';
@@ -129,7 +130,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
   const actionsReady = Boolean(recordingId && draftId && loaded && !loadError);
   const missingServerRecording = loadError === 'missing_recording';
   const showActions = !processing && !failed && candidates.length > 0;
-  const shareRecordingId = Platform.OS === 'web' && recording.demoCase && workspacesEnabled() && !isPrivateSession() &&
+  const shareRecordingId = canUseFictionalTherapistReview(workspacesEnabled(), isPrivateSession(), recording.demoCase) &&
     summaryAvailable && !processing && !failed && !limited ? recordingId : undefined;
   const therapist = useTherapistReview(shareRecordingId,
     [draftId, revision, summaryReviewed, confirmed, reviewRefresh].join(':'));

@@ -308,6 +308,12 @@ Open the new Metro URL on the device and tap **Demo** in the header. Load Maya's
 sample session, confirm actions, deliver the next scheduled reminder inside the
 app, simulate the remainder of the week, and prepare/share the reviewed report.
 No native push is sent for the simulated reminder. This is fictional data only.
+For the same welcome screen and invitation entry as the web app, set
+`EXPO_PUBLIC_PRIVATE_ACCESS=1` along with the existing project's
+`EXPO_PUBLIC_SUPABASE_URL` and **publishable** `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+Do not embed a server credential. Demo controls and fictional therapist plan
+sharing remain guest-only; native uses the device share sheet and checks the
+reviewer's decision when returning to the app. The execution inspector remains web-only.
 To return to regular local development, stop this port 8083 Metro process and
 open the regular Metro server (8081 on the Mac used for local testing).
 No production configuration or private account data is changed.
