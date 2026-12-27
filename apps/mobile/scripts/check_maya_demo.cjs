@@ -175,7 +175,7 @@ async function logMood(app, note = 'Lunch outside helped') {
   assert.equal(await page.getByRole('heading', { name: 'Your session summary is ready' }).count(), 0, 'The reviewed summary is old news');
   await app.shot('wave-from-reminder');
   const input = page.getByRole('textbox', { name: 'Message Moodi' });
-  await input.fill(`About a five. ${note}.`);
+  await input.fill(`Please log my mood: five out of ten. ${note}.`);
   await input.press('Enter');
   await page.getByText('Today · Not saved yet').waitFor();
   await app.shot('wave-draft');
