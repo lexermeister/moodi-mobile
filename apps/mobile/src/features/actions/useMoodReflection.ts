@@ -76,13 +76,13 @@ export function useMoodReflection({ actionId, entryId, writer, values, initial, 
   const question = reply?.kind === 'question' ? formatMoodOpening(reply.text, timeZone) : null;
   const pending = !manual && (reflection === undefined || reflection?.status === 'pending');
   const unavailable = !manual && (reflection === null || reflection?.status === 'unavailable');
-  const proposed = reply?.kind === 'note' ? reply.text : null;
-  const note = values.session_note_draft ?? values.session_note ?? proposed ??
-    ((manual || unavailable) ? (values.reflection_draft?.trim() || answers.at(-1)?.answer) : null);
+  // Without Moodi's questions, the person can still mark their own words for the next session.
+  const note = manual || unavailable ? values.session_note ?? (values.reflection_draft?.trim() || answers.at(-1)?.answer) : null;
   const marked = Boolean(values.session_note);
 
   return {
-    answers, question, pending, unavailable, proposed, note, marked,
+    answers, question, pending, unavailable, note, marked,
+    // An older server may still end on a suggested note. The summary says it already, so that is only an ending.
     complete: reply?.kind === 'note' || reply?.kind === 'finish',
     canAddNote: (manual || unavailable) && answers.length === 0,
     reviewLabel: question && !values.reflection_draft?.trim() ? 'Skip question and review'
@@ -99,9 +99,6 @@ export function useMoodReflection({ actionId, entryId, writer, values, initial, 
       update(captureReflectionDraft({ ...values, reflection_draft: text }, reflection));
     },
     review: () => onReview(captureReflectionDraft(values, question ? reflection : null)),
-    editNote: (text: string) => update(marked
-      ? { session_note_draft: text, session_note: text.trim() || null }
-      : { session_note_draft: text }),
     toggleNote() { if (note?.trim()) update({ session_note: marked ? null : note.trim() }); },
   };
 }

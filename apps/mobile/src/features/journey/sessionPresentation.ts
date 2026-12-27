@@ -1,4 +1,4 @@
-import { capturedEntryDate, savedMoodFeelings, savedMoodNotes, savedMoodSummary } from '../actions/moodEntryPresentation.ts';
+import { capturedEntryDate, moodCheckInView, savedMoodSummary } from '../actions/moodEntryPresentation.ts';
 import { otherMeasures } from '../actions/moodMeasures.ts';
 import type { listActions } from '../actions/actionsApi';
 import type { JourneyActionEntry } from './completedActionTimeline';
@@ -19,11 +19,10 @@ export function journalPreview(item: JourneyActionEntry, title: string): string 
   let text: string | null;
   switch (item.kind) {
     case 'mood': {
-      const { values } = item.entry;
+      const view = moodCheckInView(item.entry);
       const summary = distinct(savedMoodSummary(item.entry));
-      text = summary && [...summary].length <= previewLength ? summary : distinct(values.session_note) || summary ||
-        savedMoodNotes(values).map(note => distinct(note.text)).find(Boolean) || savedMoodFeelings(values) ||
-        otherMeasures(values).join(' · ') || null;
+      text = summary && [...summary].length <= previewLength ? summary : distinct(view.note) || distinct(view.summary) ||
+        otherMeasures(item.entry.values).join(' · ') || null;
       break;
     }
     case 'practice':

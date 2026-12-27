@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { captureReflectionDraft } from '../src/features/actions/moodReflectionDomain.ts';
-import { cleanMoodValues, latestMoodDraft, moodRatingsSummary, moodSteps, MoodDraftWriter, skipMoodStep } from '../src/features/actions/moodWizardDomain.ts';
+import { cleanMoodValues, latestMoodDraft, moodSteps, MoodDraftWriter, skipMoodStep } from '../src/features/actions/moodWizardDomain.ts';
 
 const values = { relevant_date: '2026-11-16', entry_time: '2026-11-16T12:00:00Z', timezone_offset_minutes: 0,
   day_key: '2026-11-16', mood_value: 0, mood_label: null, context: null, scale_id: 'overall-day-mood-0-10-v1', current_step: 'review' };
@@ -30,12 +30,7 @@ test('skipping an unanswered follow-up keeps earlier answers and the recorded ra
   });
   assert.deepEqual(reviewed.reflection_answers, earlierAnswers);
   assert.equal(reviewed.reflection_draft, null);
-  assert.equal(moodRatingsSummary(reviewed), 'Mood 0/10 · Energy 6/10');
-});
-
-test('the summary can be made from ratings or a mood label alone', () => {
-  assert.equal(moodRatingsSummary(values), 'Mood 0/10');
-  assert.equal(moodRatingsSummary({ ...values, mood_value: null, mood_label: 'Hopeful' }), 'Mood Hopeful');
+  assert.equal(reviewed.energy_value, 6);
 });
 
 test('resume finds latest unfinished entry even when a newer confirmed entry exists', () => {

@@ -168,7 +168,7 @@ const flows = {
     assert.equal(await page.getByText(/words you would use/).count(), 0);
     await app.fits('journey'); await app.shot('journey');
     await button(/^Mood check-in, 5 out of 10/).click();
-    await page.getByText('4 / 10', { exact: true }).waitFor();
+    await page.getByRole('dialog').getByText('Energy 4/10', { exact: true }).waitFor();
     await app.shot('mood-detail');
     return app;
   },

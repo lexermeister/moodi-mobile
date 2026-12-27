@@ -2,7 +2,7 @@
 // Check-ins that open inside the chat: they keep the conversation, save once, and leave a receipt from the stored record.
 // Every person, action and reply here is fictional. No model is called.
 const assert = require('node:assert/strict');
-const { open, run, zone } = require('./wave_review_page.cjs');
+const { dinner, open, ownWords, run, savedCheckIn, zone } = require('./wave_review_page.cjs');
 
 const question = 'What do you think shaped your mood today?';
 const small = { width: 320, height: 640 };
@@ -46,6 +46,16 @@ async function atEnd(app) {
   assert.ok(left <= 1, `The end is ${left}px away`);
 }
 const mood = app => app.page.getByRole('slider', { name: 'Whole-day mood' });
+/** From an empty chat to Moodi's first question, with only the mood rated. */
+async function askedOnce(app) {
+  await app.launch();
+  await suggestion(app, 'Record my mood').click();
+  await mood(app).waitFor();
+  await rate(app.page, 'Whole-day mood', 9);
+  await tap(app, 'Continue');
+  await tap(app, 'Skip');
+  await app.chat().getByText(question).waitFor();
+}
 const suggestion = (app, name) => app.page.getByRole('group', { name: 'Suggestions' }).getByRole('button', { name });
 const receipt = app => app.chat().getByRole('button', { name: /View$/ });
 async function fromTools(app, name) {
@@ -710,6 +720,106 @@ const flows = {
     await tap(app, 'Not now');
     await closed(app);
     assert.equal((await moods()).length, 0);
+    return app;
+  },
+
+  // Moodi asks on while each answer opens something new, then stops by itself. One summary stands for all of it.
+  async conversation(browser) {
+    const app = await open(browser, 'conversation', { seed: { actions: ['mood'] } });
+    const { page } = app;
+    const { moods, count } = records(app);
+    await askedOnce(app);
+    for (const [index, answer] of dinner.answers.entries()) {
+      await app.say(answer);
+      if (dinner.questions[index]) await app.chat().getByText(dinner.questions[index], { exact: true }).waitFor();
+      if (index === 1) { await atEnd(app); await app.fits('third question'); await app.shot('question'); }
+    }
+    await app.button('Save').waitFor();
+    const draft = app.draft('Mood check-in');
+    await draft.getByText(dinner.summary, { exact: true }).waitFor();
+    assert.equal(await draft.getByRole('heading').count(), 1, 'One summary and nothing that says it again');
+    assert.equal(await app.chat().getByText(/next session/i).count(), 0);
+    assert.equal(count(/\/reflect$/), 5);
+    await page.waitForTimeout(500);
+    await atEnd(app); await app.fits('review'); await app.shot('review');
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    const [saved] = await moods();
+    assert.deepEqual([saved.status, saved.values.reflection_answers.map(item => item.answer), saved.values.session_note],
+      ['confirmed', dinner.answers, null]);
+    assert.match(JSON.stringify(saved.values.reflection_answers), /\{\{date:/, 'Stored as a date, whatever it reads as today');
+    await receipt(app).click();
+    await savedCheckIn(page, { ...dinner, questions: [question, ...dinner.questions] }, app.shot);
+    return app;
+  },
+
+  // Nobody has to reach the last question, and without a recap from Moodi the person's own words stand in for it.
+  async endedEarly(browser) {
+    const app = await open(browser, 'ended-early', { ...small, seed: { actions: ['mood'] } });
+    const { page, button } = app;
+    const { moods } = records(app);
+    await page.route(/\/summary$/, route => route.fulfill({ status: 503, json: {} }));
+    await askedOnce(app);
+    await app.say(dinner.answers[0]);
+    await app.chat().getByText(dinner.questions[0], { exact: true }).waitFor();
+    await button('Finish later').waitFor();
+    await tap(app, 'Skip');
+    const draft = app.draft('Mood check-in');
+    await draft.getByText(ownWords, { exact: true }).waitFor();
+    await draft.getByText(dinner.answers[0], { exact: true }).waitFor();
+    await atEnd(app); await app.fits('own words'); await app.shot('own-words');
+    await page.unroute(/\/summary$/);
+    await button('Retry summary').click();
+    await draft.getByText(dinner.summary, { exact: true }).waitFor();
+    assert.equal(await draft.getByText(ownWords).count(), 0);
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    const [saved] = await moods();
+    assert.deepEqual([saved.status, saved.values.reflection_answers.map(item => item.answer)], ['confirmed', [dinner.answers[0]]]);
+    return app;
+  },
+
+  // Entries from before keep what they hold: a note in the person's words shows, and one Moodi wrote stays behind the conversation.
+  async olderNotes(browser) {
+    const app = await open(browser, 'older-notes', { seed: { actions: ['mood'] } });
+    const { page, button } = app;
+    await askedOnce(app);
+    await app.say(dinner.answers[0]);
+    await app.chat().getByText(dinner.questions[0], { exact: true }).waitFor();
+    await tap(app, 'Skip');
+    await app.draft('Mood check-in').getByText(dinner.summary, { exact: true }).waitFor();
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    const suggested = 'Dinner with old friends lifted my mood.';
+    let kept = 'Ask how to plan more evenings like this.';
+    await page.route(/\/entries$/, async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      for (const entry of body.entries ?? []) {
+        entry.values.session_note = kept;
+        Object.assign(entry.ai_reflection, { status: 'ready', reply: { kind: 'note', text: suggested, source_ids: [] } });
+      }
+      await route.fulfill({ response, json: body });
+    });
+    const openEntry = async () => {
+      await page.reload();
+      await page.getByRole('tab', { name: 'Journey' }).click();
+      await button(/^Mood check-in,/).first().click();
+      await button('Done viewing mood entry').waitFor();
+      await page.waitForTimeout(350);
+    };
+    await openEntry();
+    await page.getByRole('heading', { name: 'Your note for next session', exact: true }).waitFor();
+    await page.getByText(kept, { exact: true }).last().waitFor();
+    await app.shot('own-note');
+    kept = suggested;
+    await openEntry();
+    assert.equal(await page.getByRole('heading', { name: /next session/i }).count(), 0);
+    assert.equal(await page.getByText(suggested, { exact: true }).count(), 0);
+    await button('View conversation').click();
+    await page.getByText('Note Moodi suggested', { exact: true }).waitFor();
+    await page.getByText(suggested, { exact: true }).waitFor();
+    await app.shot('suggested-note');
     return app;
   },
 
