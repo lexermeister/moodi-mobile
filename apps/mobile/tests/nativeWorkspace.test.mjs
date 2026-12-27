@@ -5,10 +5,13 @@ import { registerHooks } from 'node:module';
 import { guestCredential, scopedHeaders, workspaceOrigin, workspaceRequestUrl } from '../src/features/demo/nativeWorkspaceTransport.ts';
 
 registerHooks({ resolve(specifier, context, next) {
+  if (specifier === './workspaceSession' && context.parentURL?.includes('/demoCycle.ts?native')) {
+    return next(new URL('./workspaceSession.native.ts?cycle', context.parentURL).href, context);
+  }
   if (specifier === 'expo') return next('data:text/javascript,export async function reloadAppAsync() { globalThis.reloaded = true }', context);
   if (specifier === 'expo/fetch') return next('data:text/javascript,export const fetch = (...args) => globalThis.fetch(...args)', context);
   if (specifier === '../recordings/recordingStorage') return next('data:text/javascript,export function clearPrivateAudioCache() {}', context);
-  if (specifier.startsWith('.') && context.parentURL) {
+  if (specifier.startsWith('.') && context.parentURL && !/\.ts(?:\?|$)/.test(specifier)) {
     const candidate = new URL(`${specifier}.ts`, context.parentURL);
     if (existsSync(candidate)) return next(candidate.href, context);
   }
@@ -104,4 +107,55 @@ test('native invitation sign-in validates server identity and does not enter gue
   stop();
   await session.leaveWorkspace();
   await assert.rejects(session.moodiFetch('/private-api/session'));
+});
+
+test('native guest demo reads the current cycle, advances time and simulates the week through the scoped transport', async () => {
+  const session = await import('../src/features/demo/workspaceSession.native.ts?cycle');
+  const store = await import('../src/features/demo/demoCycle.ts?native');
+  const { appClockOffset, setAppClockOffset } = await import('../src/features/demo/appClock.ts');
+  const previous = process.env.EXPO_PUBLIC_NATIVE_DEMO_CONTROLS;
+  const previousFetch = globalThis.fetch;
+  const reminder = { kind: 'check_in', action_id: id, at: '2026-12-28T21:00:00Z' };
+  const cycle = { stage: 'ready', offset_seconds: 0, recording_id: id,
+    reminders_available: true, next_reminder: reminder, simulated_ids: [] };
+  const calls = [];
+  process.env.EXPO_PUBLIC_NATIVE_DEMO_CONTROLS = '1';
+  globalThis.fetch = async (url, init) => {
+    if (url === root + '/api/demo/session' && init.method === 'POST') {
+      return Response.json({ workspace_id: id }, { headers: { 'Set-Cookie': cookie } });
+    }
+    assert.equal(init.headers.get('X-Moodi-Workspace'), id);
+    assert.equal(init.headers.get('Cookie'), '__Host-moodi-workspace=' + token);
+    if (url === root + '/api/demo/session') return new Response(null, { status: 204 });
+    calls.push([String(url), init.method ?? 'GET']);
+    if (url.endsWith('/advance')) {
+      assert.deepEqual(JSON.parse(init.body), { expected: reminder.at });
+      return Response.json({ state: { ...cycle, offset_seconds: 3600 }, delivered: true });
+    }
+    if (url.endsWith('/simulate')) return Response.json({ ...cycle, stage: 'week_done', offset_seconds: 7 * 86400, next_reminder: null, simulated_ids: [id] });
+    return Response.json(cycle);
+  };
+  try {
+    await session.openWorkspaceSession();
+    assert.equal(store.hasDemoControls(), true);
+    await store.loadDemoCycle();
+    assert.equal(appClockOffset(), 0);
+    assert.equal(await store.advanceDemo(reminder), true);
+    assert.equal(appClockOffset(), 3600000);
+    await store.simulateDemoWeek();
+    assert.equal(appClockOffset(), 7 * 86400000);
+    assert.deepEqual(calls, [
+      [root + '/api/demo/cycle', 'GET'],
+      [root + '/api/demo/cycle/advance', 'POST'],
+      [root + '/api/demo/cycle/simulate', 'POST'],
+    ]);
+    delete process.env.EXPO_PUBLIC_NATIVE_DEMO_CONTROLS;
+    await assert.rejects(store.simulateDemoWeek(), /unavailable/);
+    assert.equal(calls.length, 3, 'A disabled native build cannot issue a simulated write');
+  } finally {
+    if (previous === undefined) delete process.env.EXPO_PUBLIC_NATIVE_DEMO_CONTROLS;
+    else process.env.EXPO_PUBLIC_NATIVE_DEMO_CONTROLS = previous;
+    globalThis.fetch = previousFetch;
+    setAppClockOffset(0);
+  }
 });
