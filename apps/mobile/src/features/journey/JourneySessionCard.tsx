@@ -12,7 +12,7 @@ type JourneySessionCardProps = {
   subtitle?: string;
   action?: string;
   stage?: SessionStage;
-  metadata?: string;
+  commitmentLabel?: string;
   accessibilityLabel: string;
   disabled?: boolean;
   last?: boolean;
@@ -22,7 +22,7 @@ type JourneySessionCardProps = {
 const calendar = { ios: 'calendar', android: 'calendar_today', web: 'calendar_today' } as const;
 const document = { ios: 'doc.text', android: 'description', web: 'description' } as const;
 
-export function JourneySessionCard({ variant, title, subtitle, action, stage, metadata, accessibilityLabel,
+export function JourneySessionCard({ variant, title, subtitle, action, stage, commitmentLabel, accessibilityLabel,
   disabled, last, onPress }: JourneySessionCardProps) {
   const upcoming = variant === 'upcoming';
   const recent = variant === 'recent';
@@ -42,9 +42,11 @@ export function JourneySessionCard({ variant, title, subtitle, action, stage, me
         <Text style={[typography.card, !past && styles.emphasis]}>{title}</Text>
         {subtitle ? <Text style={typography.secondary}>{subtitle}</Text> : null}
         {action ? <Text style={styles.action}>{action}</Text> : null}
-        {stage || metadata ? <View style={styles.statusRow}>
+        {stage || commitmentLabel ? <View style={styles.statusRow}>
           {stage ? <SessionStatusBadge stage={stage} /> : null}
-          {metadata ? <Text style={typography.caption}>{metadata}</Text> : null}
+          {commitmentLabel ? <View style={styles.commitmentBadge}>
+            <Text style={styles.commitmentLabel}>{commitmentLabel}</Text>
+          </View> : null}
         </View> : null}
       </View>
       {disabled ? null : <Text aria-hidden style={[styles.arrow, upcoming && styles.upcomingArrow]}>›</Text>}
@@ -68,6 +70,9 @@ const styles = StyleSheet.create({
   action: { ...theme.type.label, marginTop: theme.spacing.tiny, color: theme.colors.accent },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
     columnGap: theme.spacing.small, rowGap: theme.spacing.tiny, marginTop: theme.spacing.tiny },
+  commitmentBadge: { maxWidth: '100%', paddingHorizontal: theme.spacing.small, paddingVertical: theme.spacing.tiny,
+    borderRadius: theme.radius.pill, backgroundColor: theme.colors.soft },
+  commitmentLabel: { ...theme.type.caption, color: theme.colors.accent, fontWeight: '600' },
   arrow: { fontSize: 22, lineHeight: 26, color: theme.colors.muted },
   upcomingArrow: { color: theme.colors.accent },
 });

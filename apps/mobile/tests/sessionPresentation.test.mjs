@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { actionTimeLabel, activeSessionActionCounts, hasSessionTranscript, isProcessing, journalPreview, recordingHandoffState, sessionDate, sessionProcessingMessage, sortedSessions, summaryFolds } from '../src/features/journey/sessionPresentation.ts';
+import { actionTimeLabel, hasSessionTranscript, isProcessing, journalPreview, recordingHandoffState, sessionCommitmentCounts, sessionDate, sessionProcessingMessage, sortedSessions, summaryFolds } from '../src/features/journey/sessionPresentation.ts';
 import { sessionStage } from '../src/features/journey/sessionStage.ts';
 const recording = (id, overrides = {}) => ({ id, createdAt: '2026-11-13T15:00:00Z', durationMs: 60000, sizeBytes: 100, fileName: `${id}.m4a`, ...overrides });
 test('sorts by session calendar day, breaks ties by capture time, and preserves the library order', () => {
@@ -38,26 +38,31 @@ test('labels a demo decision only for its current reviewed summary revision', ()
   assert.notEqual(sessionStage({ ...session, sessionInsightsReview: undefined }, { review: result }).tone, 'success');
   assert.equal(sessionStage(session, { needsReview: true }).label, 'Actions pending');
 });
-test('counts active actions by their original session and transcript from the existing action list', () => {
+test('counts distinct commitments by their original session and transcript after completion or pause', () => {
   const sessions = [
     recording('latest', { backendRecordingId: 'new', sessionInsights: { source_version: 'v2' } }),
     recording('former', { backendRecordingId: 'old', sessionInsights: { source_version: 'v1' } }),
     recording('legacy', { backendRecordingId: 'legacy' }),
   ];
-  const active = { recording_id: 'new', transcript_version: 'v2', state: 'active', type: 'todo', completed_at: null };
+  const active = { id: 'mood', candidate_id: 'C1', recording_id: 'new', transcript_version: 'v2', state: 'active', type: 'record_mood' };
+  const todo = { ...active, id: 'todo', candidate_id: 'C3', type: 'todo', completed_at: '2026-12-25',
+    occurrence_completions: [{ local_date: '2026-12-24' }, { local_date: '2026-12-25' }] };
   const actions = [
     active,
-    { ...active, type: 'record_mood' },
-    { ...active, completed_at: '2026-12-25' },
-    { ...active, state: 'paused' },
-    { ...active, state: 'superseded' },
+    { ...active, id: 'duplicate-mood' },
+    { ...active, id: 'breathing', candidate_id: 'C2', type: 'practise_relaxation_breathing', state: 'paused' },
+    todo,
+    { ...todo, candidate_id: 'C4' },
     { ...active, transcript_version: 'v1' },
     { ...active, recording_id: 'other' },
     { ...active, recording_id: 'legacy' },
     // A linked action remains attributed to the session that activated it.
     { ...active, recording_id: 'old', transcript_version: 'v1' },
   ];
-  assert.deepEqual(activeSessionActionCounts(sessions, actions), new Map([['new', 2], ['old', 1]]));
+  assert.deepEqual(sessionCommitmentCounts(sessions, actions), new Map([['new', 3], ['old', 1]]));
+  assert.deepEqual(sessionCommitmentCounts(sessions, [active]), new Map([['new', 1]]));
+  assert.deepEqual(sessionCommitmentCounts(sessions, []), new Map());
+  assert.deepEqual(sessionCommitmentCounts(sessions, [todo, { ...todo, id: 'second-todo' }]), new Map([['new', 2]]));
 });
 test('handles legacy local sessions and insufficient source without implying a complete summary', () => {
   assert.equal(sessionStage(recording('legacy')).label, 'Saved');
@@ -85,7 +90,7 @@ test('only a completed recording with summary text gets the review handoff', () 
   assert.equal(hasSessionTranscript({ ...item, transcriptTurns: [{ role: 'client', text: 'Synthetic transcript' }] }), true);
 });
 
-test('shows the day once per run of actions, using the local time captured with a check-in', () => {
+test('gives each check-in its own date and captured local time', () => {
   const checkIn = (hour, offset) => ({
     kind: 'mood', entry: { values: { entry_time: `2026-12-14T${hour}:15:00Z`, timezone_offset_minutes: offset } },
   });
@@ -93,10 +98,26 @@ test('shows the day once per run of actions, using the local time captured with 
   const sameDay = checkIn('22', 120);
   const previousDay = checkIn('21', 120);
   const time = new Date(2026, 11, 15, 0, 15).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  assert.equal(actionTimeLabel(sameDay, first), time);
+  assert.ok(actionTimeLabel(sameDay).endsWith(` · ${time}`));
   assert.match(actionTimeLabel(first), /15.* · /);
-  assert.match(actionTimeLabel(previousDay, sameDay), /14.* · /);
+  assert.match(actionTimeLabel(previousDay), /14.* · /);
   assert.match(actionTimeLabel(sameDay), /15.* · /);
+});
+
+test('uses the recorded time and Moodi’s current year for all completed action dates', async () => {
+  const { setAppClockOffset } = await import('../src/features/demo/appClock.ts');
+  const active = new Date(2031, 0, 2, 12);
+  setAppClockOffset(active.getTime() - Date.now());
+  try {
+    for (const kind of ['practice', 'activity', 'todo']) {
+      const occurredAt = new Date(2031, 0, 1, 8, 7).toISOString();
+      assert.match(actionTimeLabel({ kind, occurredAt, occurrenceDate: '2030-12-31' }), /^Jan 1 · 8:07\sAM$/);
+      assert.match(actionTimeLabel({ kind, occurredAt: new Date(2030, 11, 31, 8, 7).toISOString() }),
+        /^Dec 31, 2030 · 8:07\sAM$/);
+    }
+  } finally {
+    setAppClockOffset(0);
+  }
 });
 
 test('uses a concise saved summary before the note and never previews drafts or suggestions', () => {
@@ -119,6 +140,9 @@ test('uses a concise saved summary before the note and never previews drafts or 
   entry.values.context = 'Lunch outside.';
   assert.equal(preview(), 'Lunch outside.');
   delete entry.values.context;
+  entry.values.reflection_answers = [{ question: 'What helped?', answer: 'I went outside for lunch.' }];
+  assert.equal(preview(), 'I went outside for lunch.');
+  delete entry.values.reflection_answers;
   // Without words, the other scores say more than nothing.
   Object.assign(entry.values, { energy_value: 3, sleep_quality_value: 0 });
   assert.equal(preview(), 'Energy 3/10 · Sleep quality 0/10');

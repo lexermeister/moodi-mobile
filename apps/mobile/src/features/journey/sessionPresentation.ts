@@ -1,4 +1,4 @@
-import { capturedEntryDate } from '../actions/moodEntryPresentation.ts';
+import { capturedEntryDate, savedMoodFeelings, savedMoodNotes, savedMoodSummary } from '../actions/moodEntryPresentation.ts';
 import { otherMeasures } from '../actions/moodMeasures.ts';
 import type { listActions } from '../actions/actionsApi';
 import type { JourneyActionEntry } from './completedActionTimeline';
@@ -19,11 +19,11 @@ export function journalPreview(item: JourneyActionEntry, title: string): string 
   let text: string | null;
   switch (item.kind) {
     case 'mood': {
-      const { ai_summary, values } = item.entry;
-      const summary = ai_summary?.status === 'ready' ? distinct(ai_summary.text) : null;
-      const useful = summary && normalize(summary) !== `mood ${values.mood_value}/10` ? summary : null;
-      text = useful && [...useful].length <= previewLength ? useful : distinct(values.session_note) || useful ||
-        distinct(values.context) || otherMeasures(values).join(' · ') || null;
+      const { values } = item.entry;
+      const summary = distinct(savedMoodSummary(item.entry));
+      text = summary && [...summary].length <= previewLength ? summary : distinct(values.session_note) || summary ||
+        savedMoodNotes(values).map(note => distinct(note.text)).find(Boolean) || savedMoodFeelings(values) ||
+        otherMeasures(values).join(' · ') || null;
       break;
     }
     case 'practice':
@@ -48,7 +48,7 @@ export function journalPreview(item: JourneyActionEntry, title: string): string 
   return (chars[previewLength] === ' ' || boundary < 0 ? start : start.slice(0, boundary)) + '…';
 }
 
-function actionTimestamp(item: JourneyActionEntry) {
+export function actionTimeLabel(item: JourneyActionEntry) {
   // Mood entries keep their original wall-clock date even after travelling.
   const captured = item.kind === 'mood';
   const date = captured ? capturedEntryDate(item.entry) : new Date(item.occurredAt);
@@ -58,14 +58,9 @@ function actionTimestamp(item: JourneyActionEntry) {
     month: 'short', day: 'numeric', timeZone,
     ...(year !== appNow().getFullYear() ? { year: 'numeric' } : {}),
   });
-  return { day, date, timeZone };
-}
-
-export function actionTimeLabel(item: JourneyActionEntry, previous?: JourneyActionEntry) {
-  const { day, date, timeZone } = actionTimestamp(item);
   if (item.kind === 'note' && !writtenThatDay(item.note)) return day;
   const time = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone });
-  return previous && actionTimestamp(previous).day === day ? time : `${day} · ${time}`;
+  return `${day} · ${time}`;
 }
 
 export function formatDuration(ms: number) {
@@ -82,20 +77,23 @@ export function sessionDateLabel(date: Date) {
     ...(date.getFullYear() !== appNow().getFullYear() ? { year: 'numeric' } : {}),
   });
 }
-export function activeSessionActionCounts(
+export function sessionCommitmentCounts(
   recordings: RecordingMetadata[], actions: Awaited<ReturnType<typeof listActions>>,
 ) {
   const sources = new Map(recordings.flatMap(recording =>
     recording.backendRecordingId && recording.sessionInsights?.source_version
       ? [[recording.backendRecordingId, recording.sessionInsights.source_version] as const] : []));
-  const counts = new Map<string, number>();
+  const commitments = new Map<string, Set<string>>();
   for (const action of actions) {
     const id = action.recording_id;
-    if (action.state !== 'active' || sources.get(id) !== action.transcript_version ||
-        !action.transcript_version || (action.type === 'todo' && action.completed_at)) continue;
-    counts.set(id, (counts.get(id) ?? 0) + 1);
+    if (sources.get(id) !== action.transcript_version || !action.transcript_version) continue;
+    // A to-do's ID follows the commitment across drafts. Its draft-local candidate number can be reused.
+    const identity = action.type === 'todo' ? action.id : action.candidate_id || action.id;
+    const seen = commitments.get(id) ?? new Set<string>();
+    seen.add(`${action.type}:${identity}`);
+    commitments.set(id, seen);
   }
-  return counts;
+  return new Map([...commitments].map(([id, seen]) => [id, seen.size]));
 }
 export function isProcessing(recording: RecordingMetadata) {
   return ['uploading', 'transcribing', 'ready_for_insights', 'generating_insights']
