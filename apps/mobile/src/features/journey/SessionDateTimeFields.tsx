@@ -8,6 +8,8 @@ import {
   type SessionDateTimeFieldsProps,
 } from './upcomingSessionDateTime';
 
+import { AppointmentDate } from './AppointmentDate';
+
 type PickerMode = 'date' | 'time';
 
 export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, dateLabel = 'Date',
@@ -17,7 +19,7 @@ export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, 
   const selectedTime = schedule.time ? localClockTime(schedule.time) : null;
   const dateValue = selectedDate && (dateOnly
     ? selectedDate.toLocaleDateString(undefined, { dateStyle: 'medium' })
-    : appointmentDateLabel(selectedDate, { raisedOrdinal: true }));
+    : appointmentDateLabel(selectedDate));
 
   function update(mode: PickerMode, value?: Date) {
     if (!value) return;
@@ -46,7 +48,9 @@ export function SessionDateTimeFields({ schedule, onChange, disabled, dateOnly, 
         accessibilityLabel={mode === 'date' && value && !dateOnly ? `${label}, ${appointmentDateLabel(value)}` : undefined}
         onPress={() => togglePicker(mode, value)} style={[fieldStyles.control, styles.field, compactDate && fieldStyles.compact, dark && fieldStyles.dark]}>
         <Text style={[fieldStyles.label, dark && styles.darkLabel]}>{label}</Text>
-        <Text style={[styles.value, styles.fieldValue, dark && styles.darkValue]}>{displayValue}</Text>
+        {mode === 'date' && value && !dateOnly
+          ? <AppointmentDate date={value} style={[styles.value, dark && styles.darkValue]} alignEnd />
+          : <Text style={[styles.value, styles.fieldValue, dark && styles.darkValue]}>{displayValue}</Text>}
       </Pressable>
       {pickerValue ? <View style={styles.picker}>
         <DateTimePicker accessibilityLabel={dateOptional && mode === 'date' ? dateLabel : `Session ${mode}`} mode={mode} display="spinner"

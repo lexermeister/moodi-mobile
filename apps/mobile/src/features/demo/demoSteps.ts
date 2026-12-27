@@ -67,3 +67,15 @@ export function demoStep(cycle: DemoCycle, { summarizing = false, checkInOpen = 
         actions: [{ id: 'prepare', label: 'Prepare for the session', ready: !checkInOpen }] };
   }
 }
+
+/** Never expose simulated time in a private or standalone workspace. Native demos are opt-in. */
+export function demoControlsAllowed({ browser, nativeEnabled, workspaces, privateSession }: {
+  browser: boolean; nativeEnabled: boolean; workspaces: boolean; privateSession: boolean;
+}) {
+  return workspaces && !privateSession && (browser || nativeEnabled);
+}
+
+/** A native guest sees the scheduled in-app demo notification, never a normal iOS push preview. */
+export function demoReminderAllowed(controls: boolean, offsetSeconds: number | undefined, label: string | undefined) {
+  return controls && Boolean(offsetSeconds && label);
+}

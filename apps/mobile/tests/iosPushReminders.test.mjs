@@ -54,7 +54,7 @@ const { workspace } = await import(stubs['../actions/actionReadCache']);
 const { build } = await import(stubs['./pushEnvironment.ios']);
 const push = await import('../src/features/reminders/pushNative.ios.ts');
 
-test('an iPhone reminder is shown while Moodi is open, because there is no card', async () => {
+test('a regular iPhone push reminder is shown while Moodi is open', async () => {
   const data = { reminderId: '00000000-0000-5000-8000-000000000001' };
   for (const current of ['active', 'inactive', 'background']) {
     AppState.currentState = current;
@@ -63,9 +63,12 @@ test('an iPhone reminder is shown while Moodi is open, because there is no card'
   }
 });
 
-test('the in-app card is never drawn on iPhone', async () => {
-  const { InAppReminderBanner } = await import('../src/features/reminders/InAppReminderBanner.ios.ts');
-  assert.equal(InAppReminderBanner({ top: 0 }), null);
+test('only a time-shifted guest demo can draw an in-app reminder on iPhone', async () => {
+  const { demoReminderAllowed } = await import('../src/features/demo/demoSteps.ts');
+  assert.equal(demoReminderAllowed(false, 24 * 3600, 'Demo notification'), false);
+  assert.equal(demoReminderAllowed(true, 0, 'Demo notification'), false);
+  assert.equal(demoReminderAllowed(true, 24 * 3600, undefined), false);
+  assert.equal(demoReminderAllowed(true, 24 * 3600, 'Demo notification'), true);
 });
 
 test('a test reminder looks like the real ones: discreet unless details are on', async () => {

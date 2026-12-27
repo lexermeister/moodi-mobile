@@ -13,7 +13,7 @@ registerHooks({ resolve(specifier, context, next) {
 } });
 
 const { appNow, appClockOffset, setAppClockOffset, subscribeToAppClock } = await import('../src/features/demo/appClock.ts');
-const { demoStep, isDemoCycle } = await import('../src/features/demo/demoSteps.ts');
+const { demoControlsAllowed, demoStep, isDemoCycle } = await import('../src/features/demo/demoSteps.ts');
 const { withAskedReminder } = await import('../src/features/actions/actionSchedule.ts');
 const { recentMoodDays } = await import('../src/features/shell/recentMood.ts');
 const hour = 3_600_000;
@@ -144,5 +144,18 @@ test('a guest’s controls keep the newest state, and only saved changes are ann
     delete process.env.EXPO_PUBLIC_WORKSPACES;
     globalThis.fetch = realFetch;
     if (hadDocument === undefined) delete globalThis.document;
+  }
+});
+
+test('native controls are explicitly opt-in and cannot run in private or standalone mode', () => {
+  for (const browser of [true, false]) {
+    for (const nativeEnabled of [true, false]) {
+      for (const workspaces of [true, false]) {
+        for (const privateSession of [true, false]) {
+          const expected = workspaces && !privateSession && (browser || nativeEnabled);
+          assert.equal(demoControlsAllowed({ browser, nativeEnabled, workspaces, privateSession }), expected);
+        }
+      }
+    }
   }
 });

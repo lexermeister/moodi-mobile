@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { getTherapistReview, type TherapistReview } from './therapistReviewApi';
+import { watchReminderForeground } from '../reminders/reminderEnvironment';
 
 type Result = { key: string; review?: TherapistReview | null; error?: string };
 
@@ -14,11 +15,12 @@ export function useTherapistReview(recordingId: string | undefined, sessionVersi
   const currentReview = useRef<TherapistReview | null>(null);
 
   useFocusEffect(useCallback(() => {
-    if (!key || !recordingId || typeof document === 'undefined') return;
+    if (!key || !recordingId) return;
     let lastChecked = 0;
+    let foreground = false;
 
     function refresh(background = false) {
-      if (!recordingId || document.visibilityState === 'hidden' || (background && inFlight.current)) return;
+      if (!recordingId || !foreground || (background && inFlight.current)) return;
       inFlight.current?.abort();
       const controller = new AbortController();
       inFlight.current = controller;
@@ -40,14 +42,18 @@ export function useTherapistReview(recordingId: string | undefined, sessionVersi
       });
     }
 
-    // Sharing is available in the web demo. Poll more often while a decision is pending.
-    function onReturn() { refresh(); }
+    // Same polling rules on web and phone; AppState/visibility lifecycle is platform-specific.
+    function onReturn() { foreground = true; refresh(); }
+    function onLeave() {
+      foreground = false;
+      inFlight.current?.abort();
+      inFlight.current = null;
+      setChecking(false);
+    }
     focusedKey.current = key;
-    refreshFocused.current = onReturn;
-    onReturn();
-    window.addEventListener('focus', onReturn);
-    document.addEventListener('visibilitychange', onReturn);
-    const poll = window.setInterval(() => {
+    refreshFocused.current = () => refresh();
+    const stopForeground = watchReminderForeground(onReturn, onLeave);
+    const poll = setInterval(() => {
       const delay = currentReview.current?.status === 'pending' ? 4_000 : 20_000;
       if (Date.now() - lastChecked >= delay) refresh(true);
     }, 1_000);
@@ -57,9 +63,9 @@ export function useTherapistReview(recordingId: string | undefined, sessionVersi
       inFlight.current?.abort();
       inFlight.current = null;
       currentReview.current = null;
-      window.clearInterval(poll);
-      window.removeEventListener('focus', onReturn);
-      document.removeEventListener('visibilitychange', onReturn);
+      foreground = false;
+      clearInterval(poll);
+      stopForeground();
     };
   }, [key, recordingId]));
 
