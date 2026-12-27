@@ -224,7 +224,7 @@ export function createWaveConversation({ post, newId, now = Date.now, onRunning,
       return readAnswer(await post(current.id, {
         sequence, message: turn.message, cancel: turn.cancel ?? false, choice: turn.choice,
         activity_action_id: turn.activityActionId, reminder: turn.reminder, history: items,
-        time_zone: turn.timeZone || timeZone(),
+        time_zone: turn.timeZone || timeZone(), guided_mood: true,
       }, controller.signal));
     }
 

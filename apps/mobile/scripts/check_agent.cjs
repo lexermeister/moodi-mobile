@@ -77,8 +77,7 @@ async function check(browser, scenario = 'ordinary') {
         await page.getByText('Would you like to record that as today’s mood check-in?', { exact: true }).waitFor();
         await button('Log mood').waitFor();
         await button('Not now').waitFor();
-        await send('Yes please');
-        await page.getByText(/how would you rate your mood from 0/).waitFor();
+        // A numeric answer to the offer keeps the direct conversational save path.
         await send('Four out of ten');
         await inspector.getByText('Waiting for a yes to the draft', { exact: true }).first().waitFor();
         await button('Save').click();

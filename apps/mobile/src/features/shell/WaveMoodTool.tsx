@@ -35,7 +35,7 @@ export function WaveMoodTool({ id, action, draft, active, reduceMotion, onStep, 
   } });
   const { values, step, prepared, preparation, introduction, ratingPrompt, extraRatings, zone, busy, locked, error, missingMood } = checkIn;
   const lines = moodLines(values, { introduction, prompt: ratingPrompt, ratings: extraRatings, step, timeZone: zone });
-  const untouched = missingMood && step === 'mood';
+  const untouched = missingMood && step === 'mood' && !values.context && extraRatings.every(item => values[item.field] == null);
 
   async function leave() {
     if (!untouched && !await checkIn.saveDraft()) return false;
@@ -80,6 +80,10 @@ export function WaveMoodTool({ id, action, draft, active, reduceMotion, onStep, 
     <FadeIn key={step === 'reflection' ? checkIn.reflectionKey : step} still={reduceMotion}>
       {step === 'mood' ? <MoodiLine>
         <Text accessibilityLiveRegion="polite" style={turnStyles.text}>{asking}</Text>
+        {values.context ? <View style={styles.context}>
+          <Text style={turnStyles.text}>Already shared: {values.context}</Text>
+          <Reply quiet label="Leave out" disabled={locked} onPress={tap(() => checkIn.update({ context: null }))} />
+        </View> : null}
         <MoodScale label="Whole-day mood" low="Worst" high="Best" value={values.mood_value} disabled={locked} prominent presentation="endpoints"
           onChange={mood_value => checkIn.update({ mood_value, mood_label: null, scale_id: action.settings.configuration.scale?.id ?? null })} />
         {problem}
@@ -184,6 +188,7 @@ function FollowUp({ checkIn, actionId, active, reduceMotion, onStep, onAnswer, t
 }
 
 const styles = StyleSheet.create({
+  context: { gap: 4 },
   turns: { gap: theme.spacing.medium },
   scales: { gap: theme.spacing.small },
 });
