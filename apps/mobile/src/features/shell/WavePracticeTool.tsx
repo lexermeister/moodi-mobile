@@ -27,7 +27,7 @@ const ignore = () => undefined;
 export function WavePracticeTool({ id, actionId, reminderDay, reduceMotion, onStep, onBreathe }: WaveToolProps & {
   actionId: string; reminderDay?: ScheduledReminderDay;
 }) {
-  const { finishTool, waveConversation: { describeTool } } = useMoodiPanel();
+  const { finishTool, waveConversation: { describeTool, busy: answering } } = useMoodiPanel();
   const tap = useSingleTaps();
   const { action, data, setData, step, minutesInput, setMinutes, loading, busy, error, reload, ticking, elapsed, breathing, tensionNow,
     setTensionNow, justBreathed, afterOnly, rate, breathe, startBreathing, go, next, startTimer, resumeTimer, pauseTimer, stopped, confirm, saveDraft } = usePracticeCheckIn({ actionId, reminderDay, resume: true, onBreathe,
@@ -94,7 +94,8 @@ export function WavePracticeTool({ id, actionId, reminderDay, reduceMotion, onSt
         </View>
         {problem}
         <View style={turnStyles.choices}>
-          <Reply primary label="Start breathing" disabled={busy} onPress={tap(startBreathing)} />
+          {/* The guide covers the chat, so it never opens over an answer still on its way: that answer may be about getting help. */}
+          <Reply primary label="Start breathing" disabled={busy || answering} onPress={tap(startBreathing)} />
           {later}
         </View>
       </MoodiLine>
