@@ -1,6 +1,7 @@
 import { theme } from '@/ui/theme';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { loadDemoCycle } from './demoCycle';
 import { workspacesEnabled, openWorkspaceSession, privateEntryEnabled, leaveWorkspace } from './workspaceSession';
 
 export function WorkspaceGate({ children }: { children: ReactNode }) {
@@ -16,7 +17,9 @@ function WorkspaceStartup({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    openWorkspaceSession().then(expired => {
+    openWorkspaceSession().then(async expired => {
+      // Know this workspace's date before anything asks what is due today.
+      await loadDemoCycle().catch(() => {});
       if (!active) return;
       setChanged(expired);
       setReady(true);

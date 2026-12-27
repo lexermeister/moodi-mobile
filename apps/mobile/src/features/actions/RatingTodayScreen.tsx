@@ -28,6 +28,7 @@ import { getRatingMetricPresentation } from './ratingMetrics';
 import { scheduleSummary } from './actionSchedule';
 import { formatActionCadence } from './scheduleFormatting';
 import { useRatingActionDetail } from './useRatingActionDetail';
+import { appNow } from '../demo/appClock';
 
 type Props = {
   actionId: string;
@@ -81,7 +82,7 @@ function RatingEntryComposer({
 }: ComposerProps) {
   const { preparation, retryPreparation } = useMoodPreparation(action.id, entry);
   const [continueWithoutAI, setContinueWithoutAI] = useState(false);
-  const now = new Date();
+  const now = appNow();
   const [entryId] = useState(entry?.id ?? createUuid);
   const [entryRevision, setEntryRevision] = useState<number | null>(entry?.revision ?? null);
   const [entryTime] = useState(entry?.values.entry_time ?? now.toISOString());

@@ -1,6 +1,7 @@
 import type { ActionSchedule } from './actionSchedule';
 import type { RatingAction, RatingEntry } from './actionTypes';
 import { WEEK, repeatDays } from './repeatSchedule.ts';
+import { appNow } from '../demo/appClock.ts';
 
 const weekdayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -32,7 +33,7 @@ export function occursOn(schedule: ActionSchedule, day: ReturnType<typeof dayInZ
   return repeatDays(schedule).includes(WEEK[day.weekday]);
 }
 
-export function isMoodActionDue(action: RatingAction, now = new Date()) {
+export function isMoodActionDue(action: RatingAction, now = appNow()) {
   if (action.schedule) return action.state === 'active' && occursOn(action.schedule, dayInZone(now, action.schedule.time_zone));
   const zone = action.settings.preferred_time_zone;
   const day = zone ? dayInZone(now, zone) : { key: localDayKey(now), weekday: (now.getDay() + 6) % 7 };
@@ -44,18 +45,18 @@ export function isMoodActionDue(action: RatingAction, now = new Date()) {
   return true;
 }
 
-export function isMoodActionEditable(action: RatingAction, now = new Date()) {
+export function isMoodActionEditable(action: RatingAction, now = appNow()) {
   if (action.schedule) return action.state === 'active';
   const end = actionEndDate(action);
   return action.state === 'active' && (end === null || moodDayKey(action, now) <= end);
 }
 
-export function moodDayKey(action: RatingAction, now = new Date()) {
+export function moodDayKey(action: RatingAction, now = appNow()) {
   const zone = action.schedule?.time_zone ?? action.settings.preferred_time_zone;
   return zone ? dayInZone(now, zone).key : localDayKey(now);
 }
 
-export function hasConfirmedMoodForToday(action: RatingAction, entries: RatingEntry[], now = new Date()) {
+export function hasConfirmedMoodForToday(action: RatingAction, entries: RatingEntry[], now = appNow()) {
   const today = moodDayKey(action, now);
   return entries.some(entry => entry.status === 'confirmed' && (entry.values.relevant_date ?? (action.settings.preferred_time_zone ? dayInZone(new Date(entry.values.entry_time), action.settings.preferred_time_zone).key : entry.values.day_key)) === today);
 }

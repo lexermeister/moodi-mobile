@@ -3,13 +3,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
+import { DemoControlsButton } from '../demo/DemoControls';
 import { DemoResetButton } from './DemoResetButton';
 
 export function MoodiHeader({ showDemoReset = true }: { showDemoReset?: boolean }) {
   return <View style={styles.header}>
     <MoodiWave color={theme.colors.accent} width={32} />
     <View style={styles.actions}>
-      {showDemoReset && !isPrivateSession() ? <DemoResetButton /> : null}
+      {showDemoReset && !isPrivateSession() ? <><DemoControlsButton /><DemoResetButton /></> : null}
       {privateEntryEnabled() ? <LeaveButton /> : null}
     </View>
   </View>;

@@ -1,6 +1,7 @@
 import { calendarDateValue, localCalendarDate, sessionTimeLabel } from '../journey/upcomingSessionDateTime.ts';
 import { otherMeasures } from '../actions/moodMeasures.ts';
 import { todoOutcomeLabels } from '../actions/todoTypes.ts';
+import { appNow } from '../demo/appClock.ts';
 
 /** What the server stored, copied from the saved record. */
 export type WaveReceipt = {
@@ -23,7 +24,7 @@ export type WaveReceipt = {
 
 const outcomeLabels = { ...todoOutcomeLabels, skipped: 'Skipped' } as const;
 
-export function dayLabel(day: string, today = calendarDateValue(new Date())) {
+export function dayLabel(day: string, today = calendarDateValue(appNow())) {
   const date = localCalendarDate(day);
   const days = Math.round((date.getTime() - localCalendarDate(today).getTime()) / 86_400_000);
   if (days === 0) return 'Today';
@@ -33,7 +34,7 @@ export function dayLabel(day: string, today = calendarDateValue(new Date())) {
 }
 
 /** The receipt's words, and the id Journey uses for the same entry when it lists one. */
-export function receiptSummary(receipt: WaveReceipt, today = calendarDateValue(new Date())) {
+export function receiptSummary(receipt: WaveReceipt, today = calendarDateValue(appNow())) {
   const { kind, title, day, outcome, entry_id: entry } = receipt;
   const when = day ? dayLabel(day, today) : null;
   if (kind === 'reminder') {

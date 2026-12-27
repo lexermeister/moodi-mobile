@@ -590,7 +590,7 @@ const flows = {
     await app.launch();
     await button('Open tools').click();
     await button('Use a sample session, Demo only').click();
-    await button(/Low mood and behavioral activation/).click();
+    await button(/Low mood/).click();
     const { recording_id: id } = await (await saved).json();
     await button('Review summary draft').waitFor();
     const draft = await app.api(`/recordings/${id}/insights`);
@@ -832,7 +832,7 @@ const flows = {
     await button('Open tools').click();
     await button('Use a sample session, Demo only').click();
     await page.getByText('Fictional sessions only.', { exact: false }).waitFor();
-    await button(/Low mood and behavioral activation/).click();
+    await button(/Low mood/).click();
     await button('Review summary draft').waitFor();
     await app.say('Hello there');
     await page.getByText('Thanks for telling me. I’m here to listen.').waitFor();

@@ -115,6 +115,10 @@ test('uses a concise saved summary before the note and never previews drafts or 
   assert.equal(preview(), null);
   entry.ai_summary = { status: 'ready', text: 'Mood 7/10' };
   assert.equal(preview(), null);
+  // Someone’s own words are shown when there is no summary of them.
+  entry.values.context = 'Lunch outside.';
+  assert.equal(preview(), 'Lunch outside.');
+  delete entry.values.context;
   // Without words, the other scores say more than nothing.
   Object.assign(entry.values, { energy_value: 3, sleep_quality_value: 0 });
   assert.equal(preview(), 'Energy 3/10 · Sleep quality 0/10');

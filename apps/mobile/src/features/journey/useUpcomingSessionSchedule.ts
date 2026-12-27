@@ -1,5 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
+import { subscribeToAppClock } from '../demo/appClock';
 import type { UpcomingSessionDraft } from './upcomingSessionDateTime';
 import { loadUpcomingSession } from './sharedUpcomingSessionStorage';
 
@@ -24,7 +25,8 @@ export function useUpcomingSessionSchedule() {
 
   useFocusEffect(useCallback(() => {
     reload();
-    return () => pending.current?.abort();
+    const clock = subscribeToAppClock(reload);
+    return () => { clock(); pending.current?.abort(); };
   }, [reload]));
 
   function retry() {

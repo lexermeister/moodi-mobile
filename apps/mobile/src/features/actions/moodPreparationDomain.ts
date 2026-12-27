@@ -1,3 +1,5 @@
+import { appNow } from '../demo/appClock.ts';
+
 export type MoodQuestionTarget = 'mood' | 'energy' | 'sleep_quality' | 'motivation' | 'feelings' | 'intensity' | 'context' | 'thoughts' | 'actions_taken';
 
 export type MoodQuestion = { target: MoodQuestionTarget; text: string; source_ids: string[] };
@@ -48,7 +50,7 @@ function isMoodQuestion(value: unknown): value is MoodQuestion {
 }
 
 export function moodQuestionText(preparation: MoodPreparation | null | undefined, target: MoodQuestionTarget,
-  fallback: string, timeZone: string, now = new Date()) {
+  fallback: string, timeZone: string, now = appNow()) {
   const question = preparation?.status === 'ready' ? preparation.opening?.questions?.find(item => item.target === target) : null;
   return question ? formatMoodOpening(question.text, timeZone, now) : fallback;
 }
@@ -59,14 +61,14 @@ export function contextualMoodQuestionText(preparation: MoodPreparation | null |
   return question?.source_ids.length ? formatMoodOpening(question.text, timeZone) : null;
 }
 
-export function localMoodDate(timeZone: string, now = new Date()) {
+export function localMoodDate(timeZone: string, now = appNow()) {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
   const part = (name: string) => parts.find(value => value.type === name)?.value ?? '';
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
 // Date labels can change with the viewing date without regenerating saved AI prose.
-export function formatMoodOpening(text: string, timeZone: string, now = new Date()) {
+export function formatMoodOpening(text: string, timeZone: string, now = appNow()) {
   const today = localMoodDate(timeZone, now);
   const previousDay = new Date(`${today}T12:00:00Z`);
   previousDay.setUTCDate(previousDay.getUTCDate() - 1);

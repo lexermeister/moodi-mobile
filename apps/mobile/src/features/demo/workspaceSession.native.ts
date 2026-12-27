@@ -161,4 +161,7 @@ export async function moodiFetch(input: RequestInfo | URL, init?: RequestInit): 
   return result;
 }
 
+/** Both ways of leaving a workspace end in the same place here. */
+export function setStartingOver(_value: boolean) {}
+
 export function finishWorkspaceReset() { if (guest && !account) void leaveWorkspace(); }

@@ -8,13 +8,17 @@ import { loadUpcomingSession } from '../journey/sharedUpcomingSessionStorage';
 import { useSharedRecordingLibrary } from './RecordingLibraryProvider';
 import { DemoTranscriptPicker } from './DemoTranscriptPicker';
 import { useRecordingAnnouncement } from './useRecordingAnnouncement';
+import { appNow } from '../demo/appClock';
+import { useDemoCycle } from '../demo/demoCycle';
+import { useDemoReset } from '../shell/useDemoReset';
 
 const consentLabel = 'Everyone agrees to be recorded';
 const consentError = 'Confirm that everyone agrees to be recorded.';
 
 export function RecordingConsentPrompt({ onDismiss, startWithSample = false }: { onDismiss?: () => void; startWithSample?: boolean }) {
   const library = useSharedRecordingLibrary();
-  const [openedAt] = useState(() => new Date());
+  const onDemoTime = Boolean(useDemoCycle()?.offset_seconds);
+  const [openedAt] = useState(appNow);
   const [appointmentStarting, setAppointmentStarting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [attempted, setAttempted] = useState(false);
@@ -93,6 +97,11 @@ export function RecordingConsentPrompt({ onDismiss, startWithSample = false }: {
     onSelect={testCase => void library.startDemoTranscript(testCase)} /> : null;
   if (showDemo && demoExpanded) return demoPicker;
 
+  if (onDemoTime) return <>
+    <DemoTimeNotice onDismiss={onDismiss} />
+    {demoPicker}
+  </>;
+
   const checkboxStyle = [
     styles.checkbox, (invalid || webFocused) && styles.checkboxFocused, invalid && styles.checkboxInvalid,
   ];
@@ -132,6 +141,23 @@ export function RecordingConsentPrompt({ onDismiss, startWithSample = false }: {
       </View>
     </View>
     {demoPicker}
+  </>;
+}
+
+/** A real session needs its real date, so it can't be recorded in a workspace whose time was moved. */
+function DemoTimeNotice({ onDismiss }: { onDismiss?: () => void }) {
+  const { confirmReset, resetting } = useDemoReset();
+  return <>
+    <View style={styles.message}>
+      <Text accessibilityRole="header" style={styles.title}>Start over to record your own session</Text>
+      <Text style={styles.copy}>This workspace is on demo time, so a real session would get the wrong date. Starting over opens a new one on today’s date.</Text>
+    </View>
+    <View style={styles.actions}>
+      {onDismiss ? <Button agent variant="tertiary" label="Not now" onPress={onDismiss} /> : null}
+      <View style={styles.primary}>
+        <Button agent label={resetting ? 'Starting over…' : 'Start over'} disabled={resetting} onPress={confirmReset} />
+      </View>
+    </View>
   </>;
 }
 

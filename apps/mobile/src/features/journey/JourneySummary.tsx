@@ -15,6 +15,7 @@ import { todoTitle } from '../actions/todoTypes';
 import {
   confirmActionReviews, getActionReviewConfirmation, isMissingRecordingForActionReview,
 } from '../actions/actionsApi';
+import { useDemoCycle } from '../demo/demoCycle';
 import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
 import { activityTitle, agreedRhythm } from '../actions/actionPresentation';
 import { initialMoodSchedule, initialSchedule, plannedFor, type ActionSchedule } from '../actions/actionSchedule';
@@ -22,6 +23,7 @@ import { measurementLabels } from '../actions/moodSetup';
 import { practiceTitle } from '../actions/practiceFlowDomain';
 import { suggestsSchedule } from '../actions/repeatSchedule';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
+import { MAYA } from '../recordings/demoTranscripts';
 import { recordingRecovery, retryProcessingLabel } from '../recordings/recordingRecovery';
 import { downloadSessionSummaryPdf, MoodiApiError } from '../recordings/recordingApi';
 import { currentReviewItems, currentSavedSummary } from '../recordings/sessionInsightsReviewTypes';
@@ -71,6 +73,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
 }) {
   const library = useSharedRecordingLibrary();
   useInspectorSource(recording, true);
+  const demoCycle = useDemoCycle();
   const insights = recording.sessionInsights;
   const { backendRecordingId: recordingId } = recording;
   const draftId = insights?.draft_id;
@@ -324,11 +327,12 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
       });
     };
     const onViewSource = () => setSourceId(selected.id);
+    const asksForReminder = recording.demoCase === MAYA && demoCycle?.reminders_available;
     if (selected.type === 'record_mood') return <RecordMoodSetupCard key={selected.id} {...setup}
-      candidate={selected} onSessionStateChange={updateStatus}
+      candidate={selected} onSessionStateChange={updateStatus} asksForReminder={asksForReminder}
       onViewSource={selected.source_ids.length ? onViewSource : undefined} />;
     if (selected.type === 'practise_relaxation_breathing') return <PracticeSetupCard key={selected.id} {...setup}
-      candidate={selected} onStatusChange={updateStatus} onViewSource={onViewSource} />;
+      candidate={selected} onStatusChange={updateStatus} onViewSource={onViewSource} asksForReminder={asksForReminder} />;
     if (selected.type === 'todo') return <TodoSetupCard key={`${draftId}:${selected.id}`} {...setup}
       candidate={selected} sessionDate={insights?.session_date} fictional={Boolean(recording.demoCase)}
       onStatusChange={updateStatus} onViewSource={onViewSource} />;

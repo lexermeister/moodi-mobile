@@ -11,6 +11,7 @@ import { latestMoodDraft } from './moodWizardDomain';
 import type { PracticeAction } from './practiceTypes';
 import type { useTodayMoodActions } from './TodayMoodActions';
 import { useMoodReminders } from './useMoodReminders';
+import { appNow } from '../demo/appClock';
 
 /** Today's rows, Moodi's suggestions and the tools menu all open a mood check-in here. */
 export function useMoodCheckInOpener(result: Pick<ReturnType<typeof useTodayMoodActions>, 'retry'>, refreshKey: number) {
@@ -51,7 +52,7 @@ export function useMoodCheckInOpener(result: Pick<ReturnType<typeof useTodayMood
 
 export function scheduledDay(schedule: ActionSchedule | null | undefined) {
   const zone = schedule?.time_zone;
-  return zone ? { local_date: dayInZone(new Date(), zone).key, time_zone: zone } : undefined;
+  return zone ? { local_date: dayInZone(appNow(), zone).key, time_zone: zone } : undefined;
 }
 
 export function useScheduledCheckInOpeners() {

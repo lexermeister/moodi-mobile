@@ -9,6 +9,7 @@ import {
 } from './browserRecordingDatabase';
 import { browserAudioExtension } from './browserRecordingFormat';
 import { SavedAudioUnavailableError } from './audioUploadError';
+import { appNow } from '../demo/appClock';
 
 export type { RecordingMetadata, RecordingFailedStage, RecordingProcessingStatus } from './recordingMetadata';
 
@@ -100,7 +101,7 @@ export async function persistFinalizedRecording({ sourceUri, createdAt, duration
 
 export async function persistDemoRecording(testCase: DemoTranscriptCase): Promise<RecordingMetadata> {
   if (isPrivateSession()) throw new Error('Sample transcripts are available in the demo.');
-  const recording = createDemoRecording(testCase, crypto.randomUUID(), new Date());
+  const recording = createDemoRecording(testCase, crypto.randomUUID(), appNow());
   await saveBrowserRecording(recording, null);
   return recording;
 }

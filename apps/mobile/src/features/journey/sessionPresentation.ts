@@ -4,6 +4,7 @@ import type { listActions } from '../actions/actionsApi';
 import type { JourneyActionEntry } from './completedActionTimeline';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
 import { writtenThatDay } from './journeyNotes.ts';
+import { appNow } from '../demo/appClock.ts';
 
 // Bound the excerpt for screen readers too. The row fits it to one line at the available width.
 const previewLength = 42;
@@ -22,7 +23,7 @@ export function journalPreview(item: JourneyActionEntry, title: string): string 
       const summary = ai_summary?.status === 'ready' ? distinct(ai_summary.text) : null;
       const useful = summary && normalize(summary) !== `mood ${values.mood_value}/10` ? summary : null;
       text = useful && [...useful].length <= previewLength ? useful : distinct(values.session_note) || useful ||
-        otherMeasures(values).join(' · ') || null;
+        distinct(values.context) || otherMeasures(values).join(' · ') || null;
       break;
     }
     case 'practice':
@@ -55,7 +56,7 @@ function actionTimestamp(item: JourneyActionEntry) {
   const year = captured ? date.getUTCFullYear() : date.getFullYear();
   const day = date.toLocaleDateString(undefined, {
     month: 'short', day: 'numeric', timeZone,
-    ...(year !== new Date().getFullYear() ? { year: 'numeric' } : {}),
+    ...(year !== appNow().getFullYear() ? { year: 'numeric' } : {}),
   });
   return { day, date, timeZone };
 }
@@ -78,7 +79,7 @@ export function sessionDate(recording: RecordingMetadata) {
 export function sessionDateLabel(date: Date) {
   return date.toLocaleDateString(undefined, {
     weekday: 'short', month: 'short', day: 'numeric',
-    ...(date.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}),
+    ...(date.getFullYear() !== appNow().getFullYear() ? { year: 'numeric' } : {}),
   });
 }
 export function activeSessionActionCounts(

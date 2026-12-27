@@ -20,9 +20,11 @@ type Panel = 'date' | 'time' | 'end' | 'alert' | 'zone';
 const REQUIRED = 'Required';
 
 export function ActionScheduleCard({ value, kind, timeRequired = false, disabled = false, alertsAvailable = true,
-  legacyDetail, onChange, footer }: {
+  legacyDetail, demoReminder = false, onChange, footer }: {
   value: ActionSchedule; kind: ScheduleKind; timeRequired?: boolean; disabled?: boolean; alertsAvailable?: boolean;
-  legacyDetail?: string; onChange: (value: ActionSchedule) => void; footer?: ReactNode;
+  legacyDetail?: string;
+  /** The demo chose this reminder, not the summary or the person, so the card says so. */
+  demoReminder?: boolean; onChange: (value: ActionSchedule) => void; footer?: ReactNode;
 }) {
   const [panel, setPanel] = useState<Panel>();
   const issue = scheduleProblem(value, kind);
@@ -113,6 +115,8 @@ export function ActionScheduleCard({ value, kind, timeRequired = false, disabled
         <Text style={typography.caption}>{custom.time_zone}</Text>
       </> : null}
     </>)}
+    {demoReminder && value.alert === 'at'
+      ? <Text style={[typography.caption, styles.demoNote]}>The demo turned this reminder on. You can change it.</Text> : null}
     {row('zone', 'Advanced', panel === 'zone' ? '' : 'Timezone', <>
       <Text style={styles.label}>Timezone</Text>
       <TextInput accessibilityLabel="Timezone" value={value.time_zone} editable={!disabled}
@@ -132,6 +136,7 @@ const styles = StyleSheet.create({
   row: { minHeight: theme.control.target, paddingHorizontal: theme.spacing.compact, paddingVertical: theme.spacing.small,
     flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
   repeat: { paddingHorizontal: theme.spacing.compact },
+  demoNote: { paddingHorizontal: theme.spacing.compact, paddingBottom: theme.spacing.small },
   label: { ...theme.type.label, color: theme.colors.ink, flexShrink: 1 },
   value: { ...theme.type.secondary, color: theme.colors.muted, flex: 1, flexShrink: 1, textAlign: 'right' },
   required: { color: theme.colors.accent },

@@ -15,6 +15,7 @@ import type { BreathingGuide } from './BreatheWithMoodi';
 import { isBreathing, newPracticeData, PracticeAttemptWriter, parsePracticeMinutes, practiceDraftLabel, practiceEntryTitle, practiceTitle, timerSeconds, practiceLogTime } from './practiceFlowDomain';
 import type { PracticeAction, PracticeAttempt, PracticeAttemptData, PracticeStep } from './practiceTypes';
 import { PracticeAttemptDetail } from '../journey/PracticeAttemptDetail';
+import { appNow } from '../demo/appClock';
 
 export type PracticeFlowStep = 'agreement' | PracticeStep;
 export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, onClose, onSaved, onStepChange, onBreathe }: {
@@ -273,7 +274,7 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
         </> : null}
         {step === 'review' ? <>
           <Text style={practiceStyles.body}>{action.settings.technique ?? action.settings.exact_task}</Text>
-          <PracticeSummary data={data} loggedAt={attempt?.status === 'confirmed' ? practiceLogTime(attempt) : new Date().toISOString()} />
+          <PracticeSummary data={data} loggedAt={attempt?.status === 'confirmed' ? practiceLogTime(attempt) : appNow().toISOString()} />
         </> : null}
       </> : <Button agent label="Retry loading practice" onPress={() => { setLoading(true); setError(null); setRetry(value => value + 1); }} />}
       {error ? <Text accessibilityRole="alert" style={practiceStyles.error}>{error}</Text> : null}

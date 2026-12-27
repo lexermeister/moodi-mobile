@@ -1,5 +1,6 @@
 import type { RatingAction, RatingEntry } from './actionTypes';
 import { dayKeyAtCapturedOffset } from './ratingDomain';
+import { appNow } from '../demo/appClock.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -7,7 +8,7 @@ function dateKeyToTimestamp(dateKey: string) {
   return Date.parse(`${dateKey}T00:00:00.000Z`);
 }
 
-export function currentDayKey(now = new Date()) {
+export function currentDayKey(now = appNow()) {
   return dayKeyAtCapturedOffset(now.toISOString(), -now.getTimezoneOffset());
 }
 

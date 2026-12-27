@@ -1,0 +1,89 @@
+/* Amber marks what belongs to the demo and not to Moodi. */
+.moodi-demo {
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 0 250px;
+  flex-direction: column;
+  gap: 10px;
+  order: -1;
+  margin: auto 0;
+  padding: 14px 18px 8px;
+  border: 1px solid #ecd9a8;
+  border-top: 5px solid #ffda87;
+  border-radius: 18px;
+  background: #fffdf7;
+  color: #232129;
+  font: 14px/20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+@media (min-width: 1180px) {
+  .moodi-browser-canvas:has(> .moodi-demo) { gap: 24px; justify-content: center; }
+  .moodi-browser-canvas:has(> .moodi-demo) > .moodi-phone-stage { margin: auto 0; }
+  /* As wide as the panel, so the phone stays centered under the dialogs, which center on the window. */
+  .moodi-browser-canvas:has(> .moodi-demo):not(:has(> .moodi-inspector))::after { flex: 0 0 250px; content: ''; }
+}
+
+/* In a window that just got smaller, never squeeze the phone while the panel moves into it. */
+@media (max-width: 1179px) {
+  .moodi-browser-canvas > .moodi-demo { display: none; }
+}
+
+.moodi-demo-over {
+  position: absolute;
+  z-index: 9;
+  top: calc(env(safe-area-inset-top, 0px) + 56px);
+  left: 12px;
+  right: 12px;
+  max-width: 360px;
+  max-height: calc(100% - 72px);
+  margin: 0 auto;
+  overflow-y: auto;
+  box-shadow: 0 10px 32px #23212933;
+}
+
+.moodi-demo header, .moodi-demo footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.moodi-demo h2 { margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; }
+.moodi-demo p { margin: 0; }
+.moodi-demo-time { display: flex; flex-direction: column; }
+.moodi-demo-time span, .moodi-demo footer { color: #666271; font-size: 13px; line-height: 18px; }
+.moodi-demo-time strong { font-size: 16px; line-height: 22px; font-weight: 600; }
+.moodi-demo footer { border-top: 1px solid #f0e6cc; padding-top: 4px; }
+.moodi-demo-result { color: #666271; }
+.moodi-demo-error { color: #a33747; }
+.moodi-demo-result:empty { display: none; }
+
+.moodi-demo button { cursor: pointer; font: inherit; }
+.moodi-demo-button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #d9bd77;
+  border-radius: 14px;
+  background: #fff;
+  color: #232129;
+}
+.moodi-demo .moodi-demo-button { font-size: 15px; font-weight: 600; }
+.moodi-demo-main { background: #ffda87; border-color: #ffda87; }
+.moodi-demo-link { flex: 0 0 auto; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: #232129; }
+.moodi-demo .moodi-demo-link { font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.moodi-demo button:disabled { opacity: .5; cursor: default; }
+.moodi-demo button:focus-visible, .moodi-demo-toggle:focus-visible { outline: 2px solid #232129; outline-offset: 2px; }
+
+/* A small label with a full-size target around it. */
+.moodi-demo-toggle {
+  display: flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.moodi-demo-toggle span {
+  padding: 3px 10px;
+  border-radius: 100px;
+  background: #ffda87;
+  color: #232129;
+  font: 600 13px/18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  white-space: nowrap;
+}

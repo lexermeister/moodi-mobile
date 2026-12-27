@@ -9,6 +9,7 @@ import { reminderDeviceZone, validReminderZone } from '../reminders/actionRemind
 import type { RecurringReminderRule } from '../reminders/reminderTypes';
 import { repeatDays, repeatLabel, suggestedPlan, type SuggestedSchedule, type Weekday } from './repeatSchedule';
 import { formatClockTime } from './scheduleFormatting';
+import { appNow } from '../demo/appClock';
 
 type Action = TodoAction | RatingAction | ActivityAction | PracticeAction;
 
@@ -83,6 +84,14 @@ export function needsTime(candidate: Agreed) {
 
 export function initialSchedule(candidate: Agreed, dates?: { sessionDate?: string | null; fictional?: boolean }) {
   return suggestedPlan(candidate.suggested_schedule, newSchedule()) ?? scheduleFromWording(candidate, dates);
+}
+
+/**
+ * Maya asks to be reminded of both actions she names a time for. A summary has no place for that request yet, so her
+ * sample starts with it switched on. It stays a choice on the card, reviewed like the rest of the schedule.
+ */
+export function withAskedReminder(schedule: ActionSchedule, asked = false): ActionSchedule {
+  return asked && schedule.date && schedule.time ? { ...schedule, alert: 'at' } : schedule;
 }
 
 /** For summaries made before the AI suggested schedules, match a few exact phrases. */
@@ -174,7 +183,7 @@ export function schedulePayload(schedule: ActionSchedule): ActionSchedule {
 
 export function scheduleDateLabel(date: string) {
   return new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric',
-    ...(localCalendarDate(date).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
+    ...(localCalendarDate(date).getFullYear() === appNow().getFullYear() ? {} : { year: 'numeric' }),
   }).format(localCalendarDate(date));
 }
 

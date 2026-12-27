@@ -98,6 +98,29 @@ test('guest session uses only the established cookie and workspace header, never
   assert.equal(guest.workspaceStorageKey('moodi.recordings'), 'moodi.recordings.guest-one');
 });
 
+test('starting over ends on Home, even when another request hears about the change first', async () => {
+  const entry = await import('../src/features/demo/workspaceSession.ts?reset');
+  const saved = new Map();
+  const visits = [];
+  globalThis.localStorage = { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value), removeItem: key => saved.delete(key) };
+  globalThis.window = { location: { reload: () => visits.push('reload'), replace: path => visits.push(path) } };
+  globalThis.fetch = async (path, options) => path === '/api/demo/session'
+    ? options?.method === 'POST' ? Response.json({ workspace_id: 'before' }) : new Response(null, { status: 204 })
+    : new Response(null, { status: 409, headers: { 'X-Moodi-Workspace-Changed': '1' } });
+  await entry.openWorkspaceSession();
+
+  entry.setStartingOver(true);
+  await assert.rejects(entry.moodiFetch('/api/demo/cycle'), /workspace changed/);
+  assert.deepEqual(visits, []);
+  entry.finishWorkspaceReset();
+  assert.deepEqual(visits, ['/moodi']);
+
+  // If it could not start over, the next change reopens the page as before.
+  entry.setStartingOver(false);
+  await assert.rejects(entry.moodiFetch('/api/demo/cycle'), /workspace changed/);
+  assert.deepEqual(visits, ['/moodi', 'reload']);
+});
+
 test('denied tab storage never blocks the welcome screen or sign-out', async () => {
   const entry = await import('../src/features/demo/workspaceSession.ts?blocked');
   Object.defineProperty(globalThis, 'sessionStorage', {

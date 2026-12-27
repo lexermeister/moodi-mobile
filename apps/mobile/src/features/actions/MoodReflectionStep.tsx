@@ -3,6 +3,7 @@ import { Button } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { appNow } from '../demo/appClock';
 import { prepareMoodReflection } from './actionsApi';
 import type { RatingEntryValues } from './actionTypes';
 import { formatMoodOpening } from './moodPreparationDomain';
@@ -14,7 +15,7 @@ function ReflectionWait({ startedAt, saving }: { startedAt?: string; saving: boo
   const [showDots, setShowDots] = useState(false);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
-    const elapsed = startedAt ? Math.max(0, Date.now() - Date.parse(startedAt)) : 0;
+    const elapsed = startedAt ? Math.max(0, appNow().getTime() - Date.parse(startedAt)) : 0;
     const dots = setTimeout(() => setShowDots(true), Math.max(0, 400 - elapsed));
     const longer = setTimeout(() => setSlow(true), Math.max(0, 6000 - elapsed));
     return () => { clearTimeout(dots); clearTimeout(longer); };
