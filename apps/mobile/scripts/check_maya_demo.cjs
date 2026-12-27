@@ -219,7 +219,7 @@ async function planOnHome(app) {
   const rows = await homeRows(app);
   assert.equal(rows.length, 3, rows.join('\n'));
   assert.equal(rows[0], 'Record mood. Check in with your mood');
-  assert.match(rows[1], /^Practice breathing\. 5 min · 9:30\sPM$/);
+  assert.match(rows[1], /^Practice breathing\. 9:30\sPM · 5\smin$/);
   assert.match(rows[2], new RegExp(`^Ask which deadline comes first\\. Later\\. .*${monthDay(todoDay)}`));
   assert.equal(await page.getByText('You’re all caught up.').count(), 0);
   await app.shot('home-after-review');
@@ -229,7 +229,7 @@ async function planOnHome(app) {
   await suggestions.getByRole('button', { name: /^Record my mood/ }).waitFor();
   const suggested = await suggestions.getByRole('button').evaluateAll(nodes => nodes.map(node => node.ariaLabel));
   const time = minutesNow();
-  assert.match(suggested[0], time < 21 * 60 ? /^Record my mood, 9:00\sPM$/ : /^Record my mood$/);
+  assert.match(suggested[0], time < 21 * 60 ? /^Record my mood, 9\sPM$/ : /^Record my mood$/);
   assert.match(suggested[1], time < 21 * 60 + 30 ? /^Do my breathing practice, 9:30\sPM$/ : /^Do my breathing practice$/);
   assert.equal(suggested.some(label => /deadline/.test(label)), false, suggested.join());
   await app.shot('moodi-after-review');
@@ -261,7 +261,7 @@ async function openLaterMood(app) {
   const [before, calls] = [(await records(app)).ids, app.calls.length];
   await row.click();
   await page.getByText('Next occurrence', { exact: true }).waitFor();
-  await page.getByText(`${next} · 9:00 PM`, { exact: true }).last().waitFor();
+  await page.getByText(`${next} · 9 PM`, { exact: true }).last().waitFor();
   await page.getByRole('heading', { name: 'Record mood', exact: true }).waitFor();
   assert.equal(await page.getByLabel('Scheduled date', { exact: true }).count(), 0, 'Future action opens an overview, not the editor');
   assert.equal(await button('Edit schedule').count(), 1);
@@ -346,7 +346,8 @@ async function shareReport(app, confirm = 'Confirm and create link') {
 
 /** Opens a report link in a browser of its own, and checks that it holds what the app shows and nothing more. */
 async function readReport(app, link) {
-  const context = await app.context.browser().newContext({ viewport: { width: 900, height: 1100 }, locale: 'en-US',
+  const width = Math.min(900, app.page.viewportSize().width);
+  const context = await app.context.browser().newContext({ viewport: { width, height: 1100 }, locale: 'en-US',
     timezoneId: zone, serviceWorkers: 'block' });
   const report = await context.newPage();
   report.setDefaultTimeout(9000);
@@ -357,13 +358,36 @@ async function readReport(app, link) {
   }
   const { period_start, period_end, facts, sections, ...rest } = await answer.json();
   assert.deepEqual(rest, { note: null, simulated: true });
-  await report.getByText('Demo report from a fictional session.', { exact: false }).waitFor();
+  await report.getByText('“You” refers to the patient.', { exact: true }).waitFor();
+  assert.equal(await report.getByText(/Demo report from a fictional session/).count(), 0);
+  for (const shown of [app.page, report]) {
+    assert.equal(await shown.getByText(/is the day of this report|First-day ratings were entered after|Gaps show days without a saved rating/).count(), 0);
+    const row = shown.getByLabel('Recorded outcomes for Practice breathing', { exact: true });
+    const heading = row.getByText('Practice breathing', { exact: true });
+    const completed = row.getByText('Completed · 2', { exact: true });
+    if (await heading.count() && await completed.count()) {
+      const nameBox = await heading.boundingBox();
+      const pillBox = await completed.boundingBox();
+      assert.ok(nameBox && pillBox && pillBox.x >= nameBox.x + nameBox.width - 2, 'Action status is on the right: ' + JSON.stringify({ nameBox, pillBox, url: shown.url() }));
+    }
+    assert.ok(await shown.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'Report fits viewport');
+  }
   const { brief } = app;
   assert.deepEqual([period_start, period_end, { ...facts, time_zone: zone }], [brief.period_start, brief.period_end, brief.facts]);
   assert.doesNotMatch(JSON.stringify(facts), new RegExp(zone), 'The presenter’s own time zone is not shown, so it is not sent');
   // Both pages show the same points, word for word.
-  for (const point of sections.flatMap(section => section.points)) {
+  for (const point of sections.flatMap(section => section.points).filter(text => text !== 'There isn’t enough information to summarize mood for this period.')) {
     for (const shown of [app.page, report]) assert.ok(await shown.getByText(point, { exact: true }).count(), point);
+  }
+  const labels = ['Where we left off', 'What has been done', 'Key insights', 'Further discussion needed'];
+  for (const shown of [app.page, report]) {
+    const order = await shown.getByRole('heading').evaluateAll((nodes, expected) => nodes.map(node => node.textContent)
+      .filter(text => expected.includes(text)), labels);
+    assert.deepEqual(order, labels);
+  }
+  const details = report.getByLabel('Recorded outcomes for Ask which deadline comes first');
+  if (await details.count()) {
+    assert.equal(await details.locator('..').getAttribute('open'), null, 'Shared action detail starts folded');
   }
   assert.equal(await report.getByRole('textbox').count(), 0);
   return { context, report, sections, words: await answer.text() + await report.locator('body').innerText() };
@@ -403,7 +427,7 @@ const scheduleFlow = (name, size) => async browser => {
     await future.waitFor();
     assert.equal((await records(app)).moods.length, 0);
     await future.click();
-    await page.getByText(`${short(1)} · 9:00 PM`, { exact: true }).last().waitFor();
+    await page.getByText(`${short(1)} · 9 PM`, { exact: true }).last().waitFor();
     await button('Edit schedule').click();
     assert.equal(await button('Advanced').count(), 0, 'Technical timezone configuration is not exposed');
     assert.equal(await page.getByLabel('Timezone', { exact: true }).count(), 0);
@@ -521,7 +545,14 @@ const flows = {
     const review = await page.evaluate(() => navigator.clipboard.readText());
     assert.match(review, /\/therapist-review#[\w-]{43}$/);
     const therapist = await context.newPage();
+    const shared = [];
+    therapist.on('response', async response => { if (response.url().endsWith('/therapist-review/snapshot')) shared.push(await response.text()); });
     await therapist.goto(review);
+    await therapist.getByRole('button', { name: 'Approve', exact: true }).waitFor();
+    // The approved words may name the day. The patient's own question about it stays with the patient.
+    await therapist.getByText(/^Meet \w+, \w+ \d+, \d{4}, at 4 p\.m\.$/).waitFor();
+    assert.equal(await therapist.getByText(/^(Next session|Confirm|Adjust|Dismiss|Agreed in this session|Saved in Journey)$/).count(), 0);
+    assert.ok(shared.length && !/next_session|source_excerpt/.test(shared.join()), 'The link carries no appointment data');
     await therapist.getByRole('button', { name: 'Approve', exact: true }).click();
     if (shots) await therapist.screenshot({ path: `${shots}/story-therapist-approves.png` });
     await therapist.getByRole('button', { name: 'Confirm approve' }).click();
@@ -563,17 +594,25 @@ const flows = {
     await share.waitFor();
     const scores = saved.moods.map(entry => entry.values.mood_value);
     await page.getByText(`${7 - first} of 8 days recorded`).waitFor();
-    await page.getByText(`${day(7, { month: 'short', day: 'numeric' })} is the day of this report. It has no rating.`).waitFor();
-    await page.getByRole('heading', { name: 'Practice breathing', exact: true }).waitFor();
+    assert.equal(await page.getByText(/is the day of this report/).count(), 0);
+    await page.getByText('Practice breathing', { exact: true }).last().waitFor();
     const points = app.brief.sections.find(section => section.key === 'carry_forward').bullets;
-    assert.equal(points.length, 3, 'Each point comes from its own records');
+    assert.equal(points.length, 2, 'Distinct meaningful topics, not overlapping questions');
     await app.panel.getByText(/The rest of this week is simulated\./).waitFor();
     await page.getByText(`Range ${Math.min(...scores)}–${Math.max(...scores)} / 10`).waitFor();
     await page.getByText('Completed · 2', { exact: true }).waitFor();
     await page.getByText('Stopped early · 1', { exact: true }).waitFor();
-    await page.getByText('Sent one question, no apology. The report comes first and the slides can wait.').waitFor();
+    const rawOutcome = 'Sent one question, no apology. The report comes first and the slides can wait.';
+    assert.equal(await page.getByText(rawOutcome, { exact: true }).count(), 0, 'Completed action details start folded');
+    await page.getByText('You asked your manager which deadline comes first. You reported that the report comes first and the slides can wait.', { exact: true }).waitFor();
+    const detail = button('Recorded outcomes for Ask which deadline comes first');
+    await detail.click();
+    await page.getByText(rawOutcome, { exact: true }).waitFor();
+    await app.shot('brief-action-expanded');
+    await detail.click();
+    assert.equal(await page.getByText(rawOutcome, { exact: true }).count(), 0);
     // True of the presenter's own check-in, which came after the session began.
-    assert.equal(await page.getByText(/First-day ratings were entered after/).count(), first ? 0 : 1);
+    assert.equal(await page.getByText(/First-day ratings were entered after/).count(), 0);
     await app.shot('brief');
     await share.scrollIntoViewIfNeeded();
     await app.shot('brief-end');
@@ -582,9 +621,11 @@ const flows = {
     // The therapist's own browser: the same report, read only.
     const { context: reader, report, words } = await readReport(app, link);
     assert.match(words, new RegExp(`${7 - first} of 8 days`));
-    assert.match(words, /is the day of this report\. It has no rating\./);
+    assert.doesNotMatch(words, /is the day of this report\. It has no rating\./);
     assert.match(words, /Practice breathing/);
-    assert.match(words, /What was different about the easier days\?/);
+    assert.match(words, /What helped you switch off/);
+    assert.doesNotMatch(words, /What was different about the easier days\?/);
+    assert.doesNotMatch(words, /You wrote “Lunch outside helped”/);
     if (shots) await report.screenshot({ path: `${shots}/story-therapist-report.png`, fullPage: true });
     await share.click();
     await button('Link options').click();
@@ -608,7 +649,8 @@ const flows = {
     await button('Ask Moodi').click();
     const input = page.getByRole('textbox', { name: 'Message Moodi' });
     const ask = async message => {
-      const answered = page.waitForResponse(response => /\/api\/wave\/[^/]+$/.test(new URL(response.url()).pathname));
+      // The inspector reads the same address while the reply is being written.
+      const answered = page.waitForResponse(response => response.request().method() === 'POST' && /\/api\/wave\/[^/]+$/.test(new URL(response.url()).pathname));
       await input.fill(message);
       await input.press('Enter');
       return (await answered).json();
@@ -670,7 +712,8 @@ const flows = {
     await logMood(app, { said: 'My mood is 7 out of 10 today', score: 7, note: own });
     await simulate(app);
     await control('Prepare for the session').click();
-    await page.getByText(new RegExp(`You wrote “${own}”`)).waitFor();
+    const paraphrased = "You went cycling along the canal and called a relative.";
+    await page.getByText(new RegExp(paraphrased)).waitFor();
     await button('Share with therapist').waitFor();
     assert.equal(await sample.count(), 0, 'Their own report is the one to share');
     const mood = app.brief.facts.metrics.find(metric => metric.metric === 'mood');
@@ -685,15 +728,15 @@ const flows = {
     await app.shot('own-report');
     const link = await shareReport(app);
     const sent = await readReport(app, link);
-    assert.ok(sent.words.includes(own) && !sent.words.includes(kept));
+    assert.ok(sent.words.includes(paraphrased) && !sent.words.includes(own) && !sent.words.includes(kept));
     if (shots) await sent.report.screenshot({ path: `${shots}/own-therapist-report.png`, fullPage: true });
     await sent.context.close();
 
     // Editing the report leaves the link on the earlier version, so the app says so and replaces it.
     await button('Edit summary').click();
-    await page.getByLabel('What to discuss, point 3', { exact: true }).fill(question);
+    await page.getByLabel('Further discussion needed, point 2', { exact: true }).fill(question);
     await button('Save changes').click();
-    await page.getByLabel('What to discuss, point 3', { exact: true }).waitFor({ state: 'detached' });
+    await page.getByLabel('Further discussion needed, point 2', { exact: true }).waitFor({ state: 'detached' });
     await page.getByText(question, { exact: true }).waitFor();
     await button('Share with therapist').click();
     await page.getByText('Your active link shows an earlier version of this report.', { exact: true }).waitFor();
@@ -704,7 +747,7 @@ const flows = {
     assert.equal(old.unavailable, true, 'Only the latest link opens');
     await old.context.close();
     const now = await readReport(app, replaced);
-    assert.ok(now.words.includes(question) && now.words.includes(own) && !now.words.includes('easier days'));
+    assert.ok(now.words.includes(question) && now.words.includes(paraphrased) && !now.words.includes(own));
     await now.context.close();
 
     // The canned sample never stands in for this report: not before the demo's stage is known, and not when a check fails.
@@ -828,9 +871,12 @@ const flows = {
     await control('Prepare for the session').click();
     await button('Share with therapist').waitFor();
     await app.shot('brief');
+    await page.getByText('Agreed actions', { exact: true }).scrollIntoViewIfNeeded();
+    await app.shot('brief-actions');
     await button('Share with therapist').scrollIntoViewIfNeeded();
     await app.shot('brief-end');
-    const { context: reader } = await readReport(app, await shareReport(app));
+    const { context: reader, report } = await readReport(app, await shareReport(app));
+    if (shots) await report.screenshot({ path: `${shots}/shared-${page.viewportSize().width}.png`, fullPage: true });
     await reader.close();
     return app;
   },
@@ -856,7 +902,11 @@ const flows = {
     await app.control('Prepare for the session').click();
     await app.button('Share with therapist').scrollIntoViewIfNeeded();
     await app.fits('report');
-    const { context: reader } = await readReport(app, await shareReport(app));
+    await app.shot('brief-end');
+    await app.page.getByText('Agreed actions', { exact: true }).scrollIntoViewIfNeeded();
+    await app.shot('brief-actions');
+    const { context: reader, report } = await readReport(app, await shareReport(app));
+    if (shots) await report.screenshot({ path: `${shots}/shared-320.png`, fullPage: true });
     await reader.close();
     return app;
   },
@@ -871,7 +921,7 @@ const flows = {
     await page.clock.setFixedTime(new Date(await atHour(9)));
     await button('Done').click();
     await button('Ask Moodi').click();
-    await button(/^Record my mood, 9:00\sPM$/).waitFor();
+    await button(/^Record my mood, 9\sPM$/).waitFor();
     const earlyPractice = button(/^Do my breathing practice, 9:30\sPM$/);
     await earlyPractice.waitFor();
     assert.equal(await button(/^Log.*deadline/i).count(), 0);
@@ -1049,7 +1099,7 @@ const flows = {
     await app.shot('saved-mood-moved');
     await button('Session Summary').click();
     const row = button('Review Record mood');
-    await row.getByText(/8:30\sPM · Daily/).waitFor();
+    await row.getByText(/^Daily · 8:30\sPM$/).waitFor();
     await row.getByText('Added · Edit').waitFor();
     await app.shot('plan-after-edit');
     const [after, ...more] = await moods();
@@ -1075,7 +1125,7 @@ const flows = {
       await page.unroute(resolution, answer);
     }
     await page.reload();
-    await row.getByText(/8:30\sPM · Daily/).waitFor();
+    await row.getByText(/^Daily · 8:30\sPM$/).waitFor();
     await noDemoSection();
     // The real scheduler follows the new time.
     await button('Back to Moodi').click();
@@ -1083,6 +1133,186 @@ const flows = {
     await app.controls();
     await app.panel.getByText(first || minutesNow() < 20 * 60 + 30
       ? `Next: Mood check-in, ${short(first)}, 8:30 PM` : `Next: Breathing, ${short(0)}, 9:30 PM`).waitFor();
+    return app;
+  },
+
+  // The next session they agreed waits at the end of the summary. Only a tap saves it, in the place Journey reads.
+  async appointment(browser) {
+    const agreed = { date: new Date(Date.parse(today + 'T12:00:00Z') + 7 * 86_400_000).toISOString().slice(0, 10), time: '16:00' };
+    const when = offset => day(offset, { weekday: 'short', month: 'short', day: 'numeric',
+      ...day(offset, { year: 'numeric' }) === day(0, { year: 'numeric' }) ? {} : { year: 'numeric' } });
+    const label = `${when(7)} · 4:00 PM`;
+    async function summary(width, height) {
+      const app = await open(browser, `appointment-${width}`, { width, height });
+      await loadSession(app);
+      await app.button('Review summary draft').click();
+      await app.page.getByRole('heading', { name: 'Session Summary' }).waitFor();
+      const title = app.page.getByRole('heading', { name: 'Next session', exact: true });
+      return Object.assign(app, { title, saved: async () => (await app.api('/reminders/session/settings')).appointment,
+        put: data => app.request('PUT', '/api/reminders/session/appointment', { ...data, time_zone: zone }),
+        shows: value => app.page.waitForFunction(text => document.body.innerText.replace(/\s/g, ' ').includes(text), value) });
+    }
+    async function journey(app, value) {
+      await app.page.goto(origin + '/journey');
+      await app.button(/^Next session, .*Prepare for session$/).waitFor();
+      await app.shows(value);
+      await app.shot('journey');
+    }
+
+    // Confirm on the smallest screen. Looking at the card saves nothing.
+    const app = await summary(320, 640);
+    const { page, button, title, saved, shows } = app;
+    await title.waitFor();
+    await shows(label);
+    await app.fits('next session'); await title.scrollIntoViewIfNeeded();
+    await page.mouse.wheel(0, 2000);
+    await app.shot('offer');
+    assert.equal((await saved()) ?? null, null, 'Nothing is saved by itself');
+    const place = await page.evaluate(() => [...document.querySelectorAll('[role=heading]')].map(node => node.textContent));
+    assert.ok(place.indexOf('Next session') > place.findIndex(name => name.startsWith('Action plan')), place.join());
+    const calls = app.calls.length;
+    await button(/^Confirm .*4:00\sPM$/).click();
+    await shows('Saved in Journey');
+    await app.shot('saved');
+    const { date, time, time_zone } = await saved();
+    assert.deepEqual({ date, time, time_zone }, { ...agreed, time_zone: zone });
+    assert.deepEqual(app.calls.slice(calls).map(call => call.replace(/recordings\/[^/]+/, 'recordings/id')),
+      ['PUT /api/reminders/session/appointment', 'PUT /api/recordings/id/next-session']);
+    const summaryUrl = page.url();
+    await journey(app, label);
+    await page.goto(summaryUrl);
+    await page.getByRole('heading', { name: 'Session Summary' }).waitFor();
+    await page.waitForLoadState('networkidle');
+    assert.equal(await title.count(), 0, 'It asks once');
+
+    // An appointment made elsewhere is named and stays until Replace. One made meanwhile is caught.
+    const other = await summary(390, 844);
+    await other.title.waitFor();
+    assert.ok((await other.put({ date: agreed.date, time: '10:00' })).ok());
+    const before = other.calls.length;
+    await other.button(/^Confirm .*4:00\sPM$/).click();
+    await other.shows('This changed. Check it and try again.');
+    await other.shows(`Journey has ${when(7)} · 10:00 AM.`);
+    assert.equal((await other.saved()).time, '10:00', 'The other appointment is still there');
+    assert.deepEqual(other.calls.slice(before), []);
+    await other.page.mouse.wheel(0, 2000);
+    await other.shot('replace');
+    await other.button(/^Replace with .*4:00\sPM$/).click();
+    await other.shows('Saved in Journey');
+    assert.equal((await other.saved()).time, '16:00');
+    // Change it right there, in the editor Journey uses.
+    await other.button('Change next session').click();
+    await other.page.locator('input[type=time]').last().waitFor();
+    await other.shot('change');
+    await other.page.locator('input[type=time]').last().fill('16:30');
+    await other.button('Save').click();
+    await other.shows(`${when(7)} · 4:30 PM`);
+    await journey(other, `${when(7)} · 4:30 PM`);
+    await other.context.close();
+
+    // Another tab changes the appointment at the worst moments. It is never overwritten, and the card shows it.
+    const race = await summary(390, 844);
+    const clock = race.page.locator('input[type=time]').last();
+    const elsewhere = async (hour, act) => {
+      assert.ok((await race.put({ date: agreed.date, time: `${hour}:00` })).ok());
+      const from = race.calls.length;
+      await act();
+      await race.shows('This changed. Check it and try again.');
+      await race.shows(`${when(7)} · ${Number(hour)}:00 AM`);
+      await clock.waitFor({ state: 'detached' });
+      assert.equal((await race.saved()).time, `${hour}:00`, 'The other tab’s appointment is still there');
+      return race.calls.slice(from);
+    };
+    await race.title.waitFor();
+    // While the editor is open, before anything was saved here.
+    await race.button('Adjust next session').click();
+    await clock.fill('17:00');
+    assert.deepEqual(await elsewhere('09', () => race.button('Save').click()), []);
+    await race.button(/^Replace with .*4:00\sPM$/).waitFor();
+    await race.page.mouse.wheel(0, 2000);
+    await race.shot('changed-while-editing');
+    // Between the last look and the save itself, only the server can tell.
+    const save = /\/api\/reminders\/session\/appointment$/;
+    await race.page.route(save, async route => {
+      assert.ok((await race.put({ date: agreed.date, time: '10:00' })).ok());
+      await route.continue();
+    }, { times: 1 });
+    await race.button(/^Replace with .*4:00\sPM$/).click();
+    await race.shows(`Journey has ${when(7)} · 10:00 AM.`);
+    await race.shows('This changed. Check it and try again.');
+    assert.equal((await race.saved()).time, '10:00', 'The server refused the late save');
+    await race.button(/^Replace with .*4:00\sPM$/).click();
+    await race.shows('Saved in Journey');
+    // After it was saved here, both before the editor opens and while it is open.
+    assert.deepEqual(await elsewhere('08', () => race.button('Change next session').click()), []);
+    await race.button('Change next session').click();
+    await clock.fill('17:00');
+    assert.deepEqual(await elsewhere('11', () => race.button('Save').click()), []);
+    await race.button('Change next session').click();
+    await clock.fill('17:00');
+    await race.button('Save').click();
+    await race.shows(`${when(7)} · 5:00 PM`);
+    assert.equal((await race.saved()).time, '17:00', 'Once the newer value was seen, it can be changed');
+    await race.context.close();
+
+    // Dismiss saves no appointment and is remembered.
+    const no = await summary(390, 844);
+    await no.title.waitFor();
+    await no.page.mouse.wheel(0, 2000);
+    await no.shot('offer');
+    const path = /\/recordings\/[^/]+\/next-session$/;
+    // The summary was rewritten in another tab, so this card no longer speaks for it.
+    await no.page.route(path, async route => {
+      const response = await route.fetch();
+      return route.fulfill({ response, json: { ...await response.json(), draft_id: 'sha256:newer' } });
+    });
+    await no.button(/^Confirm /).click();
+    await no.shows('This summary changed. Reopen it to check the next session.');
+    assert.equal(await no.title.count(), 0);
+    assert.equal((await no.saved()) ?? null, null, 'An old draft saves nothing');
+    await no.page.unroute(path);
+    await no.page.reload();
+    await no.title.waitFor();
+    await no.button('Dismiss next session').click();
+    await no.title.waitFor({ state: 'detached' });
+    assert.equal((await no.saved()) ?? null, null);
+    await no.page.reload();
+    await no.page.getByRole('heading', { name: 'Session Summary' }).waitFor();
+    await no.page.waitForLoadState('networkidle');
+    assert.equal(await no.title.count(), 0);
+    await no.context.close();
+
+    // A time that wasn't clear is asked for. A server without this feature shows no card.
+    const open_ = await summary(320, 640);
+    await open_.title.waitFor();
+    await open_.page.route(path, route => route.fulfill({ status: 404, json: { detail: 'Not Found' } }));
+    await open_.page.reload();
+    await open_.page.getByRole('heading', { name: 'Session Summary' }).waitFor();
+    await open_.page.waitForLoadState('networkidle');
+    assert.equal(await open_.title.count(), 0);
+    await open_.page.unroute(path);
+    await open_.page.route(path, async route => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const response = await route.fetch();
+      return route.fulfill({ response, json: { ...await response.json(), time: null } });
+    });
+    await open_.page.reload();
+    await open_.shows('The time wasn’t clear.');
+    assert.equal(await open_.button(/^Confirm /).count(), 0);
+    await open_.page.mouse.wheel(0, 2000);
+    await open_.shot('choose-time');
+    await open_.button('Choose time').click();
+    await open_.button('Save').click();
+    await open_.shows('Choose a time for your next session.');
+    assert.equal((await open_.saved()) ?? null, null);
+    await open_.shot('choose-time-editor');
+    await open_.page.locator('input[type=time]').last().fill('17:15');
+    await open_.button('Save').click();
+    await open_.shows('Saved in Journey');
+    assert.deepEqual([(await open_.saved()).date, (await open_.saved()).time], [agreed.date, '17:15']);
+    await journey(open_, `${when(7)} · 5:15 PM`);
+    assert.deepEqual([...other.errors, ...no.errors, ...open_.errors], []);
+    await open_.context.close();
     return app;
   },
 

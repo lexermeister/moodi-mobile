@@ -3,6 +3,7 @@ import { ActionLoadState } from './ActionLoadState';
 import { listPracticeActions, listPracticeAttempts } from './actionsApi';
 import { agreedRhythm } from './actionPresentation';
 import { plannedNow } from './actionSchedule';
+import { shortMinutes } from './compactSchedule';
 import { todayRead } from './homeRows';
 import { isAttemptPending } from './pendingAttempts';
 import { practiceDraftLabel, practiceTitle } from './practiceFlowDomain';
@@ -15,7 +16,7 @@ function subtitle(action: PracticeAction, latest?: PracticeAttempt): string {
   const { duration_minutes: minutes } = action.settings;
   const schedule = action.schedule;
   const rhythm = schedule ? schedule.date && plannedNow(schedule) : agreedRhythm(action.settings);
-  return [minutes === null ? null : `${minutes} min`, rhythm].filter(Boolean).join(' · ') || 'Log your practice';
+  return [rhythm, minutes === null ? null : shortMinutes(minutes)].filter(Boolean).join(' · ') || 'Log your practice';
 }
 
 async function loadActions() {

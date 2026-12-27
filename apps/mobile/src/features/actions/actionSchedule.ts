@@ -7,9 +7,8 @@ import { suggestedTodoDueDate } from './todoDates';
 import { calendarDateValue, isCalendarDate, localCalendarDate } from '../journey/upcomingSessionDateTime';
 import { reminderDeviceZone, validReminderZone } from '../reminders/actionReminderRules';
 import type { RecurringReminderRule } from '../reminders/reminderTypes';
-import { repeatDays, repeatLabel, suggestedPlan, type SuggestedSchedule, type Weekday } from './repeatSchedule';
-import { formatClockTime } from './scheduleFormatting';
-import { appNow } from '../demo/appClock';
+import { shortSchedule } from './compactSchedule';
+import { repeatDays, suggestedPlan, type SuggestedSchedule, type Weekday } from './repeatSchedule';
 
 type Action = TodoAction | RatingAction | ActivityAction | PracticeAction;
 
@@ -181,23 +180,16 @@ export function schedulePayload(schedule: ActionSchedule): ActionSchedule {
     custom: custom && isCalendarDate(custom.date) && EXACT_TIME.test(custom.time) ? custom : null };
 }
 
-export function scheduleDateLabel(date: string) {
-  return new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric',
-    ...(localCalendarDate(date).getFullYear() === appNow().getFullYear() ? {} : { year: 'numeric' }),
-  }).format(localCalendarDate(date));
-}
-
+/** The line under an action’s name, with its reminder if it has one. */
 export function scheduleSummary(schedule: ActionSchedule) {
-  const when = schedule.date ? scheduleDateLabel(schedule.date) : null;
-  const rhythm = repeatLabel(schedule);
   const alert = schedule.alert !== 'off' ? alertLabel(schedule.alert, schedule) : null;
-  return [when, schedule.time && formatClockTime(schedule.time), rhythm, alert].filter(Boolean).join(' · ') || 'No schedule';
+  return [shortSchedule(schedule), alert].filter(Boolean).join(' · ') || 'No schedule';
 }
 
-/** For a row that is open now. A timed repeat needs only its time: its first date and other days are in the plan. */
+/** For a row that is open now. A timed repeat needs only its time, and no repeat needs its first date. */
 export function plannedNow(schedule: ActionSchedule) {
-  const timedRepeat = schedule.repeat && schedule.time;
-  return scheduleSummary({ ...schedule, alert: 'off', ...timedRepeat ? { date: null, repeat: null } : null });
+  const { repeat, time } = schedule;
+  return scheduleSummary({ ...schedule, alert: 'off', ...repeat && { date: null, repeat: time ? null : repeat } });
 }
 
 /** When an action happens, without its reminder. Null until it has a date. */

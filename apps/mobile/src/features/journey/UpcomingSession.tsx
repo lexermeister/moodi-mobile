@@ -41,10 +41,12 @@ export function UpcomingSession({ onPrepare, last }: { onPrepare: () => void; la
   </>;
 }
 
-export function UpcomingSessionEditor({ schedule, onClose, onSave }: {
+export function UpcomingSessionEditor({ schedule, onClose, onSave, save: store = saveUpcomingSession }: {
   schedule: UpcomingSessionDraft | null;
   onClose: () => void;
-  onSave: (schedule: UpcomingSessionSchedule) => void;
+  onSave?: (schedule: UpcomingSessionSchedule) => void;
+  /** Saves in place of the default. A failure keeps the editor open. */
+  save?: (schedule: UpcomingSessionSchedule) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<UpcomingSessionDraft>(schedule ?? { date: '', time: null });
   const fields = useRef<SessionDateTimeFieldsHandle>(null);
@@ -64,8 +66,8 @@ export function UpcomingSessionEditor({ schedule, onClose, onSave }: {
     if (!isUpcomingSessionSchedule(selected)) return;
     setSaving(true);
     try {
-      await saveUpcomingSession(selected);
-      onSave(selected);
+      await store(selected);
+      onSave?.(selected);
     } catch {
       setSaveError(true);
       setSaving(false);
