@@ -1,5 +1,6 @@
 import type { ActionKind } from '@/ui/ActionIcon';
 import { calendarDateValue, isCalendarDate, isSessionStarting, localCalendarDate, type UpcomingSessionDraft } from '../journey/upcomingSessionDateTime.ts';
+import type { WaveCheckInStatus } from './waveCheckInEligibility';
 
 export type WaveSuggestionTarget = { kind: 'record' | 'review' | 'prepare' } | { kind: ActionKind; id: string };
 export type WaveSuggestion = {
@@ -10,15 +11,17 @@ export type WaveSuggestion = {
   detail?: string;
 };
 
+type CheckIn = { id: string; status: WaveCheckInStatus; detail?: string };
+
 export type WaveSuggestionState = {
   now: Date;
   schedule: UpcomingSessionDraft | null;
   /** Null until it is known. A review is never offered on a guess. */
   needsReview: boolean | null;
-  mood: { id: string; draft: boolean }[];
-  activities: { id: string; title: string; draft?: boolean }[];
-  practices: { id: string; breathing: boolean; draft: boolean }[];
-  todos: { id: string; title: string; overdue: boolean }[];
+  mood: CheckIn[];
+  activities: (CheckIn & { title: string })[];
+  practices: (CheckIn & { breathing: boolean })[];
+  todos: (CheckIn & { title: string })[];
 };
 
 const suggestionLimit = 3;
@@ -49,33 +52,37 @@ export function waveSuggestions({ now, schedule, needsReview, mood, activities, 
   const session = nextSessionDay(schedule, now);
   const prepare: WaveSuggestion[] = session ? [{ id: 'prepare', target: { kind: 'prepare' }, icon: 'prepare',
     label: 'Prepare for my next session', detail: session.label }] : [];
-  const todoItems = (overdue: boolean) => todos.filter(item => item.overdue === overdue)
+  const todoItems = (status: WaveCheckInStatus) => todos.filter(item => item.status === status)
     .map((item): WaveSuggestion => ({ id: `todo:${item.id}`, target: { kind: 'todo', id: item.id }, icon: 'todo',
-      label: logLabel(item.title) }));
-  const moodItems = (draft: boolean) => mood.filter(item => item.draft === draft)
+      label: logLabel(item.title), detail: item.detail }));
+  const moodItems = (status: WaveCheckInStatus) => mood.filter(item => item.status === status)
     .map((item): WaveSuggestion => ({ id: `mood:${item.id}`, target: { kind: 'mood', id: item.id }, icon: 'mood',
-      label: draft ? 'Finish my mood check-in' : 'Record my mood' }));
-  const activityItems = (draft: boolean) => activities.filter(item => Boolean(item.draft) === draft)
+      label: status === 'draft' ? 'Finish my mood check-in' : 'Record my mood', detail: item.detail }));
+  const activityItems = (status: WaveCheckInStatus) => activities.filter(item => item.status === status)
     .map((item): WaveSuggestion => ({ id: `activity:${item.id}`, target: { kind: 'activity', id: item.id }, icon: 'activity',
-      label: draft ? `Resume “${item.title.trim()}”` : logLabel(item.title) }));
-  const practiceItems = (draft: boolean) => practices.filter(item => item.draft === draft).map((item): WaveSuggestion => {
+      label: status === 'draft' ? `Resume “${item.title.trim()}”` : logLabel(item.title), detail: item.detail }));
+  const practiceItems = (status: WaveCheckInStatus) => practices.filter(item => item.status === status).map((item): WaveSuggestion => {
     const name = item.breathing ? 'breathing' : 'relaxation';
     return { id: `practice:${item.id}`, target: { kind: 'practice', id: item.id }, icon: 'practice',
-      label: draft ? `Finish my ${name} check-in` : `Do my ${name} practice` };
+      label: status === 'draft' ? `Finish my ${name} check-in` : `Do my ${name} practice`, detail: item.detail };
   });
   const items: WaveSuggestion[] = [
     ...(isSessionStarting(schedule, now) ? [{ id: 'record', target: { kind: 'record' }, icon: 'recording',
       label: 'Record my session', detail: 'Now' } as const] : []),
     ...(needsReview ? [{ id: 'review', target: { kind: 'review' }, icon: 'session', label: 'Review my session' } as const] : []),
     ...(session?.days === 0 ? prepare : []),
-    ...moodItems(true),
-    ...activityItems(true),
-    ...practiceItems(true),
-    ...moodItems(false),
-    ...todoItems(true),
-    ...activityItems(false),
-    ...practiceItems(false),
-    ...todoItems(false),
+    ...moodItems('draft'),
+    ...activityItems('draft'),
+    ...practiceItems('draft'),
+    ...moodItems('due'),
+    ...todoItems('overdue'),
+    ...activityItems('due'),
+    ...practiceItems('due'),
+    ...todoItems('due'),
+    ...moodItems('early'),
+    ...activityItems('early'),
+    ...practiceItems('early'),
+    ...todoItems('early'),
   ];
   // Tomorrow's session keeps the last place. A later one only uses a place that is free.
   const later = session?.days ? prepare : [];

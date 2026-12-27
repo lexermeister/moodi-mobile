@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatMoodOpening, isMoodPreparation, localMoodDate } from '../src/features/actions/moodPreparationDomain.ts';
+import { formatMoodOpening, isMoodPreparation, localMoodDate, moodRatingQuestion } from '../src/features/actions/moodPreparationDomain.ts';
 import { latestMoodDraft } from '../src/features/actions/moodWizardDomain.ts';
 import { hasConfirmedMoodForToday } from '../src/features/actions/moodSchedule.ts';
 
@@ -127,4 +127,16 @@ test('five submitted turns retain their questions and answers in order', async (
     [1, 2, 3, 4, 5].map(i => [`Question ${i}?`, `Reply ${i}`]));
   assert.deepEqual(captureReflectionDraft({ ...values, reflection_draft: 'Sixth reply' }).reflection_answers,
     values.reflection_answers);
+});
+test('saved rating questions keep their words and refer to the prior day in past tense', () => {
+  const question = 'How do you feel {{date:2026-11-30}}?';
+  const day = '2026-11-30';
+  const zone = 'Europe/Belgrade';
+  const fallback = 'How do you feel today?';
+  assert.equal(moodRatingQuestion(question, day, zone, fallback, new Date('2026-11-30T12:00:00Z')), fallback);
+  assert.equal(moodRatingQuestion(question, day, zone, fallback, new Date('2026-12-01T12:00:00Z')),
+    'How did you feel yesterday?');
+  assert.equal(moodRatingQuestion('How did the day feel overall?', day, zone, fallback, new Date('2026-12-01T12:00:00Z')),
+    'How did the day feel overall?');
+  assert.equal(moodRatingQuestion(null, day, zone, fallback, new Date('2026-12-01T12:00:00Z')), 'How did you feel that day?');
 });

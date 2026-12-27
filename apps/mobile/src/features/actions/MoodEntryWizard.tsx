@@ -9,7 +9,7 @@ import type { RatingAction, RatingEntry, RatingEntryValues } from './actionTypes
 import { dayKeyAtCapturedOffset } from './ratingDomain';
 import { cleanMoodValues, FEELINGS, MEASUREMENTS, MoodDraftWriter, moodSteps, skipMoodStep, type MoodStep } from './moodWizardDomain';
 import { MoodOpeningCard, MoodPreparationWait, useMoodPreparation } from './MoodOpeningCard';
-import { contextualMoodQuestionText, formatMoodOpening, localMoodDate, moodQuestionText, type MoodQuestionTarget } from './moodPreparationDomain';
+import { contextualMoodQuestionText, formatMoodOpening, moodQuestionText, moodRatingQuestion, type MoodQuestionTarget } from './moodPreparationDomain';
 import { MoodScale } from './MoodScale';
 import { MoodConversationSummary } from './MoodConversationSummary';
 import { MoodReflectionStep } from './MoodReflectionStep';
@@ -18,7 +18,7 @@ import { MoodiWave } from '@/ui/MoodiWave';
 import { GuidedActionFooter, GuidedActionNavigation, GuidedActionProgress, guidedStyles } from './GuidedActionUI';
 
 const titles: Record<Exclude<MoodStep, 'reflection'>, string> = {
-  mood: 'How was your mood today?', additional_ratings: 'A few more ratings',
+  mood: 'How do you feel today?', additional_ratings: 'A few more ratings',
   feelings: 'Want to say a little more about how you felt?', intensity: 'How strong was that feeling?',
   context: 'What was happening?', thoughts: 'What went through your mind?',
   actions_taken: 'What did you do?', review: 'Review your entry',
@@ -47,9 +47,8 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
   const [continueWithoutAI, setContinueWithoutAI] = useState(false);
   const prepared = preparation?.status === 'ready' || continueWithoutAI || (adaptive && values.current_step !== 'mood');
   const zone = draft.check_in_time_zone ?? action.settings.preferred_time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const ratingPrompt = adaptive && preparation?.opening?.reflection_prompt
-    ? formatMoodOpening(preparation.opening.reflection_prompt, zone)
-    : values.relevant_date === localMoodDate(zone) ? titles.mood : 'How was your mood that day?';
+  const ratingPrompt = moodRatingQuestion(adaptive ? preparation?.opening?.reflection_prompt : null,
+    values.relevant_date, zone, titles.mood);
   const question = (target: MoodQuestionTarget, fallback: string) => moodQuestionText(preparation, target, fallback, zone);
   const [writer] = useState(() => new MoodDraftWriter({
     save: (answer, expectedRevision, signal) => saveRatingEntryDraft({ actionId: action.id, entryId, values: answer, expectedRevision, signal }),
@@ -219,6 +218,7 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
             value={values.mood_label ?? ''} placeholder="In your own words…" placeholderTextColor="#AAA5B5"
             style={[styles.input, styles.grow]} onChangeText={text => update({ mood_label: text || null })} />
         </View> : <MoodScale label="Whole-day mood" low="Worst" high="Best" value={values.mood_value} disabled={locked} prominent
+          presentation="endpoints"
           onChange={mood_value => update({ mood_value, mood_label: null, scale_id: action.settings.configuration.scale?.id ?? null })} />}
         {labelInput && action.settings.configuration.context_enabled ?
           <TextInput accessibilityLabel="Optional context" style={styles.input} editable={!locked}
@@ -230,7 +230,7 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
           ? `How was your ${extraRatings[0].label.toLowerCase()}?` : titles.additional_ratings}</Text>
         <Text style={styles.hint}>{adaptive ? `Mood · ${values.mood_label ?? `${values.mood_value}/10`}. ` : ''}You can skip this.</Text>
         {extraRatings.map(item =>
-            <MoodScale key={item.id} label={item.label} value={values[item.field] ?? null} disabled={locked}
+            <MoodScale key={item.id} label={item.label} value={values[item.field] ?? null} disabled={locked} presentation="compact"
               description={adaptive ? null : contextualMoodQuestionText(preparation, item.id, zone)}
               low={item.id === 'sleep_quality' ? 'Poor' : 'Low'} high={item.id === 'sleep_quality' ? 'Good' : 'High'}
               onChange={score => update({ [item.field]: score })} />)}</> : null}

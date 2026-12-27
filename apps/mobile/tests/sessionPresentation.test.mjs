@@ -11,10 +11,13 @@ test('sorts by session calendar day, breaks ties by capture time, and preserves 
 });
 test('does not present a stale review as reviewed and gives failure precedence', () => {
   const item = recording('review', { sessionInsights: { draft_id: 'current', source_version: 'v2', result: { status: 'draft' } }, sessionInsightsReview: { draft_id: 'old', source_version: 'v1' } });
-  assert.equal(sessionStage(item).label, 'Summary draft');
+  assert.equal(sessionStage(item).label, 'Drafted');
   item.sessionInsightsReview = { draft_id: 'current', source_version: 'v2', status: 'reviewed' };
-  assert.equal(sessionStage(item).label, 'Summary reviewed');
-  assert.equal(sessionStage({ ...item, sessionInsightsReview: { ...item.sessionInsightsReview, status: 'draft', revision: 2 } }).label, 'Summary draft');
+  assert.equal(sessionStage(item).label, 'Checking review status…');
+  assert.equal(sessionStage(item, { reviewStatusUnavailable: true }).label, 'Review status unavailable');
+  assert.equal(sessionStage(item, { needsReview: false }).label, 'Reviewed');
+  assert.equal(sessionStage(item, { editing: true, needsReview: false }).label, 'In Review');
+  assert.equal(sessionStage({ ...item, sessionInsightsReview: { ...item.sessionInsightsReview, status: 'draft', revision: 2 } }).label, 'Drafted');
   assert.equal(sessionStage({ ...item, processingStatus: 'failed' }).label, 'Needs retry');
   assert.equal(sessionStage({ ...item, processingStatus: 'transcribing' }).label, 'Processing');
 });
@@ -25,9 +28,9 @@ test('labels a demo decision only for its current reviewed summary revision', ()
     sessionInsightsReview: { status: 'reviewed', draft_id: 'draft', source_version: 'source', revision: 2 },
   });
   const result = { status: 'approved', version: 'snapshot', draft_id: 'draft', summary_revision: 2 };
-  assert.deepEqual(sessionStage(session, { review: result }), { label: 'Therapist approved', tone: 'success' });
+  assert.deepEqual(sessionStage(session, { review: result }), { label: 'Approved', tone: 'success' });
   for (const [status, label] of [
-    ['ready', 'Actions ready'], ['pending', 'Awaiting review'], ['rejected', 'Therapist rejected'],
+    ['ready', 'Reviewed'], ['pending', 'Shared for approval'], ['rejected', 'Therapist rejected'],
     ['changed', 'New review needed'], ['expired', 'Review link expired'], ['revoked', 'Review link revoked'],
   ]) assert.equal(sessionStage(session, { review: { ...result, status } }).label, label);
   for (const review of [
@@ -36,7 +39,7 @@ test('labels a demo decision only for its current reviewed summary revision', ()
   ]) assert.notEqual(sessionStage(session, { review }).tone, 'success');
   assert.notEqual(sessionStage({ ...session, demoCase: undefined }, { review: result }).tone, 'success');
   assert.notEqual(sessionStage({ ...session, sessionInsightsReview: undefined }, { review: result }).tone, 'success');
-  assert.equal(sessionStage(session, { needsReview: true }).label, 'Actions pending');
+  assert.equal(sessionStage(session, { needsReview: true }).label, 'In Review');
 });
 test('counts distinct commitments by their original session and transcript after completion or pause', () => {
   const sessions = [

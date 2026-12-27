@@ -24,6 +24,7 @@ type Props = {
   onCancel: () => void;
   onSave: (request: SessionInsightsReviewRequest) => Promise<void>;
   onDirtyChange?: (dirty: boolean) => void;
+  header?: ReactNode;
   layout?: (content: ReactNode, footer: ReactNode) => ReactNode;
 };
 
@@ -63,7 +64,7 @@ function initialItems(
   return items;
 }
 
-export function SessionInsightsEditor({ insights, review, onCancel, onSave, onDirtyChange, layout }: Props) {
+export function SessionInsightsEditor({ insights, review, onCancel, onSave, onDirtyChange, header, layout }: Props) {
   const startingItems = useMemo(
     () => initialItems(insights, review),
     [insights, review],
@@ -146,7 +147,7 @@ export function SessionInsightsEditor({ insights, review, onCancel, onSave, onDi
   const content = (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text accessibilityRole="header" style={typography.detail}>Edit summary</Text>
+        {header ?? <Text accessibilityRole="header" style={typography.detail}>Edit summary</Text>}
         <Text style={typography.body}>Add, edit, or remove points in each section.</Text>
       </View>
 

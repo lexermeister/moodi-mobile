@@ -9,7 +9,7 @@ const origin = 'http://127.0.0.1:' + process.argv[2];
 const screenshots = process.env.MOODI_REVIEW_SCREENSHOTS;
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
 const exact = (page, value) => page.getByText(value, { exact: true }).first();
-const sessionHeader = page => page.getByRole('heading', { name: 'Session review', exact: true }).locator('../..');
+const sessionHeader = page => page.getByRole('heading', { name: 'Session Summary', exact: true }).locator('../..');
 const stage = (page, value) => exact(sessionHeader(page), value);
 const errors = [];
 let step = 'Open the patient entry';
@@ -305,7 +305,7 @@ async function checkShortLink(browser, patient) {
   const close = button(patient, 'Close review link');
   await share.click();
   await create.click();
-  await stage(patient, 'Awaiting review').waitFor();
+  await stage(patient, 'Shared for approval').waitFor();
   const expiring = await readLink(patient);
   await close.click();
   await reviewer.goto(expiring);
@@ -317,7 +317,7 @@ async function checkShortLink(browser, patient) {
 
   await share.click();
   await create.click();
-  await stage(patient, 'Awaiting review').waitFor();
+  await stage(patient, 'Shared for approval').waitFor();
   const revoked = await readLink(patient);
   await button(patient, 'Link options').click();
   await confirmLinkChange(patient, button(patient, 'Revoke link'));
@@ -407,27 +407,39 @@ async function run(browser) {
   const insightsUrl = '**/api/recordings/*/insights?*';
   await patient.route(insightsUrl, failFirstGeneration);
   await button(patient, /Low mood/).click();
-  const progress = patient.getByRole('heading', { name: 'Generating summary…', exact: true });
-  await progress.waitFor();
+  const progress = patient.getByTestId('summary-activity');
+  await exact(patient, 'Reading the conversation…').waitFor();
+  assert.equal(await exact(patient, 'Preparing the transcript…').count(), 0, 'Sample transcript is already available');
+  assert.equal(await patient.getByRole('status').filter({ hasText: 'Preparing your session summary…' }).count(), 1);
   const wave = patient.getByTestId('summary-wave');
-  await patient.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-testid="summary-wave"]')).opacity) < 0.8);
+  const waveMoved = () => [...document.querySelectorAll('[data-testid="summary-wave"] > div')].some(dot =>
+    new DOMMatrixReadOnly(getComputedStyle(dot).transform).m42 !== 0);
+  await patient.waitForFunction(waveMoved);
+  await exact(patient, 'Finding the key moments…').waitFor();
   assert.equal(await button(patient, 'New session').count(), 0);
+  await snapshot(patient, 'generating-390.png');
   await patient.emulateMedia({ reducedMotion: 'reduce' });
-  await patient.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="summary-wave"]')).opacity === '1');
+  await patient.waitForFunction(() => [...document.querySelectorAll('[data-testid="summary-wave"] > div')].every(dot =>
+    new DOMMatrixReadOnly(getComputedStyle(dot).transform).m42 === 0));
+  await exact(patient, 'Drafting the summary…').waitFor();
+  await exact(patient, 'Identifying agreed actions…').waitFor();
   await snapshotWidths(patient, 'generating', progress.locator('..'));
-  assert.equal(await wave.evaluate(node => getComputedStyle(node).opacity), '1');
+  assert.equal(await wave.count(), 1);
   releaseGeneration();
   await button(patient, 'Retry processing').waitFor();
+  await progress.waitFor({ state: 'detached' });
+  await wave.waitFor({ state: 'detached' });
   await patient.unroute(insightsUrl, failFirstGeneration);
   await button(patient, 'Retry processing').click();
+  await button(patient, 'Review summary draft').waitFor();
+  assert.equal(await progress.count(), 0);
   await button(patient, 'Review summary draft').click();
 
   step = 'Complete both patient reviews';
-  await stage(patient, 'Summary draft').waitFor();
+  await stage(patient, 'Drafted').waitFor();
   assert.equal(await exact(patient, 'Fictional demo · no audio').count(), 0);
   await button(patient, 'Mark summary reviewed').click();
-  await stage(patient, 'Actions pending').waitFor();
-  await exact(patient, 'Reviewed · Revision 1').waitFor();
+  await stage(patient, 'In Review').waitFor();
   assert.equal(await button(patient, 'Share with therapist').count(), 0);
   for (const [index, name] of ['Review Take a five-minute walk', 'Review Note one work request'].entries()) {
     await button(patient, name).click();
@@ -442,7 +454,7 @@ async function run(browser) {
     }
     await button(patient, 'Add to my actions').click();
     await exact(patient, `${2 - index} pending`).waitFor();
-    await stage(patient, 'Actions pending').waitFor();
+    await stage(patient, 'In Review').waitFor();
     assert.equal(await button(patient, 'Share with therapist').count(), 0);
     // The list shows the approved schedule, not the suggestion.
     await patient.getByText(index ? /^\w{3}, \w{3} \d+ · 6:00\sPM$/ : /^\w{3}, \w{3} \d+ · 7:15\sPM$/).waitFor();
@@ -466,7 +478,7 @@ async function run(browser) {
   const revoke = button(patientPanel, 'Revoke link');
   const replace = button(patientPanel, 'Replace review link');
   const close = button(patient, 'Close review link');
-  await stage(patient, 'Actions ready').waitFor();
+  await stage(patient, 'Reviewed').waitFor();
   await assertControl(share, 'secondary', true);
   await assertControl(done, 'primary', true);
   assert.ok(await share.evaluate(node =>
@@ -476,7 +488,7 @@ async function run(browser) {
   await share.focus();
   await patient.keyboard.press('Enter');
   await button(patientPanel, 'Create review link').click();
-  await stage(patient, 'Awaiting review').waitFor();
+  await stage(patient, 'Shared for approval').waitFor();
   const firstLink = await readLink(patient);
   assert.equal(await patient.getByLabel('Fictional review link').count(), 0);
   assert.equal(await button(patientPanel, 'Share review link').count(), 0);
@@ -514,7 +526,7 @@ async function run(browser) {
   await close.click();
   const patientUrl = patient.url();
   await patient.reload();
-  await stage(patient, 'Awaiting review').waitFor();
+  await stage(patient, 'Shared for approval').waitFor();
   await button(patient, 'Review link').click();
   await patientPanel.getByText(/The existing link still works/).waitFor();
   assert.equal(await copy.count(), 0);
@@ -586,9 +598,10 @@ async function run(browser) {
 
   step = 'Revise on the patient side and invalidate the first link';
   await button(patient, 'Edit summary').click();
+  await stage(patient, 'In Review').waitFor();
   await button(patient, /^Remove /).first().click();
   await button(patient, 'Save changes').click();
-  await stage(patient, 'Summary draft').waitFor();
+  await stage(patient, 'Drafted').waitFor();
   assert.equal(await stage(patient, 'Therapist rejected').count(), 0);
   await button(patient, 'Mark summary reviewed').click();
   await stage(patient, 'New review needed').waitFor();
@@ -632,14 +645,14 @@ async function run(browser) {
   assert.equal(await reviewer.getByText('Wearing shoes made it easier to go downstairs.').count(), 0);
   await decide(reviewer, 'Approve');
   // Polling should find the cross-context decision without a refresh button or navigation.
-  await stage(patient, 'Therapist approved').waitFor();
+  await stage(patient, 'Approved').waitFor();
   assert.equal(await share.count(), 0);
   assert.equal(await button(patient, 'Review link').count(), 0);
-  assert.equal(await stage(patient, 'Therapist approved').evaluate(node => getComputedStyle(node).color),
+  assert.equal(await stage(patient, 'Approved').evaluate(node => getComputedStyle(node).color),
     color(theme.colors.success));
   await snapshotWidths(patient, 'approved', sessionHeader(patient));
   await patient.goto(patientUrl);
-  await stage(patient, 'Therapist approved').waitFor();
+  await stage(patient, 'Approved').waitFor();
 
   step = 'Revoke a completed link and preserve the saved decision';
   assert.equal(await button(patient, 'Session options').count(), 0);
@@ -651,15 +664,15 @@ async function run(browser) {
   await reviewer.reload();
   await assertUnavailable(reviewer);
   await patient.reload();
-  await stage(patient, 'Therapist approved').waitFor();
+  await stage(patient, 'Approved').waitFor();
 
   step = 'Retry after a patient status request fails';
   await patient.route('**/api/recordings/*/therapist-review', route => route.fulfill({ status: 503 }), { times: 1 });
   await patient.evaluate(() => window.dispatchEvent(new Event('focus')));
   await patient.getByRole('alert').filter({ hasText: 'Couldn’t check the fictional review.' }).waitFor();
-  assert.equal(await stage(patient, 'Therapist approved').isVisible(), false);
+  assert.equal(await stage(patient, 'Approved').isVisible(), false);
   await refresh.click();
-  await stage(patient, 'Therapist approved').waitFor();
+  await stage(patient, 'Approved').waitFor();
 
   step = 'Show Journey statuses and active counts with a bounded review request';
   await addPastSessions(patient);
@@ -670,9 +683,9 @@ async function run(browser) {
     if (pathname === '/api/actions') assert.equal(new URL(request.url()).searchParams.has('recording_id'), false);
   });
   await patient.goto(origin + '/journey');
-  const last = button(patient, /^Last session, .*Therapist approved, 2 commitments$/);
+  const last = button(patient, /^Last session, .*Approved, 2 commitments$/);
   await last.waitFor();
-  await button(patient, /^Past session, .*Actions ready$/).waitFor();
+  await button(patient, /^Past session, .*Reviewed$/).waitFor();
   await button(patient, /^Past session, .*Saved$/).waitFor();
   assert.equal(reviewPaths.size, 1);
   for (const width of [320, 400, 768, 1120]) {
@@ -680,10 +693,10 @@ async function run(browser) {
     await assertNoOverflow(last);
     await snapshot(patient, `journey-${width}.png`);
   }
-  assert.equal(await last.getByText('Therapist approved', { exact: true }).evaluate(node => getComputedStyle(node).color),
+  assert.equal(await last.getByText('Approved', { exact: true }).evaluate(node => getComputedStyle(node).color),
     color(theme.colors.success));
   await last.click();
-  await stage(patient, 'Therapist approved').waitFor();
+  await stage(patient, 'Approved').waitFor();
   await button(patient, 'Timeline').click();
   await last.waitFor();
   assert.deepEqual(errors, []);
