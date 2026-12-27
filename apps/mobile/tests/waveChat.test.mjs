@@ -45,3 +45,11 @@ test('the native text field keeps its parent when the panel appears, so the keyb
   assert.match(source('features/shell/WaveChat.tsx'), /return <View collapsable=\{false\} pointerEvents=/);
   assert.match(source('features/shell/WaveComposer.tsx'), /return <View collapsable=\{false\} style=\{\[styles\.composer/);
 });
+
+test('Today keeps the same mood TodoRow while the opener still uses the pending reminder', () => {
+  const row = source('features/actions/TodayMoodActions.tsx');
+  assert.match(row, /<TodoRow key={action.id} kind="mood"/);
+  assert.doesNotMatch(row, /MoodReminderCard|reminderFor|formatMoodOpening/);
+  const opener = source('features/actions/useCheckInOpeners.ts');
+  assert.match(opener, /await openMoodCheckIn\(\{ action, reminder \}, inChat\)/);
+});

@@ -373,6 +373,14 @@ async function next(app, title) {
   await app.control('Next reminder').click();
   await app.banner.getByText(title, { exact: true }).waitFor();
   assert.equal(await app.banner.count(), 1, 'One card, announced once');
+  if (title === 'Time for your check-in') {
+    // The notification has its own presentation; Home never replaces the normal To-do row.
+    const row = app.button(/^Record mood\. Check in with your mood$|^Resume today’s check-in\./);
+    await row.waitFor();
+    assert.equal(await row.count(), 1);
+    assert.equal(await app.page.getByRole('heading', { name: 'Record mood', exact: true }).count(), 0,
+      'A published reminder must not turn Record mood into a highlighted card');
+  }
 }
 
 async function simulate(app) {
