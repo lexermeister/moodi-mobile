@@ -454,7 +454,7 @@ async function run(browser) {
     await stage(patient, 'In Review').waitFor();
     assert.equal(await button(patient, 'Share with therapist').count(), 0);
     // The list shows the approved schedule, not the suggestion.
-    await patient.getByText(index ? /^\w{3}, \w{3} \d+ · 6:00\sPM$/ : /^\w{3}, \w{3} \d+ · 7:15\sPM$/).waitFor();
+    await patient.getByText(index ? /^\w{3}, \w{3} \d+ · 6\sPM$/ : /^\w{3}, \w{3} \d+ · 7:15\sPM$/).waitFor();
   }
   await button(patient, 'Review Record mood').click();
   await button(patient, 'Skip action').click();

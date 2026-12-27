@@ -469,13 +469,14 @@ export async function loadSessionAppointment() {
   }
 }
 
-export async function storeSessionAppointment(schedule: { date: string; time: string }) {
+/** With `expected`, the server saves only while that is still its appointment, and answers 409 otherwise. */
+export async function storeSessionAppointment(schedule: { date: string; time: string }, expected?: SessionAppointment | null) {
   try {
-    const current = await getSessionReminderSettings();
-    const time_zone = current.appointment?.time_zone ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+    const current = expected === undefined ? (await getSessionReminderSettings()).appointment : expected;
+    const time_zone = current?.time_zone ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
     await requestJson('/reminders/session/appointment', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date: schedule.date, time: schedule.time, time_zone }),
+      body: JSON.stringify({ date: schedule.date, time: schedule.time, time_zone, expected }),
     });
     return true;
   } catch (error) {

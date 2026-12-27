@@ -18,6 +18,7 @@ import { useDemoCycle } from '../demo/demoCycle';
 import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
 import { actionKinds, activityTitle, agreedRhythm } from '../actions/actionPresentation';
 import { initialMoodSchedule, initialSchedule, plannedFor, type ActionSchedule } from '../actions/actionSchedule';
+import { shortMinutes } from '../actions/compactSchedule';
 import { measurementLabels } from '../actions/moodSetup';
 import { practiceTitle } from '../actions/practiceFlowDomain';
 import { suggestsSchedule } from '../actions/repeatSchedule';
@@ -35,6 +36,7 @@ import { SessionStatusBadge } from './SessionStatusBadge';
 import { matchesReviewedSnapshot, sessionStage } from './sessionStage';
 import { useTherapistReview } from './useTherapistReview';
 import { canUseFictionalTherapistReview } from './therapistReviewDomain';
+import { NextSessionCard } from './NextSessionCard';
 import { SummaryPoints } from './SummaryPoints';
 import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
 import { formatDuration, hasSessionTranscript, isProcessing, sessionDate, sessionProcessingMessage, summaryFolds } from './sessionPresentation';
@@ -454,7 +456,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
             const title = states[candidate.id]?.approvedTitle ?? actionTitle(candidate);
             const resolved = isActionResolved(state);
             const detail = [actionTiming(candidate, states[candidate.id]?.schedule),
-              candidate.type === 'practise_relaxation_breathing' && candidate.duration_minutes != null ? `${candidate.duration_minutes} min` : null]
+              candidate.type === 'practise_relaxation_breathing' && candidate.duration_minutes != null ? shortMinutes(candidate.duration_minutes) : null]
               .filter(Boolean).join(' · ') || (candidate.type === 'record_mood' ? measurementLabels(candidate.what_to_record ?? ['mood']) : '');
             const canEdit = state === 'active' && !states[candidate.id]?.locked;
             const label = state === 'not_added' ? 'Skipped' : state === 'linked_existing' ? 'Already in Actions' :
@@ -510,6 +512,8 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
       {insights.result.review_flags.some(flag => flag.code === 'missing_action_detail' &&
         flag.detail.startsWith('An activity action was omitted')) ?
         <Text style={typography.body}>An activity couldn’t be verified. Check the transcript if you expected it here.</Text> : null}
+      {recordingId && draftId && summaryAvailable && !processing && !failed && !limited ?
+        <NextSessionCard key={`${draftId}:${revision}`} recordingId={recordingId} draftId={draftId} /> : null}
     </> : null}
     {recordingDetails(reviewOptions)}
     </SessionReviewLayout>
