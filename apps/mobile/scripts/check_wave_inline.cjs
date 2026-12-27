@@ -170,6 +170,75 @@ const practiceFlow = (name, size) => async browser => {
   return app;
 };
 
+const before = app => app.page.getByRole('slider', { name: 'Tension before' });
+const after = app => app.page.getByRole('slider', { name: 'Tension after' });
+const ratings = async app => [await before(app).getAttribute('aria-valuetext'), await after(app).getAttribute('aria-valuetext')];
+/** What a person reported, without what tells two records apart. */
+const reported = ({ id, action_id, created_at, updated_at, revision, history, ...values }) => values;
+async function openPractice(app) {
+  await app.launch();
+  await suggestion(app, /breathing/i).click();
+  await app.button('I already did it').waitFor();
+}
+
+// The two ratings Home offers, in the chat's card. Two people report the same practice, one here and one from Home.
+const tensionFlow = (name, size) => async browser => {
+  const app = await open(browser, `tension-${name}`, { ...size, seed: { actions: ['practice'] } });
+  const { page, button } = app;
+  const { practices, count } = records(app);
+  await openPractice(app);
+  await tap(app, 'I already did it');
+  assert.equal(await before(app).count(), 0, 'Nothing to rate until there is an outcome');
+  await page.getByRole('radio', { name: 'Completed', exact: true }).click();
+  await before(app).waitFor();
+  assert.deepEqual(await ratings(app), ['Not rated', 'Not rated'], 'Nothing is rated for the person');
+  assert.equal(await button('Save').isEnabled(), true, 'Both are optional');
+  await atEnd(app); await app.fits('unrated'); await app.shot('1-unrated');
+  const place = async () => (await after(app).boundingBox()).y;
+  const y = await place();
+  await rate(page, 'Tension before', 0);
+  assert.deepEqual(await ratings(app), ['0 out of 10', 'Not rated'], 'Zero is a rating, and the other one stays unset');
+  assert.ok(Math.abs(await place() - y) < 1, 'Rating moves nothing under the finger');
+  await rate(page, 'Tension after', 7);
+  await rate(page, 'Tension after', 3);
+  await page.getByRole('textbox', { name: 'Minutes practiced' }).fill('2');
+  await page.getByRole('textbox', { name: 'Add a note (optional)' }).fill('Slower by the end.');
+  assert.ok((await practices()).every(item => item.status === 'draft'), 'Rating logs nothing');
+  await app.fits('rated'); await app.shot('2-rated');
+  const writes = count(/^PUT .*\/practice-attempts\//);
+  await button('Save').dblclick();
+  await receipt(app).waitFor();
+  assert.equal(count(/^PUT .*\/practice-attempts\//), writes + 1, 'Saved once');
+  const [saved, ...others] = await practices();
+  assert.deepEqual([saved.status, saved.tension_before, saved.tension_after, others.length], ['confirmed', 0, 3, 0]);
+
+  const guided = await open(browser, `tension-home-${name}`, { ...size, seed: { actions: ['practice'] } });
+  await tap(guided, /^Practice breathing/);
+  await tap(guided, 'I already did it');
+  await tap(guided, 'Completed');
+  await guided.page.getByRole('textbox', { name: 'Actual practice minutes' }).fill('2');
+  await tap(guided, 'Continue');
+  await rate(guided.page, 'Tension before', 0);
+  await rate(guided.page, 'Tension after', 3);
+  await guided.shot('1-home');
+  await tap(guided, 'Continue');
+  await guided.page.getByRole('textbox', { name: 'Anything you noticed?' }).fill('Slower by the end.');
+  await tap(guided, 'Review outcome');
+  await tap(guided, 'Save outcome');
+  await guided.page.waitForFunction(() => !document.querySelector('[aria-label="Save outcome"]'));
+  const [home] = await records(guided).practices();
+  assert.deepEqual(reported(saved), reported(home), 'The chat and Home store the same report');
+
+  // The receipt's entry in Journey shows exactly what was stored.
+  await receipt(app).click();
+  await page.getByRole('heading', { name: 'Journey' }).waitFor();
+  await page.getByLabel('Tension before, 0 out of 10').waitFor();
+  await page.getByLabel('Tension after, 3 out of 10').waitFor();
+  await page.waitForTimeout(400);
+  await app.shot('3-journey');
+  return app;
+};
+
 const todoFlow = (name, size) => async browser => {
   const app = await open(browser, `todo-${name}`, { ...size, seed: { actions: ['todo'] } });
   const { page, button } = app;
@@ -204,6 +273,57 @@ const flows = {
   breathing320: practiceFlow('320', small), breathing390: practiceFlow('390', {}), breathingDesktop: practiceFlow('desktop', desktop),
   todo320: todoFlow('320', small), todo390: todoFlow('390', {}), todoDesktop: todoFlow('desktop', desktop),
 
+  tension320: tensionFlow('320', small), tension390: tensionFlow('390', {}), tensionDesktop: tensionFlow('desktop', desktop),
+
+  // Ratings belong to the draft, wherever it is opened. They can be changed, cleared, or never given.
+  async tensionOptional(browser) {
+    const app = await open(browser, 'tension-optional', { seed: { actions: ['practice'] } });
+    const { page, button } = app;
+    const { practices } = records(app);
+    const stored = async () => (await practices()).map(item => [item.status, item.outcome, item.tension_before, item.tension_after]);
+    await openPractice(app);
+    await tap(app, 'I already did it');
+    await page.getByRole('radio', { name: 'Partly completed' }).click();
+    await rate(page, 'Tension before', 8);
+    await tap(app, 'Finish later');
+    await app.chat().getByText('Okay. I’ve kept your draft for later.').waitFor();
+    assert.deepEqual(await stored(), [['draft', 'partly_completed', 8, null]]);
+
+    // Home opens the same draft with the same rating, and what is changed there comes back here.
+    await tap(app, 'Minimize Moodi');
+    await tap(app, /breathing/i);
+    await tap(app, 'Finish check-in');
+    await tap(app, 'Continue');
+    assert.deepEqual(await ratings(app), ['8 out of 10', 'Not rated']);
+    await rate(page, 'Tension after', 0);
+    await tap(app, 'Save draft');
+    assert.deepEqual(await stored(), [['draft', 'partly_completed', 8, 0]]);
+    await app.launch();
+    await fromTools(app, /breathing/i);
+    await before(app).waitFor();
+    assert.deepEqual(await ratings(app), ['8 out of 10', '0 out of 10']);
+
+    // Ratings are never kept out of sight, and a skipped practice without any does not ask for them.
+    await tap(app, 'Outcome, Partly completed. Change');
+    await page.getByRole('radio', { name: 'Skipped' }).click();
+    assert.deepEqual(await ratings(app), ['8 out of 10', '0 out of 10']);
+    await button('Clear tension ratings').focus();
+    await page.keyboard.press('Enter');
+    await before(app).waitFor({ state: 'detached' });
+    assert.ok(await page.evaluate(() => Boolean(document.activeElement.closest('[role="log"]'))), 'The focus stays in the chat');
+    await tap(app, 'Outcome, Skipped. Change');
+    await page.getByRole('radio', { name: 'Completed', exact: true }).click();
+    assert.deepEqual(await ratings(app), ['Not rated', 'Not rated']);
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    assert.deepEqual(await stored(), [['confirmed', 'completed', null, null]]);
+    await receipt(app).click();
+    await page.getByRole('heading', { name: 'Journey' }).waitFor();
+    await page.getByLabel('Tension before, not rated').waitFor();
+    await page.getByLabel('Tension after, not rated').waitFor();
+    return app;
+  },
+
   // All eight rounds, on a clock the test moves. Only then is it a finished practice.
   async breathingToTheEnd(browser) {
     const app = await open(browser, 'breathing-complete', { clock: true, seed: { actions: ['practice'] } });
@@ -221,6 +341,7 @@ const flows = {
     await receipt(app).waitFor();
     const [saved] = await practices();
     assert.deepEqual([saved.outcome, saved.actual_minutes], ['completed', 2]);
+    assert.deepEqual([saved.tension_before, saved.tension_after], [null, null], 'Unrated stays unrated');
     assert.ok(Math.abs(saved.timer_elapsed_seconds - 128) <= 2, `Measured ${saved.timer_elapsed_seconds}s`);
     await app.shot('receipt');
     return app;

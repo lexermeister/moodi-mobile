@@ -1,11 +1,13 @@
 import { useEffect, useEffectEvent } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FadeIn } from '@/ui/FadeIn';
 import { theme } from '@/ui/theme';
 import type { ScheduledReminderDay } from '../reminders/reminderTypes';
 import { formatElapsed, outcomeLabels } from '../actions/activityFlowDomain';
 import type { ActivityOutcome } from '../actions/activityTypes';
+import { MoodScale } from '../actions/MoodScale';
 import { parsePracticeMinutes, practiceTitle } from '../actions/practiceFlowDomain';
+import type { PracticeAttemptData } from '../actions/practiceTypes';
 import { usePracticeCheckIn } from '../actions/usePracticeCheckIn';
 import { useMoodiPanel } from './MoodiPanel';
 import { useToolLife, useSingleTaps, type WaveToolProps } from './useToolTurn';
@@ -93,12 +95,50 @@ export function WavePracticeTool({ id, actionId, reminderDay, reduceMotion, onSt
         minutes={data.outcome === 'skipped' ? undefined
           : { text: minutesInput, onText: setMinutes, valid: parsePracticeMinutes(minutesInput) !== undefined }}
         canSave={data.outcome === 'skipped' || parsePracticeMinutes(minutesInput) !== undefined}
-        onSave={() => void confirm(data.outcome === 'skipped' ? { ...data, actual_minutes: null } : data)} />
+        onSave={() => void confirm(data.outcome === 'skipped' ? { ...data, actual_minutes: null } : data)}>
+        <Tension data={data} busy={busy} onStep={onStep} onChange={ratings => setData(current => ({ ...current, ...ratings }))} />
+      </WaveOutcome>
     </FadeIn> : null}
+  </View>;
+}
+
+/**
+ * The guided screen's two ratings, in the card. Both can stay unset, and one set by accident can be cleared. A skipped
+ * practice has nothing to rate, but ratings that are already there stay in view, because Save keeps them.
+ */
+function Tension({ data, busy, onChange, onStep }: {
+  data: PracticeAttemptData; busy: boolean; onStep: () => void;
+  onChange: (ratings: Partial<Pick<PracticeAttemptData, 'tension_before' | 'tension_after'>>) => void;
+}) {
+  const rated = data.tension_before !== null || data.tension_after !== null;
+  const onCleared = useEffectEvent(onStep);
+  useEffect(() => { if (!rated) onCleared(); }, [rated]);
+  if (data.outcome === 'skipped' && !rated) return null;
+  return <View role="group" accessibilityLabel="Tension before and after, optional" style={[turnStyles.draftLine, styles.tension]}>
+    <View style={styles.tensionHead}>
+      <View style={styles.tensionWords}>
+        <Text style={turnStyles.draftLabel}>Looking back (optional)</Text>
+        <Text style={turnStyles.draftDay}>0 relaxed, 10 very tense</Text>
+      </View>
+      {rated ? <Pressable accessibilityRole="button" accessibilityLabel="Clear tension ratings" disabled={busy}
+        onPress={() => onChange({ tension_before: null, tension_after: null })} style={({ pressed }) => [styles.clear, pressed && turnStyles.pressed]}>
+        <Text style={styles.clearText}>Clear</Text>
+      </Pressable> : null}
+    </View>
+    <MoodScale label="Tension before" presentation="compact" low="Fully relaxed" high="Extremely tense" disabled={busy}
+      value={data.tension_before} onChange={value => onChange({ tension_before: value })} />
+    <MoodScale label="Tension after" presentation="compact" low="Fully relaxed" high="Extremely tense" disabled={busy}
+      value={data.tension_after} onChange={value => onChange({ tension_after: value })} />
   </View>;
 }
 
 const styles = StyleSheet.create({
   turns: { gap: theme.spacing.medium },
   timer: { ...theme.type.page, color: theme.colors.panelText, fontVariant: ['tabular-nums'] },
+  tension: { gap: theme.spacing.small },
+  // As tall as Clear, with words short enough to stay beside it: the first rating must not move the slider under the finger.
+  tensionHead: { minHeight: theme.control.target, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact },
+  tensionWords: { flex: 1, minWidth: 0 },
+  clear: { minHeight: theme.control.target, justifyContent: 'center' },
+  clearText: { ...theme.type.label, color: theme.colors.panelAccent },
 });
