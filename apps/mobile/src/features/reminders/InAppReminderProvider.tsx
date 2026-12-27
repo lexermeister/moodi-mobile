@@ -9,7 +9,7 @@ import { useDemoCycle, useDemoReminder } from '../demo/demoCycle';
 import { demoTime } from '../demo/demoSteps';
 import { reminderDismissalScope } from '../demo/workspaceSession';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
-import { useMoodiPanel } from '../shell/MoodiPanel';
+import { useMoodiPanel, type InChat } from '../shell/MoodiPanel';
 import { loadReminderCheckIn } from './loadReminderCheckIn';
 import { currentReminders, dismissalLifetime, nextReminder, type Dismissals, type ReminderFeed } from './inAppReminderDomain';
 
@@ -28,8 +28,8 @@ type ReminderContextValue = {
   error: string | null;
   dismiss: () => void;
   open: () => Promise<void>;
-  /** Opens the guided screen for a reminder in the chat. False means the reminder no longer applies. */
-  openGuided: (id: string) => Promise<boolean>;
+  /** Opens a reminder's check-in in the chat, for the same day. False means the reminder no longer applies. */
+  openGuided: (id: string, inChat: InChat) => Promise<boolean>;
   test: () => void;
 };
 
@@ -53,8 +53,7 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
   const [pushTap, setPushTap] = useState<{ id: string; reset: number }>();
   const [refresh, setRefresh] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const busy = panel.open || panel.finishing || panel.moodOpening || Boolean(panel.moodSession || panel.activityActionId ||
-    panel.practiceSession || panel.todoAction) || library.hasActiveSession || library.isBusy;
+  const busy = panel.open || panel.finishing || panel.checkInOpen || library.hasActiveSession || library.isBusy;
   const busyRef = useRef(busy);
   const openingRef = useRef(false);
   useEffect(() => { busyRef.current = busy; }, [busy]);
@@ -179,9 +178,12 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
     if (reset === getActionResetVersion()) markDismissed(key);
   }
 
-  /** The guided screens. Each one checks the reminder with the server again. False means there was nothing to open. */
-  async function openScreen(target: OpenedReminder | undefined, { isCurrent, onReady, preview: test = false }: {
-    isCurrent: () => boolean; onReady?: () => void; preview?: boolean;
+  /**
+   * Opens the check-in in the chat, or on its guided screen without `inChat`. Each one checks the reminder with the
+   * server again. False means there was nothing to open.
+   */
+  async function openScreen(target: OpenedReminder | undefined, { isCurrent, onReady, preview: test = false, inChat }: {
+    isCurrent: () => boolean; onReady?: () => void; preview?: boolean; inChat?: InChat;
   }): Promise<boolean> {
     if (target?.kind === 'session') {
       await openSessionReminder(target.card);
@@ -195,7 +197,7 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
       const todo = await openTodoReminder(target.card);
       if (!isCurrent()) return true;
       onReady?.();
-      panel.openTodoAction(todo, target.card.local_date);
+      panel.openTodoAction(todo, target.card.local_date, inChat);
       void dismissOpened(target.card.id);
       return true;
     }
@@ -205,7 +207,7 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
       onReady?.();
       const day = { local_date: card.local_date, time_zone: card.time_zone };
       if (target.kind === 'activity') panel.openActivityCheckIn(card.action_id, day);
-      else panel.openPracticeCheckIn(card.action_id, undefined, day);
+      else panel.openPracticeCheckIn(card.action_id, undefined, day, inChat);
       void dismissOpened(card.id);
       return true;
     }
@@ -213,20 +215,20 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
     if (!isCurrent()) return true;
     if (!checkIn) return false;
     onReady?.();
-    if (await panel.openMoodCheckIn(checkIn)) {
+    if (await panel.openMoodCheckIn(checkIn, inChat)) {
       if (checkIn.reminder) void dismissOpened(checkIn.reminder.id);
       setPreviewReset(undefined);
     }
     return true;
   }
 
-  async function openGuided(id: string) {
+  async function openGuided(id: string, inChat: InChat) {
     if (openingRef.current) return true;
     openingRef.current = true;
     setOpening(true);
     try {
       const target = findReminder(await listReminders(), id);
-      return Boolean(target) && await openScreen(target, { isCurrent: () => reset === getActionResetVersion() });
+      return Boolean(target) && await openScreen(target, { isCurrent: () => reset === getActionResetVersion(), inChat });
     } catch (cause) {
       if (cause instanceof ActionsApiError && cause.status === 410) return false;
       throw cause;

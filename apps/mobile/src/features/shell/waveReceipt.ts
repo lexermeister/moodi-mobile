@@ -1,9 +1,12 @@
+import type { RatingEntry } from '../actions/actionTypes';
 import { calendarDateValue, localCalendarDate, sessionTimeLabel } from '../journey/upcomingSessionDateTime.ts';
 import { otherMeasures } from '../actions/moodMeasures.ts';
-import { todoOutcomeLabels } from '../actions/todoTypes.ts';
+import type { PracticeAction, PracticeAttempt } from '../actions/practiceTypes';
+import { latestTodoOutcome, todoOutcomeLabels, todoTitle, type TodoAction } from '../actions/todoTypes.ts';
 import { appNow } from '../demo/appClock.ts';
+import type { WaveTool } from './waveConversation';
 
-/** What the server stored, copied from the saved record. */
+/** What the server stored, copied from the saved record. Moodi's replies bring one. A check-in in the chat builds its own below. */
 export type WaveReceipt = {
   kind: 'mood' | 'activity' | 'practice' | 'todo' | 'reminder' | 'note';
   /** Every receipt except a note is about an agreed action. */
@@ -13,7 +16,7 @@ export type WaveReceipt = {
   day: string | null;
   occurrence_date: string | null;
   time: string | null;
-  outcome: 'completed' | 'partly_completed' | 'skipped' | null;
+  outcome: 'completed' | 'partly_completed' | 'skipped' | 'stopped_early' | null;
   actual_minutes: number | null;
   mood_value: number | null;
   mood_label: string | null;
@@ -22,7 +25,36 @@ export type WaveReceipt = {
   motivation_value?: number | null;
 };
 
-const outcomeLabels = { ...todoOutcomeLabels, skipped: 'Skipped' } as const;
+const outcomeLabels = { ...todoOutcomeLabels, skipped: 'Skipped', stopped_early: 'Stopped early' } as const;
+const blank = { occurrence_date: null, time: null, outcome: null, actual_minutes: null, mood_value: null, mood_label: null };
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// Each one takes the record the server returned, never what was on screen. An unconfirmed record gets no receipt.
+export function moodReceipt(entry: RatingEntry): WaveReceipt | null {
+  if (entry.status !== 'confirmed') return null;
+  const { values } = entry;
+  return { ...blank, kind: 'mood', action_id: entry.action_id, entry_id: entry.id, title: 'Record mood', day: values.relevant_date,
+    mood_value: values.mood_value, mood_label: values.mood_label, energy_value: values.energy_value,
+    sleep_quality_value: values.sleep_quality_value, motivation_value: values.motivation_value };
+}
+export function practiceReceipt({ settings }: Pick<PracticeAction, 'settings'>, attempt: PracticeAttempt): WaveReceipt | null {
+  if (attempt.status !== 'confirmed') return null;
+  return { ...blank, kind: 'practice', action_id: attempt.action_id, entry_id: attempt.id, title: practiceName(settings),
+    day: attempt.relevant_date, outcome: attempt.outcome, actual_minutes: attempt.actual_minutes };
+}
+export function todoReceipt(action: TodoAction, occurrence: string | null): WaveReceipt | null {
+  const saved = latestTodoOutcome(action, occurrence);
+  return saved ? { ...blank, kind: 'todo', action_id: action.id, entry_id: saved.id, title: sentence(todoTitle(action.title, action.settings.exact_task)),
+    day: saved.relevant_date, occurrence_date: saved.occurrence_date, outcome: saved.outcome } : null;
+}
+/** Whether Moodi just saved what this open check-in is for. A changed reminder or another day's entry leaves it alone. */
+export function savedInstead(receipt: WaveReceipt | null | undefined, tool: Pick<WaveTool, 'kind' | 'actionId' | 'day'>) {
+  return receipt?.kind === tool.kind && receipt.action_id === tool.actionId &&
+    (!tool.day || (receipt.occurrence_date ?? receipt.day) === tool.day);
+}
+export function practiceName(settings: Pick<PracticeAction['settings'], 'technique' | 'exact_task'>) {
+  return sentence(settings.technique?.trim() || settings.exact_task);
+}
 
 export function dayLabel(day: string, today = calendarDateValue(appNow())) {
   const date = localCalendarDate(day);
@@ -49,7 +81,7 @@ export function receiptSummary(receipt: WaveReceipt, today = calendarDateValue(a
       detail: [mood, ...others, when].filter(Boolean).join(' · ') };
   }
   if (kind === 'note') return { title: 'Note saved', detail: when ?? '', entry: entry && `note:${entry}` };
-  const label = outcome && (kind === 'todo' ? todoOutcomeLabels : outcomeLabels)[outcome];
+  const label = outcome && (kind === 'todo' ? { ...outcomeLabels, ...todoOutcomeLabels } : outcomeLabels)[outcome];
   const minutes = receipt.actual_minutes === null ? null : `${receipt.actual_minutes} min`;
   return { title, detail: [label, minutes, when].filter(Boolean).join(' · '),
     entry: kind === 'todo' ? ['todo', receipt.action_id, receipt.occurrence_date].filter(Boolean).join(':')

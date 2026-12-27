@@ -4,14 +4,25 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputK
 import { theme } from '@/ui/theme';
 import type { useWaveConversation } from './useWaveConversation';
 
+/** The open check-in asked something, so the message box answers that instead of talking to Moodi. */
+export type WaveAnswer = {
+  placeholder: string;
+  maxLength: number;
+  /** The question is still on its way. Words can be written, and sent once it is there. */
+  waiting: boolean;
+  onText: (text: string) => void;
+  onSend: (text: string) => void;
+};
+
 const web = Platform.OS === 'web';
 const ios = Platform.OS === 'ios';
 const maxInputHeight = 132;
 // Opening the chat with a mouse and keyboard is a request to type. On touch it would cover the suggestions with a keyboard.
 const typesFirst = () => web && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-export function WaveComposer({ conversation, toolsOpen, toolsButton, inPanel, onToggleTools, onSend }: {
+export function WaveComposer({ conversation, answer, toolsOpen, toolsButton, inPanel, onToggleTools, onSend }: {
   conversation: ReturnType<typeof useWaveConversation>;
+  answer: WaveAnswer | null;
   toolsOpen: boolean;
   toolsButton: Ref<ComponentRef<typeof Pressable>>;
   inPanel: boolean;
@@ -22,8 +33,10 @@ export function WaveComposer({ conversation, toolsOpen, toolsButton, inPanel, on
   const writing = messages.at(-1)?.writing === true;
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [focused, setFocused] = useState(false);
-  const offline = status === 'offline';
-  const ready = !offline && !busy;
+  // Answers go to the check-in itself, which works without the chat.
+  const offline = !answer && status === 'offline';
+  const ready = answer ? !answer.waiting : !offline && !busy;
+  const asked = Boolean(answer && !answer.waiting);
   const canSend = ready && Boolean(draft.trim());
 
   useEffect(() => {
@@ -33,6 +46,9 @@ export function WaveComposer({ conversation, toolsOpen, toolsButton, inPanel, on
     // They asked to write or change a note, so the box is where they go next.
     if (writing) input.current?.focus();
   }, [writing]);
+  useEffect(() => {
+    if (asked && typesFirst()) input.current?.focus();
+  }, [asked]);
   useLayoutEffect(() => {
     // A native field grows by itself as you type, unless `rows` fixes it. A browser textarea keeps its height until it is measured.
     if (!web || !input.current) return;
@@ -42,7 +58,14 @@ export function WaveComposer({ conversation, toolsOpen, toolsButton, inPanel, on
   }, [draft]);
 
   function submit(text = draft) {
-    if (ready && text.trim()) onSend(text.trim());
+    const words = text.trim();
+    if (!ready || !words) return;
+    if (answer) answer.onSend(words.slice(0, answer.maxLength));
+    else onSend(words);
+  }
+  function write(text: string) {
+    setDraft(text);
+    answer?.onText(text);
   }
   function onKeyPress(event: TextInputKeyPressEvent) {
     const key = event.nativeEvent as unknown as KeyboardEvent;
@@ -53,8 +76,8 @@ export function WaveComposer({ conversation, toolsOpen, toolsButton, inPanel, on
   }
 
   const field = <TextInput ref={input} multiline rows={web ? 1 : undefined} style={[styles.input, ios ? StyleSheet.absoluteFill : styles.fill, web && styles.webInput]} accessibilityLabel="Message Moodi" editable={!offline}
-    placeholder={offline ? 'Chat isn’t available right now' : writing ? 'Write your note' : 'Ask Moodi'} placeholderTextColor={theme.colors.panelMuted}
-    value={draft} onChangeText={setDraft} maxLength={1500} returnKeyType="send" submitBehavior="submit"
+    placeholder={answer?.placeholder ?? (offline ? 'Chat isn’t available right now' : writing ? 'Write your note' : 'Ask Moodi')} placeholderTextColor={theme.colors.panelMuted}
+    value={draft} onChangeText={write} maxLength={answer?.maxLength ?? 1500} returnKeyType="send" submitBehavior="submit"
     keyboardAppearance="dark" selectionColor={theme.colors.panelAccent}
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
     onKeyPress={web ? onKeyPress : undefined}

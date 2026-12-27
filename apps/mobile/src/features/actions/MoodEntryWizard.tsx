@@ -1,19 +1,17 @@
-import { useCheckInTrace } from '../agent/inspectSession';
 import { Button } from '@/ui/components';
 import { theme } from '@/ui/theme';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { SymbolView } from 'expo-symbols';
-import { AppState, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { confirmRatingEntry, listRatingEntries, prepareMoodSummary, saveRatingEntryDraft } from './actionsApi';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { RatingAction, RatingEntry, RatingEntryValues } from './actionTypes';
-import { dayKeyAtCapturedOffset } from './ratingDomain';
-import { cleanMoodValues, FEELINGS, MEASUREMENTS, MoodDraftWriter, moodSteps, skipMoodStep, type MoodStep } from './moodWizardDomain';
-import { MoodOpeningCard, MoodPreparationWait, useMoodPreparation } from './MoodOpeningCard';
-import { contextualMoodQuestionText, formatMoodOpening, moodQuestionText, moodRatingQuestion, type MoodQuestionTarget } from './moodPreparationDomain';
+import { FEELINGS, MEASUREMENTS, type MoodStep } from './moodWizardDomain';
+import { MoodOpeningCard, MoodPreparationWait } from './MoodOpeningCard';
+import { contextualMoodQuestionText, formatMoodOpening, moodQuestionText, type MoodQuestionTarget } from './moodPreparationDomain';
 import { MoodScale } from './MoodScale';
 import { MoodConversationSummary } from './MoodConversationSummary';
 import { MoodReflectionStep } from './MoodReflectionStep';
-import { captureReflectionDraft, hasMoodSummaryContent, moodReflectionKey, MOOD_SUMMARY_TIMEOUT_MS } from './moodReflectionDomain';
+import { captureReflectionDraft, hasMoodSummaryContent } from './moodReflectionDomain';
+import { capturedDate, useMoodCheckIn } from './useMoodCheckIn';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { GuidedActionFooter, GuidedActionNavigation, GuidedActionProgress, guidedStyles } from './GuidedActionUI';
 
@@ -24,10 +22,6 @@ const titles: Record<Exclude<MoodStep, 'reflection'>, string> = {
   actions_taken: 'What did you do?', review: 'Review your entry',
 };
 
-function capturedDate(values: RatingEntryValues) {
-  return new Date(Date.parse(values.entry_time) + values.timezone_offset_minutes * 60_000);
-}
-
 function dateLabel(values: RatingEntryValues) {
   return capturedDate(values).toLocaleString(undefined, {
     month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC',
@@ -35,138 +29,20 @@ function dateLabel(values: RatingEntryValues) {
 }
 
 export function MoodEntryWizard({ action, draft, onClose }: { action: RatingAction; draft: RatingEntry; onClose: () => void }) {
-  const entryId = draft.id;
-  useCheckInTrace(action.id, entryId);
-  const adaptive = draft.adaptive === true;
-  const pastRatings = adaptive && (draft.values.current_step === 'reflection' || draft.values.current_step === 'review');
-  const lastRatingStep = action.settings.what_to_record.some(item => item !== 'mood') ? 'additional_ratings' : 'mood';
-  const [reviewBack, setReviewBack] = useState<MoodStep>(() =>
-    draft.ai_reflection || draft.values.reflection_answers?.length ? 'reflection' : lastRatingStep);
-  const [values, setValues] = useState<RatingEntryValues>(() => cleanMoodValues({ ...draft.values, current_step: draft.values.current_step ?? 'mood' }));
-  const { preparation, retryPreparation } = useMoodPreparation(action.id, draft, !pastRatings || values.current_step === 'mood');
-  const [continueWithoutAI, setContinueWithoutAI] = useState(false);
-  const prepared = preparation?.status === 'ready' || continueWithoutAI || (adaptive && values.current_step !== 'mood');
-  const zone = draft.check_in_time_zone ?? action.settings.preferred_time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const ratingPrompt = moodRatingQuestion(adaptive ? preparation?.opening?.reflection_prompt : null,
-    values.relevant_date, zone, titles.mood);
+  const { entryId, adaptive, writer, values, update, zone, ratingPrompt, preparation, retryPreparation, prepared, continueWithoutAI, skipAI,
+    steps, step, stepIndex, move, back, next, reviewFrom, changeDate, extraRatings, lastRating, missingMood,
+    reflectionKey, initialReflection, manualReflection, busy, error, confirmAttempted, locked, finish, saveDraft,
+  } = useMoodCheckIn({ action, draft, onClose });
   const question = (target: MoodQuestionTarget, fallback: string) => moodQuestionText(preparation, target, fallback, zone);
-  const [writer] = useState(() => new MoodDraftWriter({
-    save: (answer, expectedRevision, signal) => saveRatingEntryDraft({ actionId: action.id, entryId, values: answer, expectedRevision, signal }),
-    confirm: (answer, expectedRevision) => confirmRatingEntry({ actionId: action.id, entryId, values: answer, expectedRevision }),
-    load: async signal => (await listRatingEntries(action.id, { signal })).find(entry => entry.id === entryId),
-  }, draft));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [confirmAttempted, setConfirmAttempted] = useState(false);
   const [editingDate, setEditingDate] = useState(false);
   const [dateInput, setDateInput] = useState(() => capturedDate(values).toISOString().slice(0, 10));
   const [timeInput, setTimeInput] = useState(() => capturedDate(values).toISOString().slice(11, 16));
   const [dateError, setDateError] = useState<string | null>(null);
-  const operation = useRef(false);
-  const latest = useRef(values);
-  useEffect(() => { latest.current = values; }, [values]);
   const labelInput = action.settings.configuration.input_kind === 'label';
-  const missingMood = values.mood_value === null && !values.mood_label?.trim();
-  const steps = moodSteps(action.settings.what_to_record, values, adaptive);
-  const step = steps.includes(values.current_step ?? 'mood') ? values.current_step ?? 'mood' : adaptive ? 'mood' : 'feelings';
-  const stepIndex = steps.indexOf(step);
-  const extraRatings = MEASUREMENTS.filter(item => action.settings.what_to_record.includes(item.id));
-  const lastRating = adaptive && steps[stepIndex + 1] === 'reflection';
-  const reflectionKey = moodReflectionKey(values);
-  const initialReflection = reflectionKey === moodReflectionKey(draft.values) ? draft.ai_reflection : null;
-  const locked = busy || confirmAttempted;
-  const describeError = (cause: unknown) => cause instanceof Error ? cause.message : 'Could not save. Your answers are still here. Please retry.';
-
-  useEffect(() => {
-    if (busy || confirmAttempted) return;
-    const autosave = new AbortController();
-    const timeout = setTimeout(() => {
-      void writer.save(values, autosave.signal).then(() => { if (!autosave.signal.aborted) setError(null); })
-        .catch(cause => { if (!autosave.signal.aborted) setError(describeError(cause)); });
-    }, 350);
-    return () => { autosave.abort(); clearTimeout(timeout); };
-  }, [values, writer, busy, confirmAttempted]);
-
-  useEffect(() => {
-    const listener = AppState.addEventListener('change', state => {
-      if (state !== 'active' && !confirmAttempted) {
-        void writer.save(latest.current).catch(cause => setError(describeError(cause)));
-      }
-    });
-    return () => listener.remove();
-  }, [writer, confirmAttempted]);
-
-  function update(patch: Partial<RatingEntryValues>) {
-    setValues(current => {
-      const next = { ...current, ...patch };
-      if (!next.feelings?.length && !next.custom_feeling?.trim()) next.feeling_intensity = null;
-      return next;
-    });
-  }
-  function move(nextStep: MoodStep, source = values) { Keyboard.dismiss(); setValues({ ...source, current_step: nextStep }); }
-  function reviewFrom(origin: MoodStep, source: RatingEntryValues) {
-    setReviewBack(origin);
-    move('review', source);
-  }
-  function next(skip = false) {
-    const nextValues = skip ? skipMoodStep(values, step) : values;
-    const nextSteps = moodSteps(action.settings.what_to_record, nextValues, adaptive);
-    move(nextSteps[nextSteps.indexOf(step) + 1] ?? 'review', nextValues);
-  }
   async function saveDate() {
-    const matchDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateInput);
-    const matchTime = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(timeInput);
-    if (!matchDate || !matchTime) { setDateError('Use YYYY-MM-DD and HH:MM.'); return; }
-    const year = Number(matchDate[1]); const month = Number(matchDate[2]); const day = Number(matchDate[3]);
-    const date = new Date(year, month - 1, day, Number(matchTime[1]), Number(matchTime[2]));
-    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-      setDateError('Choose a valid date and time.'); return;
-    }
-    const offset = -date.getTimezoneOffset();
-    const dayKey = dayKeyAtCapturedOffset(date.toISOString(), offset);
-    const dated = { ...values, entry_time: date.toISOString(), timezone_offset_minutes: offset, day_key: dayKey, relevant_date: dayKey };
-    if (adaptive && dayKey !== values.relevant_date) {
-      if (operation.current) return;
-      operation.current = true;
-      setBusy(true);
-      try {
-        await writer.save(dated);
-        setContinueWithoutAI(false);
-        retryPreparation();
-      } catch (cause) {
-        setDateError(describeError(cause));
-        return;
-      } finally {
-        operation.current = false;
-        setBusy(false);
-      }
-    }
-    setValues(dated);
-    setDateError(null); setEditingDate(false);
-  }
-  async function finish(confirm: boolean) {
-    if (operation.current) return;
-    operation.current = true;
-    setBusy(true); setError(null);
-    try {
-      const finalValues = adaptive && confirm
-        ? { ...values, session_note_draft: null }
-        : values;
-      await writer.save(finalValues);
-      if (confirm) {
-        setConfirmAttempted(true);
-        const saved = await writer.confirm(finalValues);
-        // Review may close before its request starts. Summarize the confirmed revision in that case.
-        if (!saved.ai_summary && !continueWithoutAI && hasMoodSummaryContent(saved.values)) {
-          const controller = new AbortController();
-          const deadline = setTimeout(() => controller.abort(), MOOD_SUMMARY_TIMEOUT_MS);
-          void prepareMoodSummary(action.id, entryId, saved.revision, controller.signal, false)
-            .catch(() => undefined).finally(() => clearTimeout(deadline));
-        }
-      }
-      onClose();
-    } catch (cause) { setError(describeError(cause)); }
-    finally { operation.current = false; setBusy(false); }
+    const problem = await changeDate(dateInput, timeInput);
+    setDateError(problem);
+    if (!problem) setEditingDate(false);
   }
   const textInput = (label: string, field: 'custom_feeling' | 'context' | 'thoughts' | 'actions_taken', placeholder: string, maxLength: number) =>
     <View style={styles.inputRow}><TextInput accessibilityLabel={label} placeholder={placeholder} placeholderTextColor="#AAA5B5" value={values[field] ?? ''}
@@ -185,15 +61,15 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
     <GuidedActionNavigation
       back={prepared && (stepIndex > 0 || step === 'reflection') ? {
         label: step === 'reflection' ? '‹ Back to ratings' : '‹ Back', disabled: locked,
-        onPress: () => move(adaptive && step === 'review' ? reviewBack : steps[stepIndex - 1] ?? 'mood'),
+        onPress: back,
       } : undefined}
       save={{ label: 'Save draft', accessibilityLabel: 'Save and close mood check-in', disabled: busy,
         onPress: () => void finish(false) }} />
     {prepared && stepIndex >= 0 ? <GuidedActionProgress step={stepIndex + 1} total={steps.length} /> : null}
-    {!prepared ? <MoodPreparationWait preparation={preparation} onRetry={retryPreparation} onContinueWithoutAI={() => setContinueWithoutAI(true)} /> : step === 'reflection' ?
+    {!prepared ? <MoodPreparationWait preparation={preparation} onRetry={retryPreparation} onContinueWithoutAI={skipAI} /> : step === 'reflection' ?
       <MoodReflectionStep key={reflectionKey} actionId={action.id} entryId={entryId} writer={writer}
         values={values} initial={initialReflection} timeZone={zone} ratingPrompt={ratingPrompt}
-        manual={continueWithoutAI || (preparation?.status === 'unavailable' && !initialReflection)}
+        manual={manualReflection}
         locked={locked} error={error} update={update}
         onReview={answers => reviewFrom('reflection', answers)} /> : <>
     <ScrollView key={step} style={guidedStyles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
@@ -266,7 +142,7 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
         {values.session_note ? reviewItem('For your next session', values.session_note) : null}
       </View> : null}
       {error ? <><Text accessibilityRole="alert" style={styles.error}>{error}</Text>
-        {!confirmAttempted ? button('Retry saving draft', () => { void writer.save(values).then(() => { setError(null); }).catch(cause => setError(describeError(cause))); }, true, busy) : null}</> : null}
+        {!confirmAttempted ? button('Retry saving draft', () => void saveDraft(), true, busy) : null}</> : null}
     </ScrollView>
     <GuidedActionFooter horizontal>
       {step === 'review' ? <>

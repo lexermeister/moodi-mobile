@@ -23,7 +23,7 @@ async function check(browser, width, height) {
       errors.push(`Unexpected external request to ${url.origin}`);
       return route.abort();
     });
-    const button = name => page.getByRole('button', { name, exact: true });
+    const button = name => page.getByRole('button', { name, exact: typeof name === 'string' });
     const heading = name => page.getByRole('heading', { name, exact: true });
     const slider = name => page.getByRole('slider', { name, exact: true });
     const shot = async name => {
@@ -32,6 +32,8 @@ async function check(browser, width, height) {
     const firstRequest = page.waitForRequest(request => Boolean(request.headers()['x-moodi-workspace']));
     await page.goto(origin + '/moodi');
     const workspace = (await firstRequest).headers()['x-moodi-workspace'];
+    // The server knows the workspace once the page has loaded with it.
+    await button('Ask Moodi').waitFor();
     const seed = await context.request.post(origin + '/__fixture__/seed', { data: { workspace, zone, actions: ['mood_full'] } });
     assert.ok(seed.ok(), `Could not seed the mood plan (${seed.status()})`);
     const { mood_full: action } = await seed.json();
@@ -41,8 +43,8 @@ async function check(browser, width, height) {
       return (await response.json()).entries;
     };
     await page.reload();
-    await button('Ask Moodi').click();
-    await button('Record my mood').click();
+    // Home opens the focused check-in. The chat has its own, in check_wave_inline.cjs.
+    await button('Record mood. Check in with your mood').click();
     await heading('How do you feel today?').waitFor();
     const mood = slider('Whole-day mood');
     await mood.waitFor();
@@ -94,8 +96,7 @@ async function check(browser, width, height) {
     await button('Save and close mood check-in').click();
     await button('Ask Moodi').waitFor();
     assert.deepEqual((await entries()).map(entry => entry.status), ['draft']);
-    await button('Ask Moodi').click();
-    await button('Finish my mood check-in').click();
+    await button(/^Resume today’s check-in/).click();
     await heading(question).waitFor();
     await button('Skip question and review').click();
     await heading('Review your entry').waitFor();

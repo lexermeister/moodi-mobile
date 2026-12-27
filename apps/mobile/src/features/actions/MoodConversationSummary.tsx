@@ -13,9 +13,11 @@ type DraftProps = {
   writer: MoodDraftWriter;
   locked: boolean;
   allowAI: boolean;
+  /** Off where the ratings are already listed beside it. */
+  showRatings?: boolean;
 };
 
-export function MoodConversationSummary({ actionId, entryId, values, writer, locked, allowAI }: DraftProps) {
+export function MoodConversationSummary({ actionId, entryId, values, writer, locked, allowAI, showRatings = true }: DraftProps) {
   const canGenerate = allowAI && hasMoodSummaryContent(values);
   const [summary, setSummary] = useState<MoodSummary | null>();
   const [requestCount, setRequestCount] = useState(0);
@@ -61,7 +63,7 @@ export function MoodConversationSummary({ actionId, entryId, values, writer, loc
 
   const pending = canGenerate && (summary === undefined || summary?.status === 'pending');
   const ready = summary?.status === 'ready';
-  const text = ready ? summary.text : moodRatingsSummary(values);
+  const text = ready ? summary.text : showRatings ? moodRatingsSummary(values) : null;
   const canRetry = canGenerate && !pending && !ready;
   if (!canGenerate && !text) return null;
 

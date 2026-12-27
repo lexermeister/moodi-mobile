@@ -47,6 +47,13 @@ export function todoOccurrenceDate(action: TodoAction, now = appNow()): string |
   return occursOn(schedule, day) ? day.key : null;
 }
 
+/** Where a check-in starts: the occurrence it was opened for, the one now, or today for a to-do that does not repeat. */
+export function todoReportDate(action: TodoAction, occurrenceDate?: string | null, now = appNow()) {
+  const timeZone = action.schedule?.time_zone ?? action.reminder?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const today = dayInZone(now, timeZone).key;
+  return { today, timeZone, date: occurrenceDate ?? todoOccurrenceDate(action, now) ?? (action.schedule?.repeat ? '' : today) };
+}
+
 export function canReportTodoDate(action: TodoAction, date: string, today: string, alertDate?: string | null) {
   if (!isCalendarDate(date) || (date > today && date !== alertDate)) return false;
   if (!action.schedule?.repeat) return date <= today;
@@ -56,6 +63,11 @@ export function canReportTodoDate(action: TodoAction, date: string, today: strin
 
 export function todoOccurrenceCompleted(action: TodoAction, occurrenceDate: string) {
   return action.occurrence_completions?.some(entry => entry.local_date === occurrenceDate) ?? false;
+}
+
+/** `date` only matters for a to-do that repeats. */
+export function todoDone(action: TodoAction, date: string) {
+  return Boolean(action.completed_at || (action.schedule?.repeat && date && todoOccurrenceCompleted(action, date)));
 }
 
 export function pendingTodos(actions: readonly TodoAction[], now = appNow()) {

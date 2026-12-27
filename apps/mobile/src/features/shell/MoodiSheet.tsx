@@ -16,6 +16,7 @@ import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement
 import { useMoodiPanel } from './MoodiPanel';
 import { WaveChat } from './WaveChat';
 import { useWaveTools } from './useWaveTools';
+import { savedInstead } from './waveReceipt';
 import type { WaveReply } from './waveConversation';
 import { RecordingHandoff } from './RecordingHandoff';
 import { RecordingWaveform } from './RecordingWaveform';
@@ -24,7 +25,7 @@ import type { MoodiDockMotion } from './useMoodiDockMotion';
 export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   const { practiceSession, setPracticeStep, finishCheckIn, finishing, practiceSaved, open, setOpen, openRecordingPrompt,
     recordingRequested, setRecordingRequested, checkInUntouched, moodSession, activityActionId, activityReminderDay, setActivityStep,
-    todoAction, todoOccurrenceDate, clearPanelFlow, todoSaved, moodOpening, moodOpenError,
+    todoAction, todoOccurrenceDate, clearPanelFlow, todoSaved, moodOpening, moodOpenError, chatTool, toolStarted,
     refreshActions, waveConversation } = useMoodiPanel();
   const library = useSharedRecordingLibrary();
   const { finishedRecordingId, recordingSaveFailed } = library;
@@ -34,12 +35,14 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   const [startWithSample, setStartWithSample] = useState(false);
   const [toolsRequested, setToolsOpen] = useState(false);
   const [answering, setAnswering] = useState(false);
+  const [lastToolShown, setLastToolShown] = useState<string | null>(null);
   const [breathingGuide, setBreathingGuide] = useState<BreathingGuide | null>(null);
   const guide = open ? breathingGuide : null;
   // Defer teardown until the reverse motion ends. A save can also resolve while minimized.
   useEffect(() => {
-    if (!present && (finishing || todoAction || checkInUntouched || moodOpenError)) clearPanelFlow();
-  }, [checkInUntouched, clearPanelFlow, finishing, moodOpenError, present, todoAction]);
+    // A check-in in the chat stays where it is, like the words around it.
+    if (!present && !chatTool && (finishing || todoAction || checkInUntouched || moodOpenError)) clearPanelFlow();
+  }, [chatTool, checkInUntouched, clearPanelFlow, finishing, moodOpenError, present, todoAction]);
   useEffect(() => {
     if (!present) setRecordingRequested(false);
   }, [present, setRecordingRequested]);
@@ -50,6 +53,13 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   if (waveConversation.busy !== answering) {
     setAnswering(waveConversation.busy);
     if (waveConversation.busy) setToolsOpen(false);
+  }
+  // The same goes for a check-in opened or picked up in the chat, often from that menu.
+  const toolTurn = waveConversation.messages.find(({ tool }) => tool && !tool.folded);
+  const toolShown = toolTurn ? `${toolTurn.id}:${toolTurn.tool?.opened}` : null;
+  if (toolShown !== lastToolShown) {
+    setLastToolShown(toolShown);
+    if (toolShown) setToolsOpen(false);
   }
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [waveformProgress] = useState(() => new Animated.Value(0));
@@ -75,9 +85,11 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
     setNewRecordingForId(null);
   }
   const tools = useWaveTools(() => requestRecording());
-  const checkInOpen = Boolean(practiceSession || moodSession || activityActionId || todoAction || moodOpening);
+  // These have the panel to themselves. One opened in the chat is part of it.
+  const checkInOpen = !chatTool && Boolean(practiceSession || moodSession || activityActionId || todoAction || moodOpening);
   const showConsent = !showHandoff && !showRecordingControls && (recordingRequested || active);
   const showChat = !checkInOpen && !library.isStopping && !showRecordingControls && !showConsent;
+  const chatShown = present && showChat;
   const toolsOpen = open && showChat && toolsRequested;
   function openMoodi() {
     void waveConversation.refreshAvailability();
@@ -88,11 +100,18 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
     setOpen(true);
   }
   // A reply can arrive after the sheet was minimized. It is kept in the chat, and never opens a screen by itself then.
-  const openNow = useRef(open);
-  useEffect(() => { openNow.current = open; }, [open]);
+  const heldTool = waveConversation.messages.find(({ tool }) => tool)?.tool;
+  // A reply can take a while, so it is matched with what is open when it arrives.
+  const latest = useRef({ open, heldTool, toolStarted });
+  useEffect(() => { latest.current = { open, heldTool, toolStarted }; });
   function handleReply(reply: WaveReply | undefined) {
-    if (reply?.changed) tools.saved();
-    if (reply?.destination && openNow.current) void tools.openDestination(reply.destination, reply.action_id);
+    if (!reply) return;
+    const now = latest.current;
+    if (reply.changed) tools.saved();
+    // Moodi saved it from what was typed instead, or has a draft of it while nothing was entered here.
+    if (now.heldTool && (savedInstead(reply.receipt, now.heldTool) ||
+      (now.heldTool.folded && !now.toolStarted && now.heldTool.kind === reply.draft?.kind))) clearPanelFlow();
+    if (reply.destination && now.open) void tools.openDestination(reply.destination, reply.action_id);
   }
   const recordingStatus = library.isStopping ? 'Saving your recording…'
     : library.isTransitioning ? (library.isPaused ? 'Resuming recording…' : 'Pausing recording…')
@@ -185,19 +204,8 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
         bottom: Math.max(dock.launcherBottom, keyboardHeight + theme.spacing.small),
       }]}>
       <Animated.View pointerEvents={open ? 'box-none' : 'none'} style={[styles.panelReveal, motion.sheet, !present && styles.hidden]}>
-        {practiceSession ? <View style={styles.guidedPanel}>
-          <PracticeActionFlow key={`${practiceSession.actionId}:${practiceSession.attemptId ?? practiceSession.reminderDay?.local_date ?? 'new'}`}
-            actionId={practiceSession.actionId} initialAttemptId={practiceSession.attemptId} reminderDay={practiceSession.reminderDay}
-            onClose={finishCheckIn} onSaved={practiceSaved} onStepChange={setPracticeStep} onBreathe={setBreathingGuide} />
-        </View> : moodSession ? <View style={styles.guidedPanel}>
-          <MoodEntryWizard key={moodSession.draft?.id ?? moodSession.action.id} action={moodSession.action} draft={moodSession.draft!} onClose={finishCheckIn} />
-        </View> : activityActionId ? <View style={styles.guidedPanel}>
-          <ActivityActionFlow key={`${activityActionId}:${activityReminderDay?.local_date ?? "new"}`} actionId={activityActionId} reminderDay={activityReminderDay}
-            onClose={finishCheckIn} onSaved={refreshActions} onStepChange={setActivityStep} />
-        </View> : todoAction ? <View style={[styles.panel, styles.todoPanel]}>
-          <TodoCheckIn key={todoAction.id + (todoOccurrenceDate ?? "")} action={todoAction} occurrenceDate={todoOccurrenceDate} onSaved={todoSaved} />
-        </View> : present && showChat ? <WaveChat conversation={waveConversation} tools={tools} toolsOpen={toolsOpen} setToolsOpen={setToolsOpen}
-          toolsButton={toolsButton} canRecord={canRecord} reduceMotion={motion.reduceMotion} onReply={handleReply}
+        {chatShown || chatTool ? <WaveChat key="chat" hidden={!chatShown} conversation={waveConversation} tools={tools} toolsOpen={toolsOpen} setToolsOpen={setToolsOpen}
+          toolsButton={toolsButton} canRecord={canRecord} reduceMotion={motion.reduceMotion} onReply={handleReply} onBreathe={setBreathingGuide}
           onRecord={() => requestRecording()} onSample={library.demoTranscriptsEnabled ? () => requestRecording(true) : undefined}
           notice={moodOpenError ?? tools.error ?? library.error ?? null}
           update={showHandoff ? <>
@@ -205,8 +213,19 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
             {canStartAnother && canRecord ? <Pressable accessibilityRole="button" onPress={() => requestRecording()} style={styles.newRecording}>
               <Text style={styles.link}>{finishedRecording.demoCase ? 'New session' : 'New recording'}</Text>
             </Pressable> : null}
-          </> : null} />
-        : present ? <View style={styles.panel}>
+          </> : null} /> : null}
+        {checkInOpen && practiceSession ? <View style={styles.guidedPanel}>
+          <PracticeActionFlow key={`${practiceSession.actionId}:${practiceSession.attemptId ?? practiceSession.reminderDay?.local_date ?? 'new'}`}
+            actionId={practiceSession.actionId} initialAttemptId={practiceSession.attemptId} reminderDay={practiceSession.reminderDay}
+            onClose={finishCheckIn} onSaved={practiceSaved} onStepChange={setPracticeStep} onBreathe={setBreathingGuide} />
+        </View> : checkInOpen && moodSession ? <View style={styles.guidedPanel}>
+          <MoodEntryWizard key={moodSession.draft?.id ?? moodSession.action.id} action={moodSession.action} draft={moodSession.draft!} onClose={finishCheckIn} />
+        </View> : checkInOpen && activityActionId ? <View style={styles.guidedPanel}>
+          <ActivityActionFlow key={`${activityActionId}:${activityReminderDay?.local_date ?? "new"}`} actionId={activityActionId} reminderDay={activityReminderDay}
+            onClose={finishCheckIn} onSaved={refreshActions} onStepChange={setActivityStep} />
+        </View> : checkInOpen && todoAction ? <View style={[styles.panel, styles.todoPanel]}>
+          <TodoCheckIn key={todoAction.id + (todoOccurrenceDate ?? "")} action={todoAction} occurrenceDate={todoOccurrenceDate} onSaved={todoSaved} />
+        </View> : present && !showChat ? <View style={styles.panel}>
             <ScrollView style={styles.scroller} contentContainerStyle={styles.panelContent} keyboardShouldPersistTaps="handled">
               {moodOpening ? <Text accessibilityLiveRegion="polite" style={styles.copy}>Opening your check-in…</Text> : <>
                 {recordingSaveFailed ? errorMessage : null}

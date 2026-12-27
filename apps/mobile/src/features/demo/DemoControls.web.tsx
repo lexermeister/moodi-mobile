@@ -62,8 +62,7 @@ function DemoPanel({ wide }: { wide: boolean }) {
   const step = demoStep(cycle, {
     ownRecording: library.recordings.some(item => !item.demoCase),
     summarizing: Boolean(sample && recordingHandoffState(sample) === 'processing'),
-    checkInOpen: Boolean(panel.moodSession || panel.practiceSession || panel.activityActionId || panel.todoAction ||
-      panel.moodOpening || panel.waveConversation.busy),
+    checkInOpen: panel.checkInOpen || panel.waveConversation.busy,
   });
 
   const hide = useCallback(() => showDemoPanel(false), []);
