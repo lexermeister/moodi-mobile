@@ -7,6 +7,7 @@ const guestOnly = process.env.MOODI_REVIEW_DEMO_ONLY === '1';
 const auth = 'https://auth.example.invalid';
 const id = letter => '00000000-0000-0000-0000-00000000000' + (letter === 'A' ? 1 : 2);
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
+const invited = 'Sign in with an invitation';
 const text = (page, value) => page.getByText(value, { exact: true }).first();
 const errors = [];
 let current;
@@ -56,7 +57,7 @@ async function start(browser, letter, mobile = false) {
 
 async function signIn(browser, letter, previous) {
   const page = current = previous ?? await start(browser, letter);
-  await button(page, 'Sign in').click();
+  await button(page, invited).click();
   await page.getByLabel('Email address').fill(letter.toLowerCase() + '@example.invalid');
   await button(page, 'Send code').click();
   await page.getByLabel('Email code').fill('123456');
@@ -69,6 +70,54 @@ async function signIn(browser, letter, previous) {
   await button(page, 'Sign out').waitFor();
   assert.equal(await button(page, 'Restart demo').count(), 0);
   return page;
+}
+
+/** The first screen: one clear action, a quiet way in for invited people, and a thread that never holds anyone up. */
+async function welcome(browser) {
+  const notice = 'For testing only. Please use fictional information.';
+  const thread = page => page.locator('svg path').evaluateAll(paths => paths.map(path => {
+    const style = getComputedStyle(path);
+    return Math.abs(parseFloat(path.getAttribute('stroke-dashoffset') ?? style.strokeDashoffset));
+  }));
+  const done = offsets => offsets.length === 3 && offsets.every(offset => offset < 0.01);
+  for (const [width, height] of [[320, 568], [390, 844], [1280, 800]]) {
+    const page = await start(browser);
+    await page.setViewportSize({ width, height });
+    await page.reload();
+    await page.getByRole('heading', { name: 'Remember. Do. Reflect.' }).waitFor();
+    assert.equal(await page.getByRole('button').count(), 2);
+    assert.equal(await page.getByText(notice).count(), 1);
+    for (const name of ['Try the demo', invited]) {
+      const box = await button(page, name).boundingBox();
+      assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= width && box.y + box.height <= height, name + ' at ' + width);
+    }
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), invited);
+    await page.keyboard.press('Enter');
+    await page.getByRole('heading', { name: 'Private sign-in' }).waitFor();
+    assert.equal(await page.getByLabel('Email address').evaluate(field => field === document.activeElement), true);
+    assert.equal(await page.getByText(notice).count(), 1);
+    await button(page, 'Back to welcome').click();
+    await button(page, 'Try the demo').click();
+    await text(page, 'Start with Moodi').waitFor();
+    await page.reload();
+    await text(page, 'Start with Moodi').waitFor();
+    assert.equal(await button(page, 'Try the demo').count(), 0);
+    await page.context().close();
+  }
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion });
+    const page = current = await context.newPage();
+    await page.goto(origin + '/moodi');
+    await page.waitForFunction(() => document.querySelectorAll('svg path').length === 3);
+    if (reducedMotion === 'reduce') await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(done(await thread(page)), reducedMotion === 'reduce', 'first frames with ' + reducedMotion);
+    await page.waitForTimeout(reducedMotion === 'reduce' ? 0 : 2300);
+    assert.ok(done(await thread(page)), 'finished with ' + reducedMotion);
+    await context.close();
+  }
+  console.log('PASS welcome at three sizes, keyboard, sign-in and back, guest continuation, reduced motion');
 }
 
 async function schedule(page, day, time) {
@@ -110,7 +159,7 @@ async function editMoodSchedule(page) {
   // The action was seeded through the API, outside the client's action cache.
   // Reopen the account as a returning user before exercising the real editor.
   await button(page, 'Sign out').click();
-  await button(page, 'Sign in').waitFor();
+  await button(page, invited).waitFor();
   await signIn(undefined, 'A', page);
   await text(page, 'Me').click();
   const skill = button(page, 'Record mood, Active');
@@ -225,6 +274,7 @@ async function run(browser) {
     console.log('PASS original workspace-only export, recording, reset isolation and resume without Auth');
     return;
   }
+  await welcome(browser);
   const uninvited = await signIn(browser, 'uninvited');
   await uninvited.context().close();
   const first = await start(browser, 'A');

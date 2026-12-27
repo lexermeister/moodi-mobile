@@ -32,7 +32,7 @@ test('text on both reading and agent surfaces meets WCAG AA contrast', () => {
     ['muted', 'background'], ['accent', 'soft'], ['error', 'surface'], ['ink', 'lavender'],
     ['panelText', 'panel'], ['panelMuted', 'panelSurface'], ['panelInk', 'panelAccent'],
     ['panelSuccess', 'panelSurface'], ['panelSuccess', 'panelSuccessSurface'], ['panelText', 'panelSelected'], ['panelMuted', 'panelSelected'], ['error', 'errorSurface'], ['panelAccent', 'panel'],
-    ['demo', 'panel'], ['success', 'successSurface'],
+    ['demo', 'panel'], ['success', 'successSurface'], ['accent', 'background'], ['ink', 'panelAccent'],
   ]) {
     const [low, high] = [ink, surface].map(key => luminance(colors[key])).sort((a, b) => a - b);
     assert.ok((high + 0.05) / (low + 0.05) >= 4.5, ink + ' on ' + surface);
