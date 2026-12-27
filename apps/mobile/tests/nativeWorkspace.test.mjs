@@ -79,8 +79,13 @@ test('native guest session verifies the cookie and never sends a bearer token', 
   await session.moodiFetch('/api/demo/cycle/simulate', { method: 'POST' });
   assert.equal(writes, 1);
   await assert.rejects(session.moodiFetch('/private-api/session'));
+  globalThis.reloaded = false;
+  let exited = 0;
+  const stopExit = session.subscribeGuestExited(() => { exited += 1; });
   await session.leaveWorkspace();
-  assert.equal(globalThis.reloaded, true);
+  stopExit();
+  assert.equal(exited, 1);
+  assert.equal(globalThis.reloaded, false, 'Exit demo must not reload Expo');
   await assert.rejects(session.moodiFetch('/api/actions'));
 });
 
@@ -220,6 +225,61 @@ test('Start over rotates the guest workspace without reloading the app or closin
     assert.equal(session.continuingDemo(), true);
   } finally {
     stop(); stopClose();
+    globalThis.fetch = oldFetch;
+    globalThis.reloaded = oldReloaded;
+  }
+});
+
+test('Exit demo releases guest credentials, cancels pending reads and permits a fresh guest or invitation sign-in in the same app process', async () => {
+  const session = await import('../src/features/demo/workspaceSession.native.ts?guest-exit');
+  const nextId = '00000000-0000-0000-0000-000000000003';
+  const nextToken = 'c'.repeat(43);
+  const nextCookie = `__Host-moodi-workspace=${nextToken}; Path=/; Secure; HttpOnly; SameSite=Lax`;
+  const oldFetch = globalThis.fetch, oldReloaded = globalThis.reloaded;
+  globalThis.reloaded = false;
+  let opened = 0, signal, respond, exits = 0;
+  const stop = session.subscribeGuestExited(() => { exits += 1; });
+  globalThis.fetch = async (url, init) => {
+    if (url === root + '/api/demo/session' && init.method === 'POST') {
+      assert.equal(init.headers.has('Cookie'), false, 'Exit discards the previous guest cookie');
+      opened += 1;
+      return Response.json({ workspace_id: opened === 1 ? id : nextId }, {
+        headers: { 'Set-Cookie': opened === 1 ? cookie : nextCookie },
+      });
+    }
+    if (url === root + '/api/old-read') {
+      signal = init.signal;
+      return new Promise(resolve => { respond = resolve; });
+    }
+    if (url === root + '/private-api/session') {
+      assert.equal(init.headers.get('Authorization'), 'Bearer private-token');
+      assert.equal(init.headers.has('Cookie'), false);
+      return Response.json({ user_id: id });
+    }
+    assert.equal(init.headers.get('X-Moodi-Workspace'), opened === 1 ? id : nextId);
+    return new Response(null, { status: 204 });
+  };
+  try {
+    await session.openWorkspaceSession();
+    const oldRead = session.moodiFetch('/api/old-read');
+    const stale = assert.rejects(oldRead, /session ended/);
+    await session.leaveWorkspace();
+    assert.equal(signal.aborted, true);
+    assert.equal(exits, 1);
+    assert.equal(session.continuingDemo(), false);
+    assert.equal(globalThis.reloaded, false);
+    await session.openWorkspaceSession();
+    assert.equal(session.reminderDismissalScope(), 'guest:' + nextId);
+    respond(new Response(null, { status: 204 }));
+    await stale;
+    await session.leaveWorkspace();
+    assert.equal(exits, 2);
+    await session.startPrivateSession({ userId: id, accessToken: async () => 'private-token', signOut: async () => {} });
+    assert.equal(session.isPrivateSession(), true);
+    assert.equal(globalThis.reloaded, false);
+    await assert.rejects(session.moodiFetch('/api/actions'));
+  } finally {
+    stop();
     globalThis.fetch = oldFetch;
     globalThis.reloaded = oldReloaded;
   }

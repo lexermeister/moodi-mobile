@@ -1,5 +1,5 @@
 import { appClockOffset } from '../demo/appClock';
-import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
+import { isPrivateSession, reminderDismissalScope, workspacesEnabled } from '../demo/workspaceSession';
 import {
   RecordingPresets,
   setAudioModeAsync,
@@ -108,6 +108,7 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: s
 
 export function useRecordingLibrary() {
   const [phase, setPhase] = useState<RecordingPhase>('idle');
+  const [ownerScope] = useState(reminderDismissalScope);
   const [session] = useState(() => new RecordingSession(setPhase));
   const [recordings, setRecordings] = useState<RecordingMetadata[]>([]);
   const [loadStatus, setLoadStatus] = useState<'loading' | 'loaded' | 'failed'>('loading');
@@ -182,19 +183,21 @@ export function useRecordingLibrary() {
 
   const saveRecordingUpdate = useCallback(
     async (recording: RecordingMetadata, updates: Partial<RecordingMetadata>) => {
+      if (reminderDismissalScope() !== ownerScope) throw new Error('The recording workspace changed.');
       const updated = { ...recording, ...updates };
       await updatePersistedRecording(updated);
+      if (reminderDismissalScope() !== ownerScope) throw new Error('The recording workspace changed.');
       setRecordings((current) =>
         current.map((item) => (item.id === updated.id ? updated : item)),
       );
       return updated;
     },
-    [],
+    [ownerScope],
   );
 
   const processRecording = useCallback(
     async (recording: RecordingMetadata, reupload = false) => {
-      if (resettingDemoRef.current || processingIdsRef.current.has(recording.id)) {
+      if (reminderDismissalScope() !== ownerScope || resettingDemoRef.current || processingIdsRef.current.has(recording.id)) {
         return;
       }
 
@@ -224,7 +227,9 @@ export function useRecordingLibrary() {
             processingError: undefined,
             processingStatus: 'uploading',
           });
-          const uploaded = await uploadRecording(await getRecordingUri(current));
+          const uri = await getRecordingUri(current);
+          if (reminderDismissalScope() !== ownerScope) throw new Error('The recording workspace changed.');
+          const uploaded = await uploadRecording(uri);
           backendRecordingId = uploaded.id;
         }
 
@@ -299,7 +304,7 @@ export function useRecordingLibrary() {
         processingIdsRef.current.delete(recording.id);
       }
     },
-    [saveRecordingUpdate],
+    [ownerScope, saveRecordingUpdate],
   );
 
   const demoTranscriptsEnabled = !isPrivateSession() && (workspacesEnabled() || canUseDemoTranscripts(Platform.OS, process.env.EXPO_PUBLIC_DEMO_TRANSCRIPTS,
@@ -645,6 +650,7 @@ export function useRecordingLibrary() {
         const recoveredRecordings: RecordingMetadata[] = [];
         let interruptedId: string | null = null;
         for (const recording of savedRecordings) {
+          if (!active || reminderDismissalScope() !== ownerScope) return;
           if (
             recording.processingStatus === 'uploading' ||
             recording.processingStatus === 'transcribing' ||
@@ -692,7 +698,7 @@ export function useRecordingLibrary() {
     return () => {
       active = false;
     };
-  }, [refreshPermission]);
+  }, [refreshPermission, ownerScope]);
 
   useEffect(() => {
     if (!recordingEvent || !session.canFinish || busyRef.current) {

@@ -33,6 +33,8 @@ export function rememberPushInstallation(id: string | undefined) {
 }
 let opening: Promise<boolean> | undefined;
 const closingListeners = new Set<() => void>();
+const guestExitedListeners = new Set<() => void>();
+const guestRequests = new Set<AbortController>();
 const writeListeners = new Set<() => void>();
 
 /** Notify demo controls only after a successful guest write. */
@@ -64,6 +66,11 @@ export function subscribeWorkspaceClosing(listener: () => void) {
   closingListeners.add(listener);
   return () => { closingListeners.delete(listener); };
 }
+/** Native guest exit has a welcome screen to return to, without reloading Expo. */
+export function subscribeGuestExited(listener: () => void) {
+  guestExitedListeners.add(listener);
+  return () => { guestExitedListeners.delete(listener); };
+}
 export function privateCacheScope() {
   if (!account || leaving) throw new Error('Sign in to your account.');
   return account.userId;
@@ -78,7 +85,10 @@ export async function leaveWorkspace() {
   if (leaving) return;
   leaving = true;
   const oldAccount = account;
+  const returnToWelcome = !oldAccount && privateEntryEnabled();
   for (const listener of closingListeners) listener();
+  for (const controller of guestRequests) controller.abort();
+  guestRequests.clear();
   try {
     if (oldAccount) {
       try {
@@ -113,9 +123,21 @@ export async function leaveWorkspace() {
     guest = undefined;
     freshGuest = false;
     account = undefined;
+    startingOver = false;
+    resetCommitted = false;
+    nextGuestToken = undefined;
+    opening = undefined;
+    restartVersion += 1;
     resetActionReads();
-    // Reload JS, as on web, so no stale asynchronous work can run under a new identity.
-    await reloadAppAsync('Closed Moodi workspace');
+    if (returnToWelcome) {
+      // The old guest tree unmounts at the account gate. No old credential or pending
+      // guest request can be reused by the next guest or an invited account.
+      leaving = false;
+      guestExitedListeners.forEach(listener => listener());
+    } else {
+      // Keep the existing private sign-out isolation and the no-welcome standalone fallback.
+      await reloadAppAsync('Closed Moodi workspace');
+    }
   }
 }
 
@@ -143,6 +165,7 @@ export async function startPrivateSession(identity: Account) {
 }
 
 async function openGuest() {
+  const version = restartVersion;
   const root = origin();
   // Start a fresh temporary native guest session for this app process.
   const headers = new Headers({ Origin: root });
@@ -153,7 +176,7 @@ async function openGuest() {
   const { workspace_id } = await response.json();
   const next = guestCredential(workspace_id, response.headers.get('set-cookie'));
   const check = await request(root + '/api/demo/session', undefined, scopedHeaders(root, undefined, next));
-  if (check.status !== 204 || leaving) throw new Error('Could not resume your demo workspace.');
+  if (check.status !== 204 || leaving || version !== restartVersion) throw new Error('Could not resume your demo workspace.');
   guest = next;
   freshGuest = true;
   nextGuestToken = undefined;
@@ -164,7 +187,10 @@ async function openGuest() {
 export function openWorkspaceSession() {
   if (account || leaving) throw new Error('Leave your account before opening the demo.');
   if (guest) return Promise.resolve(false);
-  opening ??= openGuest().finally(() => { opening = undefined; });
+  if (!opening) {
+    const pending = openGuest().finally(() => { if (opening === pending) opening = undefined; });
+    opening = pending;
+  }
   return opening;
 }
 
@@ -187,7 +213,18 @@ export async function moodiFetch(input: RequestInfo | URL, init?: RequestInit): 
   const url = workspaceRequestUrl(root, input, 'guest');
   const resetting = startingOver && init?.method === 'DELETE' && new URL(url).pathname === '/api/demo/data';
   if (startingOver && !resetting && new URL(url).pathname !== '/api/health') throw new Error('Restarting the demo.');
-  const result = await request(url, init, scopedHeaders(root, init?.headers, identity));
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (init?.signal?.aborted) cancel();
+  else init?.signal?.addEventListener('abort', cancel, { once: true });
+  guestRequests.add(controller);
+  let result: Response;
+  try {
+    result = await request(url, { ...init, signal: controller.signal }, scopedHeaders(root, init?.headers, identity));
+  } finally {
+    guestRequests.delete(controller);
+    init?.signal?.removeEventListener('abort', cancel);
+  }
   if (leaving || guest !== identity) throw new Error('Your session ended.');
   if (result.headers.get('X-Moodi-Workspace-Changed') === '1') {
     // The old workspace expires as soon as the reset rotates its cookie. A late poll must never close the app.

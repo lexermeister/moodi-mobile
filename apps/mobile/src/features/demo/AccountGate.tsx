@@ -5,7 +5,9 @@ import { fieldStyles } from '@/ui/fields';
 import { theme } from '@/ui/theme';
 import { MoodiBrand, TESTING_NOTICE, WelcomeScreen } from './WelcomeScreen';
 import { prepareWorkspaceEntry, WorkspaceGate } from './WorkspaceGate';
-import { privateEntryEnabled, subscribeWorkspaceClosing } from './workspaceSession.native';
+import { clearDemoCycle } from './demoCycle';
+import { uncoverApp } from './demoPanel';
+import { continuingDemo, getWorkspaceRestartVersion, privateEntryEnabled, subscribeGuestExited, subscribeWorkspaceClosing } from './workspaceSession.native';
 
 export function AccountGate({ children }: { children: ReactNode }) {
   if (!privateEntryEnabled()) return <WorkspaceGate>{children}</WorkspaceGate>;
@@ -29,6 +31,7 @@ function NativeEntry({ children }: { children: ReactNode }) {
     setBusy(true);
     try {
       const next = await prepareWorkspaceEntry();
+      if (!continuingDemo() || next.version !== getWorkspaceRestartVersion()) return;
       setPrepared(next);
       setMode('guest');
     } catch (failure) {
@@ -39,7 +42,17 @@ function NativeEntry({ children }: { children: ReactNode }) {
     }
   }
 
-  useEffect(() => subscribeWorkspaceClosing(() => { setMode('closing'); setEmail(''); setCode(''); }), []);
+  useEffect(() => {
+    const closing = subscribeWorkspaceClosing(() => { setMode('closing'); setEmail(''); setCode(''); });
+    const exited = subscribeGuestExited(() => {
+      clearDemoCycle();
+      uncoverApp();
+      setPrepared(undefined);
+      setEmail(''); setCode(''); setError('');
+      setBusy(false); setStep('choose'); setMode('entry');
+    });
+    return () => { closing(); exited(); };
+  }, []);
 
   function go(next: typeof step) { setError(''); setCode(''); setStep(next); }
   async function submit() {
