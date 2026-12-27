@@ -345,7 +345,8 @@ async function shareReport(app, confirm = 'Confirm and create link') {
 
 /** Opens a report link in a browser of its own, and checks that it holds what the app shows and nothing more. */
 async function readReport(app, link) {
-  const context = await app.context.browser().newContext({ viewport: { width: 900, height: 1100 }, locale: 'en-US',
+  const width = Math.min(900, app.page.viewportSize().width);
+  const context = await app.context.browser().newContext({ viewport: { width, height: 1100 }, locale: 'en-US',
     timezoneId: zone, serviceWorkers: 'block' });
   const report = await context.newPage();
   report.setDefaultTimeout(9000);
@@ -356,7 +357,20 @@ async function readReport(app, link) {
   }
   const { period_start, period_end, facts, sections, ...rest } = await answer.json();
   assert.deepEqual(rest, { note: null, simulated: true });
-  await report.getByText('Demo report from a fictional session.', { exact: false }).waitFor();
+  await report.getByText('“You” refers to the patient.', { exact: true }).waitFor();
+  assert.equal(await report.getByText(/Demo report from a fictional session/).count(), 0);
+  for (const shown of [app.page, report]) {
+    assert.equal(await shown.getByText(/is the day of this report|First-day ratings were entered after|Gaps show days without a saved rating/).count(), 0);
+    const row = shown.getByLabel('Recorded outcomes for Practice breathing', { exact: true });
+    const heading = row.getByText('Practice breathing', { exact: true });
+    const completed = row.getByText('Completed · 2', { exact: true });
+    if (await heading.count() && await completed.count()) {
+      const nameBox = await heading.boundingBox();
+      const pillBox = await completed.boundingBox();
+      assert.ok(nameBox && pillBox && pillBox.x >= nameBox.x + nameBox.width - 2, 'Action status is on the right: ' + JSON.stringify({ nameBox, pillBox, url: shown.url() }));
+    }
+    assert.ok(await shown.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'Report fits viewport');
+  }
   const { brief } = app;
   assert.deepEqual([period_start, period_end, { ...facts, time_zone: zone }], [brief.period_start, brief.period_end, brief.facts]);
   assert.doesNotMatch(JSON.stringify(facts), new RegExp(zone), 'The presenter’s own time zone is not shown, so it is not sent');
@@ -564,8 +578,8 @@ const flows = {
     await share.waitFor();
     const scores = saved.moods.map(entry => entry.values.mood_value);
     await page.getByText(`${7 - first} of 8 days recorded`).waitFor();
-    await page.getByText(`${day(7, { month: 'short', day: 'numeric' })} is the day of this report. It has no rating.`).waitFor();
-    await page.getByRole('heading', { name: 'Practice breathing', exact: true }).waitFor();
+    assert.equal(await page.getByText(/is the day of this report/).count(), 0);
+    await page.getByText('Practice breathing', { exact: true }).last().waitFor();
     const points = app.brief.sections.find(section => section.key === 'carry_forward').bullets;
     assert.equal(points.length, 2, 'Distinct meaningful topics, not overlapping questions');
     await app.panel.getByText(/The rest of this week is simulated\./).waitFor();
@@ -582,7 +596,7 @@ const flows = {
     await detail.click();
     assert.equal(await page.getByText(rawOutcome, { exact: true }).count(), 0);
     // True of the presenter's own check-in, which came after the session began.
-    assert.equal(await page.getByText(/First-day ratings were entered after/).count(), first ? 0 : 1);
+    assert.equal(await page.getByText(/First-day ratings were entered after/).count(), 0);
     await app.shot('brief');
     await share.scrollIntoViewIfNeeded();
     await app.shot('brief-end');
@@ -591,7 +605,7 @@ const flows = {
     // The therapist's own browser: the same report, read only.
     const { context: reader, report, words } = await readReport(app, link);
     assert.match(words, new RegExp(`${7 - first} of 8 days`));
-    assert.match(words, /is the day of this report\. It has no rating\./);
+    assert.doesNotMatch(words, /is the day of this report\. It has no rating\./);
     assert.match(words, /Practice breathing/);
     assert.match(words, /What helped you switch off/);
     assert.doesNotMatch(words, /What was different about the easier days\?/);
@@ -839,9 +853,12 @@ const flows = {
     await control('Prepare for the session').click();
     await button('Share with therapist').waitFor();
     await app.shot('brief');
+    await page.getByText('Agreed actions', { exact: true }).scrollIntoViewIfNeeded();
+    await app.shot('brief-actions');
     await button('Share with therapist').scrollIntoViewIfNeeded();
     await app.shot('brief-end');
-    const { context: reader } = await readReport(app, await shareReport(app));
+    const { context: reader, report } = await readReport(app, await shareReport(app));
+    if (shots) await report.screenshot({ path: `${shots}/shared-${page.viewportSize().width}.png`, fullPage: true });
     await reader.close();
     return app;
   },
@@ -867,7 +884,11 @@ const flows = {
     await app.control('Prepare for the session').click();
     await app.button('Share with therapist').scrollIntoViewIfNeeded();
     await app.fits('report');
-    const { context: reader } = await readReport(app, await shareReport(app));
+    await app.shot('brief-end');
+    await app.page.getByText('Agreed actions', { exact: true }).scrollIntoViewIfNeeded();
+    await app.shot('brief-actions');
+    const { context: reader, report } = await readReport(app, await shareReport(app));
+    if (shots) await report.screenshot({ path: `${shots}/shared-320.png`, fullPage: true });
     await reader.close();
     return app;
   },

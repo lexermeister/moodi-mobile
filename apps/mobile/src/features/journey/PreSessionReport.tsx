@@ -6,7 +6,7 @@ import { Disclosure } from '@/ui/Disclosure';
 import { theme } from '@/ui/theme';
 import { briefHeadings, briefSectionPoints, keyInsightPoints, priorityInsightPoints, type PreSessionBrief } from './preSessionBrief';
 import { briefPeriodLabel } from './preSessionPeriod';
-import { coverageNotes, metricNames, outcomeCounts, outcomeNames, plotRatings, ratingDetails, reportDayLabel,
+import { metricNames, outcomeCounts, outcomeNames, plotRatings, ratingDetails, reportDayLabel,
   type ActionFacts, type MetricSeries } from './preSessionFacts';
 
 const { colors, radius, spacing, type } = theme;
@@ -84,26 +84,33 @@ function ActionRow({ action, divided }: { action: ActionFacts; divided: boolean 
   const single = action.records.length === 1;
   const scheduleLabel = action.schedule === 'unknown' ? 'Schedule unknown'
     : action.schedule === 'unscheduled' ? 'No set schedule' : null;
+  const counts = outcomeCounts(action);
+  const statusLabel = [...counts.map(({ outcome, count }) => `${outcomeNames[outcome]}${single ? '' : `, ${count}`}`),
+    ...(action.in_progress ? ['In progress'] : []), ...(!action.records.length && !action.in_progress ? ['No outcome recorded'] : [])].join('; ');
   const status = <View style={styles.pills}>
-    {outcomeCounts(action).map(({ outcome, count }) =>
+    {counts.map(({ outcome, count }) =>
       <OutcomePill key={outcome} outcome={outcome} count={single ? undefined : count} />)}
     {action.in_progress ? <Text style={styles.neutralPill}>In progress</Text> : null}
-    {!action.records.length && !action.in_progress ? <Text style={typography.secondary}>No outcome recorded</Text> : null}
+    {!action.records.length && !action.in_progress ? <Text style={[typography.caption, styles.shrink]}>No outcome recorded</Text> : null}
   </View>;
-  return <View style={[styles.action, divided && styles.divider]}>
-    <View style={styles.actionHeading}>
+  const row = <View style={styles.actionHeading}>
+    <View style={styles.actionTitle}>
       <ActionIcon kind={actionIcons[action.kind]} round />
       <View style={styles.copy}>
-        <Text accessibilityRole="header" style={typography.card}>{action.title}</Text>
+        <Text accessibilityRole="header" style={styles.actionName}>{action.title}</Text>
         {scheduleLabel ? <Text style={typography.caption}>{scheduleLabel}</Text> : null}
       </View>
     </View>
-    {action.records.length ? <Disclosure label="Recorded outcomes" summary={status}
+    <View style={styles.actionStatus}>{status}</View>
+  </View>;
+  return <View style={[styles.action, divided && styles.divider]}>
+    {action.records.length ? <Disclosure label="Recorded outcomes" summary={row} compact
+      accessibilityHint={statusLabel}
       accessibilityLabel={`Recorded outcomes for ${action.title}`}>
       {action.records.map((record, index) => <View key={index} style={styles.detailRow}>
         <OutcomeDetail record={record} />
       </View>)}
-    </Disclosure> : status}
+    </Disclosure> : row}
   </View>;
 }
 
@@ -129,15 +136,10 @@ function OutcomeDetail({ record }: { record: ActionFacts['records'][number] }) {
 function MoodEvidence({ brief, facts }: { brief: PreSessionBrief; facts: NonNullable<PreSessionBrief['facts']> }) {
   const mood = facts.metrics.filter(series => series.metric === 'mood');
   const other = facts.metrics.filter(series => series.metric !== 'mood');
-  const ratedFirstDay = facts.metrics.some(series => series.ratings.some(rating => rating.day === brief.period_start));
   return <View style={styles.moodEvidence}>
     {mood.length ? mood.map(series => <MetricChart key={series.number} series={series} brief={brief}
       eligibleDays={facts.eligible_days} name={mood.length === 1 ? metricNames.mood : `${metricNames.mood} · scale ${series.number}`} />)
       : <Text style={typography.secondary}>{other.length ? 'No whole-day mood ratings in this period.' : 'No numeric check-ins in this period.'}</Text>}
-    {coverageNotes(facts, brief.period_end).map(note => <Text key={note} style={typography.caption}>{note}</Text>)}
-    {ratedFirstDay && facts.partial_first_day ? <Text style={typography.caption}>
-      First-day ratings were entered after the previous session began.
-    </Text> : null}
     {other.length ? <Disclosure label="Other recorded ratings">
       {other.map(series => <MetricChart key={`${series.metric}-${series.number}`} series={series} brief={brief}
         eligibleDays={facts.eligible_days} name={metricNames[series.metric]} />)}
@@ -214,13 +216,16 @@ const styles = StyleSheet.create({
   copy: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   action: { gap: spacing.tiny, paddingVertical: spacing.small },
-  actionHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.small },
+  actionHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.small, minHeight: 44 },
+  actionTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.tiny, flex: 1, minWidth: 0 },
+  actionName: { ...type.secondary, fontWeight: '600' },
+  actionStatus: { flexShrink: 1, maxWidth: '51%' },
   divider: { borderTopWidth: 1, borderColor: colors.line },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.tiny },
-  pill: { ...type.caption, fontWeight: '600', paddingHorizontal: spacing.small, paddingVertical: spacing.tiny,
+  pills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: spacing.tiny },
+  pill: { ...type.caption, fontSize: 12, lineHeight: 16, fontWeight: '600', paddingHorizontal: spacing.tiny, paddingVertical: spacing.tiny,
     borderRadius: radius.small, overflow: 'hidden', flexShrink: 1 },
-  neutralPill: { ...type.caption, color: colors.muted, backgroundColor: colors.background,
-    borderRadius: radius.small, overflow: 'hidden', paddingHorizontal: spacing.small, paddingVertical: spacing.tiny },
+  neutralPill: { ...type.caption, fontSize: 12, lineHeight: 16, color: colors.muted, backgroundColor: colors.background,
+    borderRadius: radius.small, overflow: 'hidden', paddingHorizontal: spacing.tiny, paddingVertical: spacing.tiny },
   record: { gap: spacing.small },
   recordMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.small },
   detailRow: { borderTopWidth: 1, borderColor: colors.line, paddingVertical: spacing.small },
