@@ -8,12 +8,13 @@ const stages = {
   processing: { label: 'Processing', tone: 'active' },
   failed: { label: 'Needs retry', tone: 'error' },
   limited: { label: 'Limited summary', tone: 'neutral' },
-  draft: { label: 'Summary draft', tone: 'active' },
-  reviewed: { label: 'Summary reviewed', tone: 'neutral' },
-  actions: { label: 'Actions pending', tone: 'active' },
-  ready: { label: 'Actions ready', tone: 'neutral' },
-  pending: { label: 'Awaiting review', tone: 'active' },
-  approved: { label: 'Therapist approved', tone: 'success' },
+  draft: { label: 'Drafted', tone: 'active' },
+  reviewing: { label: 'In Review', tone: 'active' },
+  ready: { label: 'Reviewed', tone: 'neutral' },
+  pending: { label: 'Shared for approval', tone: 'active' },
+  approved: { label: 'Approved', tone: 'success' },
+  checking: { label: 'Checking review status…', tone: 'neutral' },
+  unavailable: { label: 'Review status unavailable', tone: 'neutral' },
   rejected: { label: 'Therapist rejected', tone: 'error' },
   expired: { label: 'Review link expired', tone: 'neutral' },
   revoked: { label: 'Review link revoked', tone: 'neutral' },
@@ -29,17 +30,18 @@ export function matchesReviewedSnapshot(recording: RecordingMetadata, review?: T
 }
 
 export function sessionStage(recording: RecordingMetadata, {
-  review, needsReview,
-}: { review?: TherapistReview | null; needsReview?: boolean | null } = {}): SessionStage {
+  review, needsReview, editing = false, reviewStatusUnavailable = false,
+}: { review?: TherapistReview | null; needsReview?: boolean | null; editing?: boolean; reviewStatusUnavailable?: boolean } = {}): SessionStage {
   if (isProcessing(recording) || recording.processingStatus === 'local') return stages.processing;
   if (recording.processingStatus === 'failed') return stages.failed;
   const summary = currentSavedSummary(recording);
   const insightStatus = recording.sessionInsights?.result?.status;
   if (insightStatus === 'insufficient_source') return stages.limited;
+  if (editing && insightStatus === 'draft') return stages.reviewing;
   if (summary?.status !== 'reviewed') return insightStatus === 'draft' ? stages.draft : stages.saved;
   if (review && matchesReviewedSnapshot(recording, review)) return stages[review.status];
   if (review?.status === 'changed' && review.blocker !== 'actions') return stages.changed;
-  if (needsReview === true || review?.blocker === 'actions') return stages.actions;
+  if (needsReview === true || review?.blocker === 'actions') return stages.reviewing;
   if (needsReview === false) return stages.ready;
-  return stages.reviewed;
+  return reviewStatusUnavailable ? stages.unavailable : stages.checking;
 }

@@ -129,7 +129,7 @@ async function reviewPlan(app, { todoTime = '10:30' } = {}) {
   const row = name => button(name).textContent();
   await button('Review summary draft').click();
   await button('Mark summary reviewed').click();
-  await page.getByText('Reviewed · Revision 1', { exact: true }).waitFor();
+  await page.getByText('In Review', { exact: true }).waitFor();
 
   await button('Review Record mood').click();
   await button('Add to my actions').waitFor();
@@ -364,7 +364,7 @@ const flows = {
     await therapist.getByText('Approved · Decision saved').waitFor();
     await therapist.close();
     await button('Close review link').click();
-    await page.getByText('Therapist approved', { exact: true }).or(page.getByText('Approved', { exact: true })).first().waitFor();
+    await page.getByText('Approved', { exact: true }).first().waitFor();
     await app.shot('therapist-approved');
     await planOnHome(app);
 
@@ -447,7 +447,7 @@ const flows = {
     // The controls read the plan again after each change, a moment later.
     await app.panel.getByText(/Next: Mood check-in, .*9:10\sPM/).waitFor();
     await button('Back').click();
-    await button('Session review').click();
+    await button('Session Summary').click();
     await button('Back to Moodi').click();
     await button('Minimize Moodi').click();
     await next(app, 'Time for your check-in');
@@ -738,6 +738,19 @@ const flows = {
     };
     await loadSession(app);
     await button('Review summary draft').click();
+    const summary = heading('Session Summary');
+    await summary.waitFor();
+    assert.equal(await page.getByRole('heading', { name: /^session summary$/i }).count(), 1);
+    assert.equal(await text(/^(Reviewed · )?Revision \d+$/).count(), 0);
+    assert.equal(await button('Review actions').or(button('View actions')).count(), 0);
+    await link.waitFor();
+    await button('Edit summary').waitFor();
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(await summary.locator('../..').evaluate(node => node.scrollWidth > node.clientWidth + 1), false);
+      await app.shot(`session-header-${width}`);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     // A draft can still be written again. Restart demo covers the rest.
     await button('Refresh insights').waitFor();
     await noDemoSection();
@@ -750,7 +763,7 @@ const flows = {
       for (const width of [320, 390, 1280]) {
         await page.setViewportSize({ width, height: 844 });
         assert.equal(await link.count(), 1, `${name} links to the transcript once`);
-        const [open, back, title] = await Promise.all([link, button('Session review'), heading(name)].map(item => item.boundingBox()));
+        const [open, back, title] = await Promise.all([link, button('Session Summary'), heading(name)].map(item => item.boundingBox()));
         assert.ok(Math.abs(open.y + open.height / 2 - back.y - back.height / 2) < 2, `${name} ${width}: beside the way back`);
         assert.ok(open.x > back.x + back.width && open.y + open.height <= title.y, `${name} ${width}: at the top right`);
         assert.ok(open.height >= 43.5 && back.height >= 43.5);
@@ -768,8 +781,9 @@ const flows = {
       await button(name).click();
       await heading(name).waitFor();
       assert.equal(await time.inputValue(), '22:10');
-      await button('Session review').click();
-      await heading('Session review').waitFor();
+      await button('Session Summary').click();
+      await heading('Session Summary').waitFor();
+      await page.waitForFunction(() => document.activeElement?.textContent?.startsWith('Action plan'));
       await button('Review ' + name).waitFor();
     }
     await button('Back to Moodi').click();
@@ -798,7 +812,7 @@ const flows = {
     await button('Back').click();
     await page.getByText(/8:30\sPM/).waitFor();
     await app.shot('saved-mood-moved');
-    await button('Session review').click();
+    await button('Session Summary').click();
     const row = button('Review Record mood');
     await row.getByText(/8:30\sPM · Daily/).waitFor();
     await row.getByText('Added · Edit').waitFor();

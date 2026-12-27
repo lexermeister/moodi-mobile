@@ -110,8 +110,9 @@ function ReviewedJourneySession({ recording, latest, last, count, onPress }: {
   const recordingId = Platform.OS === 'web' && workspacesEnabled() && !isPrivateSession() &&
     recording.demoCase && summary?.status === 'reviewed' ? recording.backendRecordingId : undefined;
   const therapist = useTherapistReview(recordingId, [summary?.draft_id, summary?.revision].join(':'));
-  const { needsReview } = useSessionReviewStatus(therapist.review ? undefined : recording);
-  const stage = sessionStage(recording, { review: therapist.review, needsReview });
+  const { needsReview, error } = useSessionReviewStatus(therapist.review ? undefined : recording);
+  const stage = sessionStage(recording, { review: therapist.review, needsReview,
+    reviewStatusUnavailable: Boolean(error || therapist.error || !recording.backendRecordingId) });
   const commitments = count ? `${count} ${count === 1 ? 'commitment' : 'commitments'}` : undefined;
   const description = [title, date.toLocaleDateString(undefined, { dateStyle: 'long' }), time, stage.label, commitments];
   return <JourneySessionCard variant={latest ? 'recent' : 'past'} last={last} title={title}

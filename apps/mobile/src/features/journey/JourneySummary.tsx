@@ -2,7 +2,6 @@ import { useInspectorSource } from '../agent/inspectSession';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View, type ScrollView } from 'react-native';
 import { useIsFocused, usePreventRemove } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { Button, Card, typography } from '@/ui/components';
 import { ActionIcon } from '@/ui/ActionIcon';
 import { theme } from '@/ui/theme';
@@ -138,8 +137,9 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
   const matchingReview = matchesReviewedSnapshot(recording, therapistReview);
   const decisionSaved = therapistReview?.status === 'approved' || therapistReview?.status === 'rejected';
   const canShare = Boolean(matchingReview && !decisionSaved && (confirmed || !candidates.length));
-  const stage = sessionStage(recording, { review: therapistReview,
-    needsReview: confirmed || !candidates.length ? false : actionsReady ? true : undefined });
+  const stage = sessionStage(recording, { review: therapistReview, editing,
+    needsReview: confirmed || !candidates.length ? false : actionsReady ? true : undefined,
+    reviewStatusUnavailable: Boolean(loadError || !recordingId) });
   const shouldConfirm = Boolean(showActions && actionsReady &&
     !pending.length && !confirmed && !confirmationError &&
     (!needsMoodSuggestion || completedSummaryRefresh === summaryRefresh));
@@ -275,17 +275,30 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
 
   const hasTranscript = hasSessionTranscript(recording);
   const transcriptLink = (onPress: () => void) => hasTranscript ? <Button variant="tertiary" label="View transcript" onPress={onPress} /> : null;
+  const summaryHeader = <View style={styles.header}>
+    <View style={styles.headerRow}>
+      <Text accessibilityRole="header" style={styles.title}>Session Summary</Text>
+      <SessionStatusBadge stage={stage} announce />
+    </View>
+    <Text style={typography.secondary}>{sessionDate(recording).toLocaleDateString(undefined, { dateStyle: 'full' })}</Text>
+    {!recording.demoCase ? <Text style={styles.meta}>
+      {new Date(recording.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · {formatDuration(recording.durationMs)}
+    </Text> : null}
+    {!editing && !processing && !failed && reviewRequest ? <View style={styles.editAction}>
+      <Button variant="tertiary" label="Edit summary" disabled={summaryBusy || summaryConflict} onPress={() => setEditing(true)} />
+    </View> : null}
+  </View>;
 
   if (transcriptOpen) {
     return <SessionReviewLayout navigation={initialTranscriptOpen ? navigation :
-      <SessionBack label="Session review" onPress={() => setTranscriptOpen(false)} />}>
+      <SessionBack label="Session Summary" onPress={() => setTranscriptOpen(false)} />}>
       <Text accessibilityRole="header" style={styles.title}>Transcript</Text>
       {transcript}
     </SessionReviewLayout>;
   }
 
   if (editing && insights && draftId && reviewRequest && !processing && !failed) {
-    return <SessionInsightsEditor insights={{ ...insights, draft_id: draftId }} review={review}
+    return <SessionInsightsEditor insights={{ ...insights, draft_id: draftId }} review={review} header={summaryHeader}
       layout={(content, footer) => <SessionReviewLayout navigation={navigation} avoidKeyboard footer={footer}>{content}</SessionReviewLayout>}
       onCancel={closeEditor} onDirtyChange={setEditorDirty}
       onSave={async request => {
@@ -309,7 +322,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
       layout: (content: ReactNode, footer?: ReactNode) => <>
         <View style={sourceOpen ? styles.hidden : styles.fill}>
           <SessionReviewLayout footer={footer} navigation={<>
-            <SessionBack label="Session review" onPress={closeAction} />
+            <SessionBack label="Session Summary" onPress={closeAction} />
             {transcriptLink(viewSource)}
           </>}>
             <Text style={styles.meta}>Action {candidates.indexOf(selected) + 1} of {candidates.length}</Text>
@@ -343,8 +356,6 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
       candidate={selected} onStatusChange={updateStatus} />;
   }
 
-  const date = sessionDate(recording).toLocaleDateString(undefined, { dateStyle: 'full' });
-  const time = new Date(recording.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const sections = review ? review.sections.map(section => ({
     key: section.key, heading: section.heading,
     bullets: section.items.flatMap(item => item.disposition !== 'removed' && item.displayed_text ? [item.displayed_text] : []),
@@ -386,19 +397,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
     {navigation}
     {transcriptLink(() => setTranscriptOpen(true))}
   </>}>
-    <View style={styles.header}>
-      <View style={styles.headerRow}>
-        <Text accessibilityRole="header" style={styles.title}>Session review</Text>
-        <SessionStatusBadge stage={stage} announce />
-      </View>
-      <Text style={typography.secondary}>{date}</Text>
-      {!recording.demoCase ? <Text style={styles.meta}>{time} · {formatDuration(recording.durationMs)}</Text> : null}
-      {showActions ? <View style={styles.jump}>
-        <Button variant="tertiary" label={confirmed ? 'View actions' : 'Review actions'} onPress={jumpToActions}
-          icon={<SymbolView name={{ ios: 'arrow.down', android: 'arrow_downward', web: 'arrow_downward' }}
-            size={16} tintColor={theme.colors.accent} />} />
-      </View> : null}
-    </View>
+    {summaryHeader}
 
     {processing || failed ? <View style={styles.status} aria-live="polite">
       <View style={styles.row}>
@@ -416,14 +415,6 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
 
     {insights ? <>
       <View style={styles.group}>
-        <View style={styles.heading}>
-          <View style={styles.copy}>
-            <Text accessibilityRole="header" style={typography.heading}>Session summary</Text>
-            {!limited ? <Text style={styles.meta}>{summaryReviewed ? 'Reviewed · ' : ''}Revision {revision}</Text> : null}
-          </View>
-          {!processing && !failed && reviewRequest ? <Button variant="tertiary" label="Edit summary"
-            disabled={summaryBusy || summaryConflict} onPress={() => setEditing(true)} /> : null}
-        </View>
         <View style={styles.reading}>
           {insights.result.coverage_note ? <Text style={[styles.meta, styles.coverage]}>{insights.result.coverage_note}</Text> : null}
           {limited ? <Text style={typography.body}>There wasn’t enough recorded information for a reliable summary.</Text> :
@@ -541,7 +532,7 @@ const styles = StyleSheet.create({
   label: typography.card,
   copy: { flex: 1 },
   group: { gap: theme.spacing.compact },
-  jump: { alignSelf: 'flex-start' },
+  editAction: { alignSelf: 'flex-start' },
   reading: { paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.small,
     backgroundColor: theme.colors.surface, borderRadius: theme.radius.card, borderWidth: 1, borderColor: theme.colors.line },
   coverage: { backgroundColor: theme.colors.soft, borderLeftWidth: 2, borderLeftColor: theme.colors.accent, padding: 10 },

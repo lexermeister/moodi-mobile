@@ -189,8 +189,8 @@ async function syntheticRecording(page, privateMode) {
   await button(page, 'Minimize Moodi').click();
   await button(page, 'Open recording update in Moodi').click();
   await button(page, 'Review summary draft').click();
-  await page.getByRole('heading', { name: 'Session review', exact: true }).waitFor();
-  await text(page, 'Summary draft').waitFor();
+  await page.getByRole('heading', { name: 'Session Summary', exact: true }).waitFor();
+  await text(page, 'Drafted').waitFor();
   await button(page, 'Download summary PDF').waitFor();
   assert.equal(await page.getByRole('region', { name: 'Therapist sharing' }).count(), 0);
   await button(page, 'Back to Moodi').click();
