@@ -28,7 +28,7 @@ function records(app) {
 }
 /** Sets a rating with the keyboard, the way the slider is meant to work without a mouse. */
 async function rate(page, label, value) {
-  const slider = page.getByRole('slider', { name: label });
+  const slider = page.getByRole('slider', { name: label, exact: true });
   await slider.focus();
   await page.keyboard.press('Home');
   for (let step = 0; step < value; step++) await page.keyboard.press('ArrowRight');
@@ -140,6 +140,40 @@ const moodFlow = (name, size) => async browser => {
   return app;
 };
 
+const guide = app => app.page.getByRole('dialog', { name: 'Breathe with Moodi' });
+/** The slider in its own card: one question, its two ends in words, and no number in the middle. */
+async function oneQuestion(app, label) {
+  const sliders = app.page.getByRole('slider');
+  assert.deepEqual(await sliders.evaluateAll(nodes => nodes.map(node => [node.ariaLabel, node.getAttribute('aria-valuetext')])), [[label, 'Not rated']]);
+  assert.equal(await sliders.getAttribute('aria-description'), '0 is Very tense. 10 is Very relaxed.');
+  // Journey's chart is on the page behind it, so only the slider's own card is read.
+  const card = await sliders.evaluate(node => {
+    let card = node;
+    while (!/Very relaxed/.test(card.innerText ?? '')) card = card.parentElement;
+    return card.innerText.split('\n').filter(Boolean);
+  });
+  assert.deepEqual(card, [label, 'Not rated', '0 · Very tense', '10 · Very relaxed']);
+}
+/** Breathes for a few seconds, then stops. */
+async function breatheAndStop(app, shot) {
+  await app.page.getByRole('img', { name: 'Round 1 of 8' }).waitFor({ timeout: 20000 });
+  // Early in the side, while its words are up.
+  await app.page.waitForTimeout(1200);
+  await app.shot(shot);
+  await app.page.waitForTimeout(1800);
+  await tap(app, 'Pause');
+  await tap(app, 'Finish here');
+  await guide(app).waitFor({ state: 'detached' });
+}
+const rated = 'How you felt. Before, relaxed 3 out of 10. After, relaxed 6 out of 10. Change';
+async function journeyRatings(page) {
+  await page.getByRole('heading', { name: 'How you felt' }).last().waitFor();
+  await page.getByLabel('Before, relaxed 3 out of 10', { exact: true }).last().waitFor();
+  await page.getByLabel('After, relaxed 6 out of 10', { exact: true }).last().waitFor();
+  await page.getByText('0 · Very tense', { exact: true }).last().waitFor();
+  assert.equal(await page.getByText('Recalled', { exact: true }).count(), 0, 'It was rated before the breath');
+}
+
 const practiceFlow = (name, size) => async browser => {
   const app = await open(browser, `breathing-${name}`, { ...size, seed: { actions: ['practice'] } });
   const { page, button } = app;
@@ -149,18 +183,36 @@ const practiceFlow = (name, size) => async browser => {
   await app.chat().getByText('Your plan has 2 minutes of box breathing. Start when you’re ready.').waitFor();
   assert.deepEqual([app.posts.length, await practices()], [1, []], 'Looking at it starts nothing');
   await atEnd(app); await app.fits('start'); await app.shot('1-start');
+  await tap(app, 'Start breathing practice');
+  await app.chat().getByText('Before we start, how do you feel?').waitFor();
+  assert.equal(await guide(app).count(), 0, 'The question comes before the breath');
+  await oneQuestion(app, 'Before breathing');
+  await page.waitForTimeout(350);
+  await atEnd(app); await app.fits('before'); await app.shot('2-before');
+  await rate(page, 'Before breathing', 3);
+  await app.shot('3-before-rated');
+  assert.deepEqual(await practices(), [], 'A rating alone stores nothing');
   await tap(app, 'Start breathing');
-  await page.getByRole('dialog', { name: 'Breathe with Moodi' }).waitFor();
-  await page.getByRole('img', { name: 'Round 1 of 8' }).waitFor({ timeout: 20000 });
-  await page.waitForTimeout(3000);
-  await app.shot('2-guide');
-  await tap(app, 'Pause');
-  await tap(app, 'Finish here');
-  await page.getByRole('dialog', { name: 'Breathe with Moodi' }).waitFor({ state: 'detached' });
-  const [, asked] = (await app.chat().getByText(/^You did \d+ sec\. How was it\?$/).textContent()).match(/(\d+)/);
+  await guide(app).waitFor();
+  await breatheAndStop(app, '4-guide');
+  const question = app.chat().getByText(/^You did \d+ sec\. How do you feel now\?$/);
+  const [, asked] = (await question.textContent()).match(/(\d+)/);
+  await app.chat().getByText('3/10', { exact: true }).waitFor();
+  await oneQuestion(app, 'After breathing');
+  const [draft, ...more] = await practices();
+  assert.deepEqual([draft.status, draft.outcome, draft.tension_before, draft.tension_after, draft.before_rating_retrospective, more.length],
+    ['draft', 'stopped_early', 7, null, false, 0], 'Stored as tension, with nothing made up for after');
+  await atEnd(app); await app.fits('after'); await app.shot('5-after');
+  await rate(page, 'After breathing', 6);
+  await tap(app, 'Continue');
+  await app.chat().getByText('6/10', { exact: true }).waitFor();
+  await app.chat().getByText('Does this look right?').waitFor();
+  assert.equal(await page.getByRole('slider').count(), 0, 'Neither rating is asked for again');
+  await button(rated).waitFor();
   await button('Outcome, Stopped early. Change').waitFor();
   assert.ok((await practices()).every(item => item.status === 'draft'), 'The guide logs nothing by itself');
-  await atEnd(app); await app.fits('result'); await app.shot('3-result');
+  await page.waitForTimeout(350);
+  await atEnd(app); await app.fits('result'); await app.shot('6-check');
   // What the timer suggests can be corrected.
   await tap(app, 'Outcome, Stopped early. Change');
   await page.getByRole('radio', { name: 'Partly completed' }).click();
@@ -171,24 +223,91 @@ const practiceFlow = (name, size) => async browser => {
   const [saved, ...others] = await practices();
   assert.deepEqual([saved.status, saved.outcome, saved.actual_minutes, saved.notes, others.length],
     ['confirmed', 'partly_completed', 0.5, 'Calmer after a few rounds.', 0]);
+  assert.deepEqual([saved.tension_before, saved.tension_after, saved.before_rating_retrospective], [7, 4, false]);
   assert.ok(saved.timer_used && saved.timer_elapsed_seconds >= 2 && saved.timer_elapsed_seconds < 20, `Measured ${saved.timer_elapsed_seconds}s`);
   // Every place gives the timer's own time, once. The stored half a minute is only its rounding.
   assert.equal(Number(asked), saved.timer_elapsed_seconds);
   const result = `Partly completed · ${saved.timer_elapsed_seconds} sec`;
   assert.equal(await receipt(app).getAttribute('aria-label'), `Box breathing. ${result} · Today. View`);
   await closed(app, 'Hello');
-  await app.fits('receipt'); await app.shot('4-receipt');
+  assert.equal(count(/\/reflect$|\/prepare$/), 0);
+  await app.fits('receipt'); await app.shot('7-receipt');
+  // The conversation goes on, and the ratings stay in the check-in.
+  await app.say('Hello again');
+  await app.answered();
+  assert.doesNotMatch(JSON.stringify(app.posts.at(-1).history), /\/10|how do you feel/i, 'The ratings stay out of the chat history');
   await receipt(app).click();
   await page.getByRole('heading', { name: 'Journey' }).waitFor();
   await page.getByText(result, { exact: true }).waitFor();
   await page.getByRole('heading', { name: 'What you noticed' }).waitFor();
+  await journeyRatings(page);
   assert.equal(await page.getByText(/0\.5 min|^Timer/).count(), 0, 'Said once');
-  await app.shot('5-journey');
+  await app.shot('8-journey');
   return app;
 };
 
-const before = app => app.page.getByRole('slider', { name: 'Tension before' });
-const after = app => app.page.getByRole('slider', { name: 'Tension after' });
+// The same practice from Home, on its own screens. It stores exactly the same record.
+const homeFlow = (name, size) => async browser => {
+  const app = await open(browser, `home-breathing-${name}`, { ...size, seed: { actions: ['practice'] } });
+  const { page, button } = app;
+  const { practices } = records(app);
+  await tap(app, /^Practice breathing/);
+  await button('Breathe with Moodi').waitFor();
+  await app.shot('1-agreed');
+  // The second tap of a double tap must not start the breath without its question.
+  await button('Breathe with Moodi').dblclick();
+  await page.getByRole('heading', { name: 'Before we start, how do you feel?' }).waitFor();
+  await page.waitForTimeout(450);
+  await page.evaluate(() => getSelection().removeAllRanges());
+  assert.equal(await guide(app).count(), 0);
+  await oneQuestion(app, 'Before breathing');
+  assert.equal(await button('Save draft').count(), 0, 'There is nothing to keep yet');
+  await app.fits('before'); await app.shot('2-before');
+  await rate(page, 'Before breathing', 3);
+  await app.shot('3-before-rated');
+  // Closed while settling in, nothing happened, and the rating is still there.
+  await tap(app, 'Start breathing');
+  await guide(app).waitFor();
+  await tap(app, 'Close breathing guide');
+  await guide(app).waitFor({ state: 'detached' });
+  assert.equal(await page.getByRole('slider', { name: 'Before breathing' }).getAttribute('aria-valuetext'), '3 out of 10');
+  assert.deepEqual(await practices(), []);
+  await tap(app, 'Start breathing');
+  await breatheAndStop(app, '4-guide');
+  await page.getByRole('heading', { name: 'How do you feel now?' }).waitFor();
+  await oneQuestion(app, 'After breathing');
+  await app.fits('after'); await app.shot('5-after');
+  await rate(page, 'After breathing', 6);
+  await tap(app, 'Continue');
+  await page.getByRole('heading', { name: 'How did it go?' }).waitFor();
+  await app.shot('6-outcome');
+  // Back is the same question with its answer, and never the one from before the breath.
+  await tap(app, 'Back');
+  assert.deepEqual(await page.getByRole('slider').evaluateAll(nodes => nodes.map(node => [node.ariaLabel, node.getAttribute('aria-valuetext')])),
+    [['After breathing', '6 out of 10']]);
+  await tap(app, 'Continue');
+  await tap(app, 'Continue');
+  await page.getByRole('textbox', { name: 'Anything you noticed?' }).fill('Calmer after a few rounds.');
+  await tap(app, 'Review outcome');
+  await journeyRatings(page);
+  assert.ok((await practices()).every(item => item.status === 'draft'), 'Nothing is logged before Save');
+  await app.shot('7-review');
+  await tap(app, 'Save outcome');
+  await page.waitForFunction(() => !document.querySelector('[aria-label="Save outcome"]'));
+  const [saved, ...others] = await practices();
+  assert.deepEqual([saved.status, saved.outcome, saved.tension_before, saved.tension_after, saved.before_rating_retrospective, saved.actual_minutes, others.length],
+    ['confirmed', 'stopped_early', 7, 4, false, 0.5, 0]);
+  await page.getByRole('tab', { name: 'Journey' }).or(page.getByRole('link', { name: 'Journey' })).first().click();
+  await page.getByRole('button', { name: /Breathing practice/ }).first().click();
+  await page.getByText(`Stopped early · ${saved.timer_elapsed_seconds} sec`, { exact: true }).last().waitFor();
+  await journeyRatings(page);
+  await page.waitForTimeout(400);
+  await app.shot('8-journey');
+  return app;
+};
+
+const before = app => app.page.getByRole('slider', { name: 'Before', exact: true });
+const after = app => app.page.getByRole('slider', { name: 'After', exact: true });
 const ratings = async app => [await before(app).getAttribute('aria-valuetext'), await after(app).getAttribute('aria-valuetext')];
 /** What a person reported, without what tells two records apart. */
 const reported = ({ id, action_id, created_at, updated_at, revision, history, ...values }) => values;
@@ -213,11 +332,11 @@ const tensionFlow = (name, size) => async browser => {
   await atEnd(app); await app.fits('unrated'); await app.shot('1-unrated');
   const place = async () => (await after(app).boundingBox()).y;
   const y = await place();
-  await rate(page, 'Tension before', 0);
+  await rate(page, 'Before', 0);
   assert.deepEqual(await ratings(app), ['0 out of 10', 'Not rated'], 'Zero is a rating, and the other one stays unset');
   assert.ok(Math.abs(await place() - y) < 1, 'Rating moves nothing under the finger');
-  await rate(page, 'Tension after', 7);
-  await rate(page, 'Tension after', 3);
+  await rate(page, 'After', 7);
+  await rate(page, 'After', 3);
   await page.getByRole('textbox', { name: 'Minutes practiced' }).fill('2');
   await page.getByRole('textbox', { name: 'Add a note (optional)' }).fill('Slower by the end.');
   assert.ok((await practices()).every(item => item.status === 'draft'), 'Rating logs nothing');
@@ -227,7 +346,8 @@ const tensionFlow = (name, size) => async browser => {
   await receipt(app).waitFor();
   assert.equal(count(/^PUT .*\/practice-attempts\//), writes + 1, 'Saved once');
   const [saved, ...others] = await practices();
-  assert.deepEqual([saved.status, saved.tension_before, saved.tension_after, others.length], ['confirmed', 0, 3, 0]);
+  assert.deepEqual([saved.status, saved.tension_before, saved.tension_after, saved.before_rating_retrospective, others.length], ['confirmed', 10, 7, true, 0],
+    'Kept as tension, and as remembered');
 
   const guided = await open(browser, `tension-home-${name}`, { ...size, seed: { actions: ['practice'] } });
   await tap(guided, /^Practice breathing/);
@@ -235,15 +355,15 @@ const tensionFlow = (name, size) => async browser => {
   await tap(guided, 'Completed');
   await guided.page.getByRole('textbox', { name: 'Actual practice minutes' }).fill('2');
   await tap(guided, 'Continue');
-  await rate(guided.page, 'Tension before', 0);
-  await rate(guided.page, 'Tension after', 3);
+  await rate(guided.page, 'Before', 0);
+  await rate(guided.page, 'After', 3);
   await guided.shot('1-home');
   await tap(guided, 'Continue');
   await guided.page.getByRole('textbox', { name: 'Anything you noticed?' }).fill('Slower by the end.');
   await tap(guided, 'Review outcome');
   await guided.text('Completed · 2 min').waitFor();
-  await guided.page.getByLabel('Tension before, 0 out of 10, recalled afterward', { exact: true }).waitFor();
-  await guided.page.getByLabel('Tension after, 3 out of 10', { exact: true }).waitFor();
+  await guided.page.getByLabel('Before, relaxed 0 out of 10, recalled afterward', { exact: true }).waitFor();
+  await guided.page.getByLabel('After, relaxed 3 out of 10', { exact: true }).waitFor();
   await guided.shot('2-review');
   await tap(guided, 'Save outcome');
   await guided.page.waitForFunction(() => !document.querySelector('[aria-label="Save outcome"]'));
@@ -253,8 +373,8 @@ const tensionFlow = (name, size) => async browser => {
   // The receipt's entry in Journey shows exactly what was stored.
   await receipt(app).click();
   await page.getByRole('heading', { name: 'Journey' }).waitFor();
-  await page.getByLabel('Tension before, 0 out of 10, recalled afterward', { exact: true }).waitFor();
-  await page.getByLabel('Tension after, 3 out of 10', { exact: true }).waitFor();
+  await page.getByLabel('Before, relaxed 0 out of 10, recalled afterward', { exact: true }).waitFor();
+  await page.getByLabel('After, relaxed 3 out of 10', { exact: true }).waitFor();
   await page.getByText('Completed · 2 min', { exact: true }).waitFor();
   await page.waitForTimeout(400);
   await app.shot('3-journey');
@@ -293,6 +413,7 @@ const todoFlow = (name, size) => async browser => {
 const flows = {
   mood320: moodFlow('320', small), mood390: moodFlow('390', {}), moodDesktop: moodFlow('desktop', desktop),
   breathing320: practiceFlow('320', small), breathing390: practiceFlow('390', {}), breathingDesktop: practiceFlow('desktop', desktop),
+  home320: homeFlow('320', small), home390: homeFlow('390', {}), homeDesktop: homeFlow('desktop', desktop),
   todo320: todoFlow('320', small), todo390: todoFlow('390', {}), todoDesktop: todoFlow('desktop', desktop),
 
   tension320: tensionFlow('320', small), tension390: tensionFlow('390', {}), tensionDesktop: tensionFlow('desktop', desktop),
@@ -306,10 +427,10 @@ const flows = {
     await openPractice(app);
     await tap(app, 'I already did it');
     await page.getByRole('radio', { name: 'Partly completed' }).click();
-    await rate(page, 'Tension before', 8);
+    await rate(page, 'Before', 8);
     await tap(app, 'Finish later');
     await app.chat().getByText('Okay. I’ve kept your draft for later.').waitFor();
-    assert.deepEqual(await stored(), [['draft', 'partly_completed', 8, null]]);
+    assert.deepEqual(await stored(), [['draft', 'partly_completed', 2, null]]);
 
     // Home opens the same draft with the same rating, and what is changed there comes back here.
     await tap(app, 'Minimize Moodi');
@@ -317,9 +438,9 @@ const flows = {
     await tap(app, 'Finish check-in');
     await tap(app, 'Continue');
     assert.deepEqual(await ratings(app), ['8 out of 10', 'Not rated']);
-    await rate(page, 'Tension after', 0);
+    await rate(page, 'After', 0);
     await tap(app, 'Save draft');
-    assert.deepEqual(await stored(), [['draft', 'partly_completed', 8, 0]]);
+    assert.deepEqual(await stored(), [['draft', 'partly_completed', 2, 10]]);
     await app.launch();
     await fromTools(app, /breathing/i);
     await before(app).waitFor();
@@ -329,7 +450,7 @@ const flows = {
     await tap(app, 'Outcome, Partly completed. Change');
     await page.getByRole('radio', { name: 'Skipped' }).click();
     assert.deepEqual(await ratings(app), ['8 out of 10', '0 out of 10']);
-    await button('Clear tension ratings').focus();
+    await button('Clear rating').focus();
     await page.keyboard.press('Enter');
     await before(app).waitFor({ state: 'detached' });
     assert.ok(await page.evaluate(() => Boolean(document.activeElement.closest('[role="log"]'))), 'The focus stays in the chat');
@@ -341,11 +462,176 @@ const flows = {
     assert.deepEqual(await stored(), [['confirmed', 'completed', null, null]]);
     await receipt(app).click();
     await page.getByRole('heading', { name: 'Journey' }).waitFor();
-    await page.getByLabel('Tension before, not rated', { exact: true }).waitFor();
-    await page.getByLabel('Tension after, not rated', { exact: true }).waitFor();
+    await page.getByLabel('Before, not rated', { exact: true }).waitFor();
+    await page.getByLabel('After, not rated', { exact: true }).waitFor();
     // The person's own “Completed” is still in the chat behind it.
     await page.getByText('Completed', { exact: true }).last().waitFor();
     assert.equal(await page.getByText(/^(Recalled|Timer.*|What you noticed)$/).count(), 0, 'Nothing is said about what was not given');
+    return app;
+  },
+
+  // Left after the breath, a draft keeps what was rated and asks for the rest in the past tense. A new breath starts empty.
+  async breathingDraft(browser) {
+    const app = await open(browser, 'breathing-draft', { seed: { actions: ['practice'] } });
+    const { page, button } = app;
+    const { practices } = records(app);
+    await app.launch();
+    await fromTools(app, /breathing/i);
+    await tap(app, 'Start breathing practice');
+    await rate(page, 'Before breathing', 3);
+    await tap(app, 'Not now');
+    await app.chat().getByText('Okay, not now.').waitFor();
+    assert.equal(await app.chat().getByText('Before we start, how do you feel?').count(), 0);
+    assert.deepEqual(await practices(), [], 'Leaving before the breath stores nothing');
+    await fromTools(app, /breathing/i);
+    await tap(app, 'Start breathing practice');
+    await oneQuestion(app, 'Before breathing');
+    await rate(page, 'Before breathing', 0);
+    // Zero is a rating, and Clear takes it back.
+    await button('Clear rating').focus();
+    await page.keyboard.press('Enter');
+    await button('Clear rating').waitFor({ state: 'detached' });
+    assert.equal(await page.getByRole('slider').getAttribute('aria-valuetext'), 'Not rated');
+    assert.ok(await page.evaluate(() => Boolean(document.activeElement.closest('[role="log"]'))), 'The focus stays in the chat');
+    await rate(page, 'Before breathing', 10);
+    await tap(app, 'Start breathing');
+    await breatheAndStop(app, 'guide');
+    await tap(app, 'Finish later');
+    await app.chat().getByText('Okay. I’ve kept your draft for later.').waitFor();
+    const [draft] = await practices();
+    assert.deepEqual([draft.status, draft.current_step, draft.tension_before, draft.tension_after, draft.before_rating_retrospective], ['draft', 'tension', 0, null, false]);
+
+    // Home picks up the same question. Its Back never leads to the rating from before.
+    await tap(app, 'Minimize Moodi');
+    await tap(app, /breathing/i);
+    await tap(app, 'Finish check-in');
+    await page.getByRole('heading', { name: 'How did you feel afterward?' }).waitFor();
+    await oneQuestion(app, 'After breathing');
+    await app.shot('home');
+    await tap(app, 'Back');
+    await tap(app, 'Breathe with Moodi');
+    await oneQuestion(app, 'Before breathing');
+    await tap(app, 'Back');
+    await tap(app, 'Finish check-in');
+    await tap(app, 'Save draft');
+    await app.launch();
+    await fromTools(app, /breathing/i);
+    await app.chat().getByText(/^You did \d+ sec\. How did you feel afterward\?$/).waitFor();
+    // Once in the visit that was left, and once where it goes on.
+    assert.equal(await app.chat().getByText('10/10', { exact: true }).count(), 2);
+    await app.shot('wave');
+    await rate(page, 'After breathing', 10);
+    await tap(app, 'Continue');
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    const [saved, ...others] = await practices();
+    assert.deepEqual([saved.id, saved.status, saved.tension_before, saved.tension_after, others.length], [draft.id, 'confirmed', 0, 0, 0]);
+    assert.equal(await button('Clear rating').count(), 0);
+    return app;
+  },
+
+  // What Chrome really plays, beside the words on screen: one sound as each side begins, and none once the breath stops.
+  async breathingSound(browser) {
+    const app = await open(browser, 'breathing-sound', { seed: { actions: ['practice'] } });
+    const { page, button } = app;
+    await page.evaluate(() => {
+      const heard = window.heard = [];
+      const start = AudioBufferSourceNode.prototype.start;
+      const stop = AudioBufferSourceNode.prototype.stop;
+      AudioBufferSourceNode.prototype.start = function (...when) {
+        window.audio = this.context;
+        const words = [...document.querySelectorAll('[aria-label="Breathe with Moodi"] [aria-live]')].map(node => node.textContent).join();
+        heard.push({ at: performance.now(), what: 'start', seconds: Math.round(this.buffer.duration * 10) / 10, words, state: this.context.state });
+        this.addEventListener('ended', () => heard.push({ at: performance.now(), what: 'ended' }));
+        return start.apply(this, when);
+      };
+      AudioBufferSourceNode.prototype.stop = function (...when) { heard.push({ at: performance.now(), what: 'stop' }); return stop.apply(this, when); };
+    });
+    const heard = () => page.evaluate(() => window.heard);
+    const starts = async () => (await heard()).filter(item => item.what === 'start');
+    const until = count => page.waitForFunction(wanted => window.heard.filter(item => item.what === 'start').length >= wanted, count, { timeout: 20000 });
+    const state = () => page.evaluate(() => window.audio.state);
+    await app.launch();
+    await fromTools(app, /breathing/i);
+    await tap(app, 'Start breathing practice');
+    await button('Sound on. Turn off').waitFor();
+    assert.deepEqual(await heard(), [], 'Silent until the person starts');
+    await tap(app, 'Start breathing');
+    await until(5);
+    const round = await starts();
+    assert.deepEqual(round.map(item => [item.words, item.seconds]),
+      [['Breathe in', 3.5], ['Hold', 0.5], ['Breathe out', 3.5], ['Hold', 0.5], ['Breathe in', 3.5]]);
+    assert.ok(round.every(item => item.state === 'running'));
+    round.slice(1).forEach((item, index) => {
+      const gap = item.at - round[index].at;
+      assert.ok(Math.abs(gap - 4000) < 250, `${gap} ms between two sides`);
+    });
+    // Pause cuts the sound short. Going on is silent until the next side begins.
+    await page.waitForTimeout(600);
+    await button('Pause').click();
+    await page.waitForTimeout(300);
+    const [stop, ended] = (await heard()).slice(-2);
+    assert.deepEqual([stop.what, ended.what], ['stop', 'ended']);
+    assert.ok(ended.at - stop.at < 250, `${ended.at - stop.at} ms to go quiet`);
+    await page.waitForTimeout(1500);
+    assert.equal((await starts()).length, 5, 'Nothing plays while paused');
+    await button('Resume').click();
+    await page.waitForTimeout(1200);
+    assert.equal((await starts()).length, 5, 'The same breath is not played again');
+    await until(6);
+    assert.equal((await starts()).at(-1).words, 'Hold');
+    // Off and on again. The question the guide was opened from has the same button behind it.
+    await guide(app).getByRole('button', { name: 'Sound on. Turn off' }).click();
+    await page.waitForTimeout(4500);
+    assert.equal((await starts()).length, 6);
+    await guide(app).getByRole('button', { name: 'Sound off. Turn on' }).click();
+    await until(7);
+    assert.equal(await state(), 'running');
+    // Closed in the middle of a sound: it stops, and the browser lets go of the speaker.
+    await button('Close breathing guide').click();
+    await guide(app).waitFor({ state: 'detached' });
+    await page.waitForTimeout(500);
+    const closing = await heard();
+    assert.equal(closing.at(-1).what, 'ended');
+    assert.equal(await state(), 'suspended');
+    await page.waitForTimeout(4500);
+    assert.deepEqual(await heard(), closing, 'Nothing is heard after the guide is gone');
+    // The choice is remembered on this device.
+    await tap(app, 'Sound on. Turn off');
+    await page.reload();
+    await app.launch();
+    await fromTools(app, /breathing/i);
+    await tap(app, 'Start breathing practice');
+    await button('Sound off. Turn on').waitFor();
+    await app.shot('sound-off');
+    return app;
+  },
+
+  // Another tab or a locked phone: the breath waits, silent, until the person resumes it.
+  async breathingAway(browser) {
+    const app = await open(browser, 'breathing-away', { reducedMotion: 'reduce', seed: { actions: ['practice'] } });
+    const { page, button } = app;
+    const { practices } = records(app);
+    await tap(app, /^Practice breathing/);
+    await tap(app, 'Breathe with Moodi');
+    await tap(app, 'Start breathing');
+    await page.getByRole('img', { name: 'Round 1 of 8' }).waitFor({ timeout: 20000 });
+    await page.waitForTimeout(1000);
+    await app.shot('reduced-motion');
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await button('Resume').waitFor();
+    await guide(app).getByText('Paused').waitFor();
+    await page.evaluate(() => { delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange')); });
+    await page.waitForTimeout(500);
+    await button('Resume').waitFor();
+    assert.deepEqual(await practices(), [], 'Going away logs nothing');
+    // Minimizing takes the guide with it. Nothing was logged, so it opens fresh.
+    await page.keyboard.press('Escape');
+    await guide(app).waitFor({ state: 'detached' });
+    await page.getByRole('heading', { name: 'Before we start, how do you feel?' }).waitFor();
     return app;
   },
 
@@ -356,17 +642,25 @@ const flows = {
     const { practices } = records(app);
     await app.launch();
     await suggestion(app, /breathing/i).click();
+    await tap(app, 'Start breathing practice');
+    await page.clock.runFor(1000);
     await tap(app, 'Start breathing');
     await page.getByRole('dialog', { name: 'Breathe with Moodi' }).waitFor();
     for (let i = 0; i < 40 && await page.getByRole('dialog', { name: 'Breathe with Moodi' }).count(); i++) await page.clock.runFor(4000);
-    await app.chat().getByText('That’s 2 minutes done. How was it?').waitFor();
+    await app.chat().getByText('That’s 2 minutes done. How do you feel now?').waitFor();
+    assert.equal(await app.chat().getByText('Before we start, how do you feel?').count(), 0, 'A skipped question leaves no line behind');
+    await page.clock.runFor(1000);
+    await tap(app, 'Continue');
+    await app.chat().getByText('That’s 2 minutes done. Does this look right?').waitFor();
     await button('Outcome, Completed. Change').waitFor();
+    await button('How you felt. Before, not rated. After, not rated. Change').waitFor();
+    await page.clock.runFor(1000);
     await app.shot('result');
     await tap(app, 'Save');
     await receipt(app).waitFor();
     const [saved] = await practices();
     assert.deepEqual([saved.outcome, saved.actual_minutes], ['completed', 2]);
-    assert.deepEqual([saved.tension_before, saved.tension_after], [null, null], 'Unrated stays unrated');
+    assert.deepEqual([saved.tension_before, saved.tension_after, saved.before_rating_retrospective], [null, null, true], 'Unrated stays unrated');
     assert.ok(Math.abs(saved.timer_elapsed_seconds - 128) <= 2, `Measured ${saved.timer_elapsed_seconds}s`);
     assert.match(await receipt(app).getAttribute('aria-label'), /^Box breathing\. Completed · 2 min (0[6-9]|10) sec · Today\. View$/);
     await app.shot('receipt');
@@ -573,13 +867,13 @@ const flows = {
     await mood(app).waitFor();
     await rate(page, 'Whole-day mood', 8);
     await fromTools(app, /breathing/i);
-    await button('Start breathing').waitFor();
+    await button('Start breathing practice').waitFor();
     assert.equal(await mood(app).count(), 0);
     await app.chat().getByText('Okay. I’ve kept your draft for later.').waitFor();
     assert.deepEqual((await moods()).map(entry => [entry.status, entry.values.mood_value]), [['draft', 8]]);
     await fromTools(app, /Send the form/);
     await page.getByRole('radio', { name: 'Completed', exact: true }).waitFor();
-    assert.equal(await button('Start breathing').count(), 0);
+    assert.equal(await button('Start breathing practice').count(), 0);
     await app.fits('switched'); await app.shot('switched');
     assert.equal((await todo()).completed_at, null);
     return app;

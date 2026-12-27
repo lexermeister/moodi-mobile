@@ -8,11 +8,12 @@ import { SymbolView } from 'expo-symbols';
 import { Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { formatElapsed, outcomeLabels } from './activityFlowDomain';
 import type { ActivityOutcome } from './activityTypes';
-import { MoodScale } from './MoodScale';
 import type { BreathingGuide } from './BreatheWithMoodi';
-import { parsePracticeMinutes, practiceDraftLabel, practiceEntryTitle, practiceTitle, practiceLogTime } from './practiceFlowDomain';
+import { BreathSoundToggle } from './BreathSoundToggle';
+import { FeelingNow, FeelingRecall } from './PracticeRatings';
+import { feelingQuestions, parsePracticeMinutes, practiceDraftLabel, practiceEntryTitle, practiceTitle, practiceLogTime } from './practiceFlowDomain';
 import type { PracticeAttempt } from './practiceTypes';
-import { usePracticeCheckIn, type PracticeFlowStep } from './usePracticeCheckIn';
+import { nothingStarted, usePracticeCheckIn, type PracticeFlowStep } from './usePracticeCheckIn';
 import { PracticeAttemptDetail } from '../journey/PracticeAttemptDetail';
 import { appNow } from '../demo/appClock';
 
@@ -24,11 +25,12 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
 }) {
   const [selectedHistory, setSelectedHistory] = useState<PracticeAttempt | null>(null);
   const { action, history, attempt, data, setData, step, minutesInput, setMinutes, loading, reload, busy, error, setError,
-    ticking, elapsed, breathing, draftStep, breathe, go, back, close, edit, startTimer, resumeTimer, pauseTimer, stopped, confirm,
+    ticking, elapsed, breathing, draftStep, tensionNow, setTensionNow, justBreathed, afterOnly, rate, breathe, startBreathing, go, next, back, close, edit,
+    startTimer, resumeTimer, pauseTimer, stopped, confirm,
   } = usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, onClose, onSaved, onStepChange, onBreathe });
   const title = step === 'agreement' ? action ? practiceTitle(action.settings) : 'Practice breathing'
-    : step === 'choice' ? 'Have you already practiced?' : step === 'timer' ? 'Your practice timer'
-    : step === 'outcome' ? 'How did it go?' : step === 'tension' ? 'Tension before and after'
+    : step === 'before' ? feelingQuestions.before : step === 'choice' ? 'Have you already practiced?' : step === 'timer' ? 'Your practice timer'
+    : step === 'outcome' ? 'How did it go?' : step === 'tension' ? afterOnly ? justBreathed ? feelingQuestions.now : feelingQuestions.afterward : 'How did you feel?'
     : step === 'notes' ? 'Anything you noticed?' : 'Did I get that right?';
   const footer = !action ? null :
     step === 'agreement' ? <>
@@ -39,6 +41,7 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
       {breathing && !draftStep ? <Button agent variant="tertiary" label="I already did it"
         disabled={busy || action.state !== 'active'} onPress={() => void go('outcome')} /> : null}
     </> :
+    step === 'before' ? <Button agent label="Start breathing" onPress={startBreathing} /> :
     step === 'choice' ? <>
       <Button agent label="Start timer" disabled={busy} onPress={() => void startTimer()} />
       <Button agent label="Log how it went" secondary disabled={busy} onPress={() => void go('outcome')} />
@@ -48,9 +51,9 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
       <Button agent label="Stop and log how it went" secondary disabled={busy} onPress={() => void go('outcome', stopped())} />
     </> : step === 'outcome' ?
       <Button agent label="Continue" disabled={busy || !data.outcome || parsePracticeMinutes(minutesInput) === undefined}
-        onPress={() => void go('tension')} /> :
-    step === 'tension' ? <Button agent label="Continue" disabled={busy} onPress={() => void go('notes')} /> :
-    step === 'notes' ? <Button agent label="Review outcome" disabled={busy} onPress={() => void go('review')} /> :
+        onPress={() => void next()} /> :
+    step === 'tension' ? <Button agent label="Continue" disabled={busy} onPress={() => void next()} /> :
+    step === 'notes' ? <Button agent label="Review outcome" disabled={busy} onPress={() => void next()} /> :
       <Button agent label={busy ? 'Saving…' : 'Save outcome'} disabled={busy} onPress={() => void confirm()} />;
   const resource = action?.settings.resource_url ? <Pressable accessibilityRole="link" onPress={() => {
     const url = action.settings.resource_url!;
@@ -60,7 +63,7 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
     <GuidedActionNavigation
       back={step !== 'agreement' ? { label: '‹ Back', accessibilityLabel: 'Back', disabled: busy,
         onPress: () => void back() } : undefined}
-      save={step !== 'agreement' && attempt?.status !== 'confirmed' ? {
+      save={!nothingStarted(step) && attempt?.status !== 'confirmed' ? {
         label: 'Save draft', disabled: busy, onPress: () => void close(),
       } : undefined} />
     <ScrollView key={step} style={guidedStyles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={practiceStyles.content}>
@@ -121,11 +124,13 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
             placeholder="Leave blank if you’re not sure" placeholderTextColor="#AAA5B5" style={practiceStyles.input} />
           {parsePracticeMinutes(minutesInput) === undefined ? <Text accessibilityRole="alert" style={practiceStyles.error}>Enter minutes or leave this blank.</Text> : null}
         </> : null}
-        {step === 'tension' ? <>
-          <Text style={practiceStyles.body}>Looking back, how tense did you feel before? How about afterward? Both ratings are optional.</Text>
-          <MoodScale label="Tension before" disabled={busy} value={data.tension_before} onChange={value => setData(current => ({ ...current, tension_before: value }))} low="Fully relaxed" high="Extremely tense" />
-          <MoodScale label="Tension after" disabled={busy} value={data.tension_after} onChange={value => setData(current => ({ ...current, tension_after: value }))} low="Fully relaxed" high="Extremely tense" />
-        </> : null}
+        {step === 'before' ? <View>
+          <FeelingNow label="Before breathing" hint="Optional. You can stop any time." disabled={busy}
+            tension={tensionNow} onChange={setTensionNow} />
+          <BreathSoundToggle />
+        </View> : null}
+        {step === 'tension' ? afterOnly ? <FeelingNow label="After breathing" disabled={busy} tension={data.tension_after}
+          onChange={value => rate({ tension_after: value })} /> : <FeelingRecall data={data} disabled={busy} onChange={rate} /> : null}
         {step === 'notes' ? <>
           <Text style={practiceStyles.body}>You can add a few words, or leave this blank.</Text>
           <TextInput accessibilityLabel="Anything you noticed?" editable={!busy} multiline value={data.notes ?? ''} maxLength={2000}

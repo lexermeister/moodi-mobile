@@ -19,9 +19,9 @@ export function PracticeSummary({ data, loggedAt, saved }: { data: PracticeAttem
       {summary.timer ? <Text style={styles.caption}>{summary.timer}</Text> : null}
     </View>
     <View style={styles.tensionPanel}>
-      <Text accessibilityRole="header" style={styles.cardTitle}>Tension before and after</Text>
+      <Text accessibilityRole="header" style={styles.cardTitle}>How you felt</Text>
       <View style={styles.tensionValues}>
-        {summary.tension.map(({ label, value, caption, spoken }) =>
+        {summary.feeling.map(({ label, value, caption, spoken }) =>
           <View key={label} accessible accessibilityLabel={spoken} style={styles.tensionValueCard}>
             <Text style={styles.overviewDate}>{label}</Text>
             {value === null ? <Text style={styles.unrated}>Not rated</Text> :
@@ -30,8 +30,8 @@ export function PracticeSummary({ data, loggedAt, saved }: { data: PracticeAttem
           </View>)}
       </View>
       <View style={styles.scale}>
-        <Text style={styles.caption}>0 · Fully relaxed</Text>
-        <Text style={styles.caption}>10 · Extremely tense</Text>
+        <Text style={styles.caption}>0 · Very tense</Text>
+        <Text style={styles.caption}>10 · Very relaxed</Text>
       </View>
     </View>
     {summary.notes ? <View style={styles.card}><Text accessibilityRole="header" style={styles.cardTitle}>What you noticed</Text>

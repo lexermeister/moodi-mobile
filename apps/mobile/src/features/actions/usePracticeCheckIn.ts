@@ -5,10 +5,17 @@ import { getPracticeAction, listPracticeAttempts, savePracticeAttempt } from './
 import { newActivityAttemptId } from './activityFlowDomain';
 import { breathingRounds, skipsHolds, type BreathResult } from './boxBreathing';
 import type { BreathingGuide } from './BreatheWithMoodi';
-import { cleanPracticeData, isBreathing, newPracticeData, parsePracticeMinutes, PracticeAttemptWriter, timerSeconds } from './practiceFlowDomain';
+import { breathSoundOn } from './BreathSoundToggle';
+import { unlockBreathSpeaker } from './breathSpeaker';
+import { breathedData, cleanPracticeData, isBreathing, newPracticeData, parsePracticeMinutes, PracticeAttemptWriter, practiceSteps, ratesAfterOnly,
+  rateTension, timerSeconds } from './practiceFlowDomain';
 import type { PracticeAction, PracticeAttempt, PracticeAttemptData, PracticeStep } from './practiceTypes';
 
-export type PracticeFlowStep = 'agreement' | PracticeStep;
+/** `before` is only on screen: until a breath is done there is nothing to keep, so a saved draft never has it. */
+export type PracticeFlowStep = 'agreement' | 'before' | PracticeStep;
+export const nothingStarted = (step: PracticeFlowStep) => step === 'agreement' || step === 'before';
+/** A second tap within this time was meant for the screen that just went away. */
+const NEW_SCREEN_MS = 400;
 
 /**
  * One breathing or relaxation check-in: the timer, the draft and its confirmation. The guided screen and the chat
@@ -41,8 +48,12 @@ export function usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, re
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [startedAt, setStartedAt] = useState<number | null>(null);
+  // Always empty at first. What someone felt before an earlier breath says nothing about now.
+  const [tensionNow, setTensionNow] = useState<number | null>(null);
+  const [justBreathed, setJustBreathed] = useState(false);
   const [now, setNow] = useState(Date.now);
   const saving = useRef(0);
+  const screenShown = useRef(0);
   const saveVersion = useRef(0);
   const writer = useRef<PracticeAttemptWriter | null>(null);
   const current = useRef({ data, startedAt, step });
@@ -95,7 +106,7 @@ export function usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, re
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       const snapshot = current.current;
-      if (state === 'active' || snapshot.step === 'agreement') return;
+      if (state === 'active' || nothingStarted(snapshot.step)) return;
       const next = { ...snapshot.data,
         timer_elapsed_seconds: timerSeconds(snapshot.data.timer_elapsed_seconds, snapshot.startedAt, Date.now()),
         timer_pause_count: snapshot.data.timer_pause_count + (snapshot.startedAt === null ? 0 : 1) };
@@ -117,7 +128,7 @@ export function usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, re
   }
   async function close() {
     if (busy) return;
-    if (step === 'agreement' || attempt?.status === 'confirmed') { onClose(); return; }
+    if (nothingStarted(step) || attempt?.status === 'confirmed') { onClose(); return; }
     if (await persist(stopped())) onClose();
   }
   /** Stores the draft if it changed. False means it is not stored, and the error is on screen. */
@@ -140,29 +151,43 @@ export function usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, re
   }
   const breathing = action ? isBreathing(action.settings) : false;
   const draftStep = attempt?.status === 'draft' && !(breathing && ['choice', 'timer'].includes(data.current_step)) ? data.current_step : null;
+  const afterOnly = ratesAfterOnly(data, breathing);
+  const tooSoon = () => Date.now() - screenShown.current < NEW_SCREEN_MS;
+  /** Asks how the person feels first. Nothing is stored yet. */
   function breathe() {
-    if (!action) return;
+    setTensionNow(null); setStep('before');
+    screenShown.current = Date.now();
+  }
+  function startBreathing() {
+    if (!action || tooSoon()) return;
+    if (breathSoundOn()) unlockBreathSpeaker();
     const { duration_minutes: agreedMinutes } = action.settings;
     onBreathe({ rounds: breathingRounds(agreedMinutes), agreedMinutes, gentle: skipsHolds(action.settings),
       onFinish: logBreathing, onClose: () => onBreathe(null) });
   }
-  function logBreathing({ outcome, minutes, seconds }: BreathResult) {
-    const next: PracticeAttemptData = { ...current.current.data, outcome, actual_minutes: minutes, timer_used: true,
-      timer_elapsed_seconds: seconds, timer_pause_count: 0, current_step: 'outcome' };
+  function logBreathing(result: BreathResult) {
+    const next = breathedData(current.current.data, result, tensionNow);
     // Show the result first. If saving the draft fails, it stays on screen with the error and Continue tries again.
-    setData(next); setMinutesInput(String(minutes)); setStep('outcome');
+    setData(next); setMinutesInput(String(result.minutes)); setJustBreathed(true); setStep('tension');
+    screenShown.current = Date.now();
     void persistRef.current(next);
   }
+  /** Looking back or correcting. The person saves it like every other answer. */
+  function rate(ratings: Parameters<typeof rateTension>[1]) { setData(values => rateTension(values, ratings, attempt)); }
+  async function next() {
+    if (nothingStarted(step) || tooSoon()) return;
+    const steps = practiceSteps(data, breathing);
+    await go(steps[steps.indexOf(step as PracticeStep) + 1] ?? 'review');
+  }
   async function back() {
-    if (busy) return;
-    const previous: Record<PracticeStep, PracticeStep | 'agreement'> = {
-      choice: 'agreement', timer: 'choice', outcome: breathing ? 'agreement' : 'choice', tension: 'outcome', notes: 'tension', review: 'notes',
-    };
-    if (step === 'agreement') return;
-    const target = previous[step];
-    const next = stopped();
-    if (target === 'agreement') { if (await persist(next)) setStep(target); }
-    else await go(target, next);
+    if (busy || step === 'agreement') return;
+    if (step === 'before') { setStep('agreement'); return; }
+    const steps = practiceSteps(data, breathing);
+    const target = step === 'choice' ? 'agreement' : step === 'timer' ? 'choice'
+      : steps[steps.indexOf(step) - 1] ?? (breathing ? 'agreement' : 'choice');
+    const values = stopped();
+    if (target === 'agreement') { if (await persist(values)) setStep(target); }
+    else await go(target, values);
   }
   async function startTimer() {
     const next = { ...data, timer_used: true, current_step: 'timer' as const };
@@ -185,7 +210,8 @@ export function usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, re
   return {
     action, history, attempt, data, setData, step, minutesInput, setMinutes, loading, busy, error, setError,
     reload() { setLoading(true); setError(null); setRetry(value => value + 1); },
-    ticking: startedAt !== null, elapsed, breathing, draftStep, breathe, go, back, close, edit,
+    ticking: startedAt !== null, elapsed, breathing, draftStep, tensionNow, setTensionNow, justBreathed, afterOnly, rate, breathe, startBreathing, go, next, back,
+    close, edit,
     startTimer, resumeTimer, pauseTimer, stopped, confirm, saveDraft,
   };
 }

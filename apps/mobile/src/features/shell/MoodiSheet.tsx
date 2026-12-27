@@ -262,7 +262,7 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
         </Pressable>
       </Animated.View>
     </View>
-    {guide ? <BreatheWithMoodi {...guide} reduceMotion={motion.reduceMotion} /> : null}
+    {guide ? <BreatheWithMoodi {...guide} reduceMotion={motion.reduceMotion} recording={active} /> : null}
   </View>;
 }
 const styles = StyleSheet.create({

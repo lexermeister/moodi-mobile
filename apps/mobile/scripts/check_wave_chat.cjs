@@ -631,7 +631,7 @@ const flows = {
     await button('Practice now').click();
     // The practice joins the conversation. Opening it logs nothing and asks Wave nothing.
     const asked = app.posts.length;
-    await button('Start breathing').waitFor();
+    await button('Start breathing practice').waitFor();
     await app.chat().getByText('Help me with my breathing').waitFor();
     assert.equal(app.posts.length, asked);
     assert.deepEqual((await app.api(`/actions/${ids.practice}/practice-attempts`)).attempts, []);
@@ -891,7 +891,7 @@ const flows = {
     assert.deepEqual(await app.replies(), ['Practice now', 'Finished', 'Did part of it', 'Skipped it']);
     await app.fits('opening'); await app.shot('opening');
     await button('Practice now').click();
-    await button('Start breathing').waitFor();
+    await button('Start breathing practice').waitFor();
     await app.fits('check-in'); await app.shot('check-in');
     assert.deepEqual([app.opened.length, app.posts.length], [1, 1]);
     assert.deepEqual((await app.api(`/actions/${ids.practice}/practice-attempts`)).attempts, []);
