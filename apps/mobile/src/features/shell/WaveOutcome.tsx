@@ -54,7 +54,7 @@ export function WaveOutcome<T extends string>({ question, draft, options, outcom
       </View> : null}
       {minutes && !minutes.valid ? <Text accessibilityRole="alert" style={turnStyles.error}>Enter minutes or leave this blank.</Text> : null}
       <TextInput accessibilityLabel="Add a note (optional)" placeholder="Add a note (optional)" placeholderTextColor={colors.panelMuted} multiline
-        rows={1} editable={!busy} value={note} onChangeText={onNote} maxLength={2000} keyboardAppearance="dark" style={styles.input} />
+        rows={1} editable={!busy} value={note} onChangeText={onNote} maxLength={2000} keyboardAppearance="dark" style={[styles.input, styles.note]} />
     </Draft> : choices}
     {error ? <Text accessibilityRole="alert" style={turnStyles.error}>{error}</Text> : null}
     <View style={turnStyles.choices}>
@@ -67,7 +67,9 @@ export function WaveOutcome<T extends string>({ question, draft, options, outcom
 const styles = StyleSheet.create({
   row: { minHeight: control.target, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.compact },
   change: { ...type.label, color: colors.panelAccent },
-  input: { ...type.body, color: colors.panelText, minHeight: control.target, borderWidth: 1, borderColor: colors.panelLine,
-    borderRadius: radius.small, backgroundColor: colors.panel, paddingHorizontal: spacing.compact, paddingVertical: 9, textAlignVertical: 'top' },
+  input: { fontSize: type.body.fontSize, color: colors.panelText, minHeight: control.target, borderWidth: 1, borderColor: colors.panelLine,
+    borderRadius: radius.small, backgroundColor: colors.panel, paddingHorizontal: spacing.compact, paddingVertical: 9 },
+  note: { lineHeight: type.body.lineHeight, textAlignVertical: 'top' },
+  // No line height: iOS would push a single line below the middle of its box.
   number: { width: 76, textAlign: 'center' },
 });

@@ -87,8 +87,10 @@ export function WaveMessages({ conversation, reduceMotion, hidden, tool, ...hand
   useEffect(() => { onSent(); }, [lastSent]);
   useEffect(() => { if (!hidden) onShown(); }, [hidden]);
 
+  // iOS sends a tap at the top of the screen to this list as "scroll to top". Here that tap closes the breathing guide or
+  // minimizes the chat, and both have to come back to the same place.
   return <View style={[styles.area, hidden && styles.hidden]}>
-    <ScrollView ref={list} role="log" accessibilityLabel="Chat with Moodi" style={styles.list} contentContainerStyle={styles.content}
+    <ScrollView ref={list} role="log" accessibilityLabel="Chat with Moodi" scrollsToTop={false} style={styles.list} contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" scrollEventThrottle={32} onScroll={onScroll}
       onContentSizeChange={() => { keepPlace(); if (!following.current) setBehind(true); }} onLayout={keepPlace}>
       {messages.length === 0 && archived ? <MoodiLine>
