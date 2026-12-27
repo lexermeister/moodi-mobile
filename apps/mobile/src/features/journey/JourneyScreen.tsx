@@ -21,7 +21,7 @@ import { completedActionTimeline, type JourneyActionEntry } from './completedAct
 import { TodoOutcomeDetail } from './TodoOutcomeDetail';
 import { TimelineMarker } from './TimelineMarker';
 import { TimelineSection } from './TimelineSection';
-import { activeSessionActionCounts, sessionDate, sessionDateLabel, sortedSessions } from './sessionPresentation';
+import { sessionCommitmentCounts, sessionDate, sessionDateLabel, sortedSessions } from './sessionPresentation';
 import { sessionStage } from './sessionStage';
 import { UpcomingSession } from './UpcomingSession';
 import { useSessionReviewStatus } from './useSessionReviewStatus';
@@ -39,7 +39,7 @@ export function JourneyScreen() {
   const showHistoryFeedback = library.isLoading || actionsLoading || actionsError || library.error;
   const historyComplete = settled && !showHistoryFeedback;
   const sessions = sortedSessions(library.recordings);
-  const actionCounts = activeSessionActionCounts(sessions, settled && !error ? data?.actions ?? [] : []);
+  const commitmentCounts = sessionCommitmentCounts(sessions, settled && !error ? data?.actions ?? [] : []);
   const groups = completedActionTimeline(sessions, data?.entries ?? [], data?.activityAttempts ?? [],
     data?.practiceAttempts ?? [], data?.actions.filter(action => action.type === 'todo') ?? [], data?.notes ?? []);
   const selected = chosen ?? (linkedId ? groups.flat().find(item => item.id === linkedId) : undefined);
@@ -69,7 +69,7 @@ export function JourneyScreen() {
       </View> : null}
       {sessions.map((recording, index) => {
         const latest = index === 0;
-        const count = recording.backendRecordingId ? actionCounts.get(recording.backendRecordingId) : undefined;
+        const count = recording.backendRecordingId ? commitmentCounts.get(recording.backendRecordingId) : undefined;
         return <View key={recording.id}>
           {latest && historyComplete && !groups[index].length ? <View style={styles.feedbackRow}>
             <TimelineMarker />
@@ -112,10 +112,10 @@ function ReviewedJourneySession({ recording, latest, last, count, onPress }: {
   const therapist = useTherapistReview(recordingId, [summary?.draft_id, summary?.revision].join(':'));
   const { needsReview } = useSessionReviewStatus(therapist.review ? undefined : recording);
   const stage = sessionStage(recording, { review: therapist.review, needsReview });
-  const actions = count ? `${count} active ${count === 1 ? 'action' : 'actions'}` : undefined;
-  const description = [title, date.toLocaleDateString(undefined, { dateStyle: 'long' }), time, stage.label, actions];
+  const commitments = count ? `${count} ${count === 1 ? 'commitment' : 'commitments'}` : undefined;
+  const description = [title, date.toLocaleDateString(undefined, { dateStyle: 'long' }), time, stage.label, commitments];
   return <JourneySessionCard variant={latest ? 'recent' : 'past'} last={last} title={title}
-    subtitle={`${sessionDateLabel(date)} · ${time}`} stage={stage} metadata={actions}
+    subtitle={`${sessionDateLabel(date)} · ${time}`} stage={stage} commitmentLabel={commitments}
     accessibilityLabel={description.filter(Boolean).join(', ')} onPress={onPress} />;
 }
 

@@ -1,7 +1,7 @@
 import { useInspectorSource } from '../agent/inspectSession';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View, type ScrollView } from 'react-native';
-import { usePreventRemove } from 'expo-router';
+import { useIsFocused, usePreventRemove } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Button, Card, typography } from '@/ui/components';
 import { ActionIcon } from '@/ui/ActionIcon';
@@ -17,7 +17,7 @@ import {
 } from '../actions/actionsApi';
 import { useDemoCycle } from '../demo/demoCycle';
 import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession';
-import { activityTitle, agreedRhythm } from '../actions/actionPresentation';
+import { actionKinds, activityTitle, agreedRhythm } from '../actions/actionPresentation';
 import { initialMoodSchedule, initialSchedule, plannedFor, type ActionSchedule } from '../actions/actionSchedule';
 import { measurementLabels } from '../actions/moodSetup';
 import { practiceTitle } from '../actions/practiceFlowDomain';
@@ -40,11 +40,6 @@ import { SessionBack, SessionReviewLayout } from './SessionReviewLayout';
 import { formatDuration, hasSessionTranscript, isProcessing, sessionDate, sessionProcessingMessage, summaryFolds } from './sessionPresentation';
 import { loadActionReview, type ActionReview, type ActionState, type Candidate } from './actionReview';
 import { actionReviewComplete, activityCandidates, isActionResolved, pendingActions, reviewableActionCandidates, summaryReviewRequest } from './sessionReviewDomain';
-
-const candidateKinds = {
-  record_mood: 'mood', do_enjoyable_or_meaningful_activity: 'activity',
-  practise_relaxation_breathing: 'practice', todo: 'todo',
-} as const;
 
 function actionTitle(candidate: Candidate) {
   if (candidate.type === 'record_mood') return 'Record mood';
@@ -74,6 +69,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
   const library = useSharedRecordingLibrary();
   useInspectorSource(recording, true);
   const demoCycle = useDemoCycle();
+  const focused = useIsFocused();
   const insights = recording.sessionInsights;
   const { backendRecordingId: recordingId } = recording;
   const draftId = insights?.draft_id;
@@ -187,8 +183,8 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
     setReviewRefresh(value => value + 1);
     if (!selected || !recordingId) return;
     // The schedule may have been approved or edited on the page that just closed.
-    void loadActionReview(recordingId, selected).then(({ schedule }) => setStates(previous =>
-      previous[selected.id] ? { ...previous, [selected.id]: { ...previous[selected.id], schedule } } : previous), () => {});
+    void loadActionReview(recordingId, selected).then(({ schedule, locked }) => setStates(previous =>
+      previous[selected.id] ? { ...previous, [selected.id]: { ...previous[selected.id], schedule, locked } } : previous), () => {});
   }
 
   function closeEditor() {
@@ -224,16 +220,17 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
     return () => { current = false; };
   }, [draftId, recordingId, shouldConfirm, sourceVersion]);
 
+  const goBack = useEffectEvent(() => {
+    if (sourceOpen) setSourceId(undefined);
+    else if (selected) closeAction();
+    else setTranscriptOpen(false);
+  });
   useEffect(() => {
-    if (Platform.OS !== 'android' || (!selected && (!transcriptOpen || initialTranscriptOpen))) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (sourceOpen) setSourceId(undefined);
-      else if (selected) { returnToActions.current = true; setSelectedId(undefined); }
-      else setTranscriptOpen(false);
-      return true;
-    });
+    // A schedule opened from an action is a page above this one, and Back belongs to it.
+    if (Platform.OS !== 'android' || !focused || (!selected && (!transcriptOpen || initialTranscriptOpen))) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { goBack(); return true; });
     return () => subscription.remove();
-  }, [initialTranscriptOpen, selected, sourceOpen, transcriptOpen]);
+  }, [focused, initialTranscriptOpen, selected, transcriptOpen]);
 
   async function markReviewed() {
     if (!reviewRequest || summaryInFlight.current || summaryReviewed || refreshingSummary) return;
@@ -276,6 +273,9 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
     }
   }
 
+  const hasTranscript = hasSessionTranscript(recording);
+  const transcriptLink = (onPress: () => void) => hasTranscript ? <Button variant="tertiary" label="View transcript" onPress={onPress} /> : null;
+
   if (transcriptOpen) {
     return <SessionReviewLayout navigation={initialTranscriptOpen ? navigation :
       <SessionBack label="Session review" onPress={() => setTranscriptOpen(false)} />}>
@@ -301,12 +301,17 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
   }
 
   if (selected && actionsReady && !processing && !failed) {
+    const viewSource = () => setSourceId(selected.id);
     const setup = {
       recordingId, draftId, sourceVersion,
       onResolved: closeAction,
+      onViewSource: hasTranscript ? viewSource : undefined,
       layout: (content: ReactNode, footer?: ReactNode) => <>
         <View style={sourceOpen ? styles.hidden : styles.fill}>
-          <SessionReviewLayout footer={footer} navigation={<SessionBack label="Session review" onPress={closeAction} />}>
+          <SessionReviewLayout footer={footer} navigation={<>
+            <SessionBack label="Session review" onPress={closeAction} />
+            {transcriptLink(viewSource)}
+          </>}>
             <Text style={styles.meta}>Action {candidates.indexOf(selected) + 1} of {candidates.length}</Text>
             {content}
           </SessionReviewLayout>
@@ -326,18 +331,16 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
         return { ...previous, [selected.id]: { ...state, status, approvedTitle } };
       });
     };
-    const onViewSource = () => setSourceId(selected.id);
     const asksForReminder = recording.demoCase === MAYA && demoCycle?.reminders_available;
     if (selected.type === 'record_mood') return <RecordMoodSetupCard key={selected.id} {...setup}
-      candidate={selected} onSessionStateChange={updateStatus} asksForReminder={asksForReminder}
-      onViewSource={selected.source_ids.length ? onViewSource : undefined} />;
+      candidate={selected} onSessionStateChange={updateStatus} asksForReminder={asksForReminder} />;
     if (selected.type === 'practise_relaxation_breathing') return <PracticeSetupCard key={selected.id} {...setup}
-      candidate={selected} onStatusChange={updateStatus} onViewSource={onViewSource} asksForReminder={asksForReminder} />;
+      candidate={selected} onStatusChange={updateStatus} asksForReminder={asksForReminder} />;
     if (selected.type === 'todo') return <TodoSetupCard key={`${draftId}:${selected.id}`} {...setup}
       candidate={selected} sessionDate={insights?.session_date} fictional={Boolean(recording.demoCase)}
-      onStatusChange={updateStatus} onViewSource={onViewSource} />;
+      onStatusChange={updateStatus} />;
     return <ActivitySetupCard key={selected.id} {...setup}
-      candidate={selected} onStatusChange={updateStatus} onViewSource={onViewSource} />;
+      candidate={selected} onStatusChange={updateStatus} />;
   }
 
   const date = sessionDate(recording).toLocaleDateString(undefined, { dateStyle: 'full' });
@@ -381,7 +384,7 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
   return <>
     <SessionReviewLayout footer={footer} scrollRef={scroll} navigation={<>
     {navigation}
-    {hasSessionTranscript(recording) ? <Button variant="tertiary" label="View transcript" onPress={() => setTranscriptOpen(true)} /> : null}
+    {transcriptLink(() => setTranscriptOpen(true))}
   </>}>
     <View style={styles.header}>
       <View style={styles.headerRow}>
@@ -461,19 +464,19 @@ export function JourneySummary({ navigation, recording, onClose, onRecordAgain, 
             const detail = [actionTiming(candidate, states[candidate.id]?.schedule),
               candidate.type === 'practise_relaxation_breathing' && candidate.duration_minutes != null ? `${candidate.duration_minutes} min` : null]
               .filter(Boolean).join(' · ') || (candidate.type === 'record_mood' ? measurementLabels(candidate.what_to_record ?? ['mood']) : '');
-            const canEditTask = candidate.type !== 'record_mood' && state === 'active';
+            const canEdit = state === 'active' && !states[candidate.id]?.locked;
             const label = state === 'not_added' ? 'Skipped' : state === 'linked_existing' ? 'Already in Actions' :
               state === 'already_active' ? 'Already active · Review ›' :
-              canEditTask ? 'Added · Edit' : resolved ? 'Added' : 'Review ›';
+              canEdit ? 'Added · Edit' : resolved ? 'Added' : 'Review ›';
             const row = <View style={[styles.row, styles.actionRow, index > 0 && styles.divider]}>
-              <ActionIcon kind={candidateKinds[candidate.type]} />
+              <ActionIcon kind={actionKinds[candidate.type]} />
               <View style={styles.copy}>
                 <Text style={styles.label}>{title}</Text>
                 {detail ? <Text style={styles.meta}>{detail}</Text> : null}
               </View>
               {actionsReady ? <Text style={styles.actionStatus}>{label}</Text> : null}
             </View>;
-            return !actionsReady || (resolved && !canEditTask) ? <View key={candidate.id}>{row}</View> :
+            return !actionsReady || (resolved && !canEdit) ? <View key={candidate.id}>{row}</View> :
               <Pressable key={candidate.id} accessibilityRole="button" accessibilityLabel={
                 state === 'already_active' ? `Review ${title}, already active` : `Review ${title}`}
                 onPress={() => setSelectedId(candidate.id)}>{row}</Pressable>;

@@ -77,9 +77,10 @@ export function ActivitySetupCard({ candidate, recordingId, draftId, sourceVersi
       <Text style={[styles.badge, layout && light.link]}>{status === 'active' ? 'Active' : status === 'not_added' ? 'Not added' : 'Agreed in session'}</Text>
       <Text style={[styles.agreementText, layout && light.text]}>{layout ? candidate.exact_task : agreementText}</Text>
       {layout ? <AgreedDetails details={[...activityDetails(candidate).filter(([label]) => !['When', 'Frequency'].includes(label)), ...agreedScheduleDetails(candidate, schedule)]} /> : null}
-      {onViewSource ? <Pressable accessibilityRole="button" onPress={onViewSource} style={light.sourceButton}>
-        <Text style={[styles.source, layout && light.link]}>View transcript</Text>
-      </Pressable> : <Text style={[styles.body, layout && light.muted]}>“{candidate.source_excerpt}”</Text>}
+      {!onViewSource ? <Text style={[styles.body, layout && light.muted]}>“{candidate.source_excerpt}”</Text> :
+        !layout ? <Pressable accessibilityRole="button" onPress={onViewSource} style={light.sourceButton}>
+          <Text style={styles.source}>View transcript</Text>
+        </Pressable> : null}
     </View>
     {status === 'needs_setup' ? <ActionScheduleCard kind="do_enjoyable_or_meaningful_activity" value={schedule} timeRequired={timeRequired} disabled={busy}
       onChange={value => { setSchedule(value); setError(null); }} /> : null}

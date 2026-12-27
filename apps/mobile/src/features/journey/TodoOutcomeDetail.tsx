@@ -5,6 +5,8 @@ import { theme } from '@/ui/theme';
 import { todoDueDateLabel } from '../actions/todoDates';
 import { todoOutcomeLabels, todoTitle } from '../actions/todoTypes';
 import type { JourneyActionEntry } from './completedActionTimeline';
+import { actionTimeLabel } from './sessionPresentation';
+import { calendarDateValue } from './upcomingSessionDateTime';
 
 export function TodoOutcomeDetail({ item, onClose }: {
   item: Extract<JourneyActionEntry, { kind: 'todo' }>;
@@ -16,9 +18,9 @@ export function TodoOutcomeDetail({ item, onClose }: {
   const latest = reports?.[0];
   const date = latest?.relevant_date ?? item.occurrenceDate;
   return <EntrySheet title={title} doneLabel="Done viewing to-do outcome" onClose={onClose}>
-    <Text style={typography.secondary}>
-      {date ? todoDueDateLabel(date) : new Date(item.occurredAt).toLocaleDateString(undefined, { dateStyle: 'long' })}
-    </Text>
+    <Text style={typography.secondary}>Recorded {actionTimeLabel(item)}</Text>
+    {date && date !== calendarDateValue(new Date(item.occurredAt)) ?
+      <Text style={typography.caption}>For {todoDueDateLabel(date)}</Text> : null}
     <Text style={typography.heading}>{todoOutcomeLabels[latest?.outcome ?? 'completed']}</Text>
     {latest?.note ? <Text style={typography.body} selectable>{latest.note}</Text> : null}
     {reports && reports.length > 1 ? <View style={styles.history}>

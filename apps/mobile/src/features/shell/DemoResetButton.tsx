@@ -1,12 +1,11 @@
 import { SymbolView } from 'expo-symbols';
-import { Platform, Pressable, StyleSheet, Text } from 'react-native';
-import { workspacesEnabled } from '../demo/workspaceSession';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { theme } from '@/ui/theme';
-import { useDemoReset } from './useDemoReset';
+import { canRestartDemo, useDemoReset } from './useDemoReset';
 
 export function DemoResetButton() {
   const { confirmReset, resetting } = useDemoReset();
-  if (!__DEV__ && Platform.OS !== 'web' && !workspacesEnabled()) return null;
+  if (!canRestartDemo()) return null;
   return <Pressable accessibilityRole="button" accessibilityLabel="Restart demo" disabled={resetting}
     onPress={confirmReset} style={[styles.button, resetting && styles.busy]}>
     <SymbolView name={{ ios: 'arrow.counterclockwise', android: 'refresh', web: 'refresh' }}

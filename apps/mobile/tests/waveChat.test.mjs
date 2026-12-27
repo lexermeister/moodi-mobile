@@ -6,7 +6,7 @@ const source = path => readFileSync(new URL(`../src/${path}`, import.meta.url), 
 
 test('check-ins are read again when the local day changes', () => {
   const pending = source('features/actions/PendingCheckIns.tsx');
-  assert.match(pending, /const key = `\$\{useLocalDay\(\)\}:\$\{refreshKey\}`/);
+  assert.match(pending, /const day = useLocalDay\(\);\n  const key = `\$\{day\}:\$\{refreshKey\}`/);
   assert.equal(pending.match(/(?:useFocusedActionData\(listActions, |useToday\w+Actions\()key\)/g).length, 4);
 });
 

@@ -11,7 +11,7 @@ import { useUpcomingSessionSchedule } from '../journey/useUpcomingSessionSchedul
 import { useMoodiPanel } from '../shell/MoodiPanel';
 import { SkillRows } from './SkillRows';
 
-const sections = ['Goals', 'Skills', 'Tools'] as const;
+const sections = ['Skills', 'Tools'] as const;
 
 function Tools() {
   const router = useRouter();
@@ -33,16 +33,15 @@ export function PlanSections({ history, loading }: { history?: RecordedActions; 
   return <View style={styles.sections}>
     <View accessibilityRole="tablist" accessibilityLabel="Therapy plan sections" style={styles.tabs}>
       {sections.map(label => <Pressable key={label} accessibilityRole="tab"
-        accessibilityState={{ selected: selected === label }} onPress={() => setSelected(label)}
+        accessibilityState={{ selected: selected === label }} aria-selected={selected === label}
+        onPress={() => setSelected(label)}
         style={[styles.tab, selected === label && styles.selectedTab]}>
         <Text style={[styles.tabLabel, selected === label && styles.selectedLabel]}>{label}</Text>
       </Pressable>)}
     </View>
-    {selected === 'Goals' && <Card><Text style={typography.secondary}>No goals added yet.</Text></Card>}
-    {selected === 'Tools' && <Tools />}
-    {selected === 'Skills' && (loading ?
+    {selected === 'Tools' ? <Tools /> : loading ?
       <ActivityIndicator accessibilityLabel="Loading skills" style={styles.message} /> : history ?
-        <SkillRows actions={history.actions} /> : <Card><Text accessibilityRole="alert" style={typography.error}>Your skills could not be loaded.</Text></Card>)}
+        <SkillRows actions={history.actions} /> : <Card><Text accessibilityRole="alert" style={typography.error}>Your skills could not be loaded.</Text></Card>}
   </View>;
 }
 

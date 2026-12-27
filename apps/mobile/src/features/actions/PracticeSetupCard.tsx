@@ -73,9 +73,10 @@ export function PracticeSetupCard({ candidate, recordingId, draftId, sourceVersi
       <Text style={[styles.badge, layout && light.link]}>{status === 'active' ? 'Active' : status === 'not_added' ? 'Not added' : 'Agreed in session'}</Text>
       <Text style={[styles.agreementText, layout && light.text]}>{candidate.exact_task}</Text>
       <AgreedDetails dark={!layout} details={[...practiceDetails(candidate).filter(([label]) => !['When', 'Frequency'].includes(label)), ...agreedScheduleDetails(candidate, schedule)]} />
-      {onViewSource ? <Pressable accessibilityRole="button" onPress={onViewSource} style={light.sourceButton}>
-        <Text style={[styles.source, layout && light.link]}>View transcript</Text>
-      </Pressable> : <Text style={[styles.body, layout && light.muted]}>“{candidate.source_excerpt}”</Text>}
+      {!onViewSource ? <Text style={[styles.body, layout && light.muted]}>“{candidate.source_excerpt}”</Text> :
+        !layout ? <Pressable accessibilityRole="button" onPress={onViewSource} style={light.sourceButton}>
+          <Text style={styles.source}>View transcript</Text>
+        </Pressable> : null}
     </View>
     {status === 'needs_setup' ? <ActionScheduleCard kind="practise_relaxation_breathing" value={schedule} timeRequired={timeRequired} disabled={busy}
       onChange={value => { setSchedule(value); setError(null); }}

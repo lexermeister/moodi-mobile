@@ -10,8 +10,9 @@ export function useTodayMoodActions(refreshKey: number | string) {
   return useFocusedActionData(loadTodayMoodActions, refreshKey);
 }
 
-export function TodayMoodActions({ result, refreshKey }: {
+export function TodayMoodActions({ result, shown, refreshKey }: {
   result: ReturnType<typeof useTodayMoodActions>;
+  shown: ReadonlySet<string>;
   refreshKey: number;
 }) {
   const { data, loading, error, retry } = result;
@@ -21,7 +22,7 @@ export function TodayMoodActions({ result, refreshKey }: {
   return <>
     <ActionLoadState loading={loading} loadingLabel="Loading active actions" message={message}
       retryLabel="Retry actions" onRetry={() => { checkIn.clearError(); retry(); }} />
-    {data?.items.map(({ action, draft }) => {
+    {data?.items.filter(({ action }) => shown.has(action.id)).map(({ action, draft }) => {
       const reminder = checkIn.reminderFor(action);
       return reminder
         ? <MoodReminderCard key={action.id} resume={draft?.id === reminder.entry_id}

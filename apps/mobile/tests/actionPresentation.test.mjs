@@ -36,6 +36,19 @@ test('internal transcript ids stay out of the patient’s check-ins and action r
   }
 });
 
+test('a review page links to the transcript from its header, and a card without that page keeps its own source', () => {
+  for (const card of ['Activity', 'Practice', 'RecordMood', 'Todo']) {
+    const shown = source(`features/actions/${card}SetupCard.tsx`);
+    assert.match(shown, /!layout \? <Pressable [^>]*onPress=\{onViewSource\}|sourceLink = layout \? undefined : onViewSource/, card);
+  }
+  assert.match(source('features/journey/JourneySummary.tsx'), /onViewSource: hasTranscript \? viewSource : undefined/);
+});
+
+test('Android Back closes a schedule opened from the session review before anything under it', () => {
+  assert.match(source('features/journey/JourneySummary.tsx'),
+    /Platform\.OS !== 'android' \|\| !focused [^\n]+\n\s+const subscription = BackHandler/);
+});
+
 test('Home is not caught up while the latest session is unfinished', () => {
   const home = source('features/shell/MoodiScreen.tsx');
   assert.match(home, /const caughtUp = [^;]*sessionSettled/);

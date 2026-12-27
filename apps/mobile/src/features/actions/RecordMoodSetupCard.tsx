@@ -140,8 +140,8 @@ function RecordMoodSetupForm({ candidate, recordingId, draftId, sourceVersion, o
         </> : null}
         <AgreedDetails dark={!layout} details={[['What to record', measurementLabels(measurements)], ...(!suggested ? agreedScheduleDetails(candidate, schedule) : [])]} />
         <View style={styles.planLinks}>
-        {onViewSource ? <Pressable accessibilityRole="button" onPress={onViewSource} style={styles.editButton}>
-          <Text style={[styles.editText, layout && light.link]}>View transcript</Text>
+        {onViewSource && !layout ? <Pressable accessibilityRole="button" onPress={onViewSource} style={styles.editButton}>
+          <Text style={styles.editText}>View transcript</Text>
         </Pressable> : null}
         <Pressable accessibilityRole="button" onPress={() => setEditing(value => !value)} style={styles.editButton}>
           <Text style={[styles.editText, layout && light.link]}>{editing ? 'Done editing' : 'Edit measurements'}</Text>

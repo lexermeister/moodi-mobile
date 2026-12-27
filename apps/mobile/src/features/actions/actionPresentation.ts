@@ -1,7 +1,10 @@
-import type { ActivitySettings } from './activityTypes';
+import type { RatingAction } from './actionTypes';
+import type { ActivityAction, ActivitySettings } from './activityTypes';
 import type { ActionSchedule } from './actionSchedule';
-import type { PracticeSettings } from './practiceTypes';
+import { practiceTitle } from './practiceFlowDomain.ts';
+import type { PracticeAction, PracticeSettings } from './practiceTypes';
 import { suggestsSchedule, type SuggestedSchedule } from './repeatSchedule.ts';
+import { todoTitle, type TodoAction } from './todoTypes.ts';
 
 // One name and one set of agreed facts per action, wherever it appears.
 export type AgreedDetail = readonly [label: string, value: string];
@@ -29,6 +32,20 @@ export function taskLines(task: string): TaskLine[] {
 
 export function activityTitle({ agreed_activity }: Pick<ActivitySettings, 'agreed_activity'>) {
   return present(agreed_activity) ?? 'Do an enjoyable or meaningful activity';
+}
+
+/** The icon and row each type of action uses. */
+export const actionKinds = {
+  record_mood: 'mood', do_enjoyable_or_meaningful_activity: 'activity', practise_relaxation_breathing: 'practice', todo: 'todo',
+} as const;
+
+export function actionTitle(action: RatingAction | ActivityAction | PracticeAction | TodoAction) {
+  switch (action.type) {
+    case 'record_mood': return 'Record mood';
+    case 'practise_relaxation_breathing': return practiceTitle(action.settings);
+    case 'todo': return todoTitle(action.title, action.settings.exact_task);
+    default: return activityTitle(action.settings);
+  }
 }
 
 /** The agreed rhythm on one line, for a row under the action's name. */

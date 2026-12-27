@@ -194,6 +194,12 @@ export function scheduleSummary(schedule: ActionSchedule) {
   return [when, schedule.time && formatClockTime(schedule.time), rhythm, alert].filter(Boolean).join(' · ') || 'No schedule';
 }
 
+/** For a row that is open now. A timed repeat needs only its time: its first date and other days are in the plan. */
+export function plannedNow(schedule: ActionSchedule) {
+  const timedRepeat = schedule.repeat && schedule.time;
+  return scheduleSummary({ ...schedule, alert: 'off', ...timedRepeat ? { date: null, repeat: null } : null });
+}
+
 /** When an action happens, without its reminder. Null until it has a date. */
 export function plannedFor(schedule: ActionSchedule | undefined) {
   return schedule?.date ? scheduleSummary({ ...schedule, alert: 'off' }) : null;

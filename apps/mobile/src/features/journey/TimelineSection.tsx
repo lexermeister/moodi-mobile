@@ -4,8 +4,6 @@ import { ActionIcon } from '@/ui/ActionIcon';
 import { theme } from '@/ui/theme';
 import { useSimulated } from '../demo/demoCycle';
 import { outcomeLabels } from '../actions/activityFlowDomain';
-import { entryTimeLabel } from '../actions/moodEntryPresentation';
-import { todoDueDateLabel } from '../actions/todoDates';
 import { todoOutcomeLabels, todoTitle } from '../actions/todoTypes';
 import { hasRecordedThought, type JourneyActionEntry } from './completedActionTimeline';
 import { actionTimeLabel, journalPreview } from './sessionPresentation';
@@ -35,14 +33,13 @@ export function TimelineSection({ entries, earlierPeriod, last, onSelect, practi
       <Text style={styles.toggleText}>Earlier activity</Text>
     </Pressable> : null}
     {!earlierPeriod || expanded ? entries.map((item, index) =>
-      <ActionRow key={item.id} item={item} previous={entries[index - 1]} onSelect={onSelect} practiceTitle={practiceTitle}
+      <ActionRow key={item.id} item={item} onSelect={onSelect} practiceTitle={practiceTitle}
         past={!!earlierPeriod} last={last && index === entries.length - 1} />) : null}
   </>;
 }
 
-function ActionRow({ item, previous, onSelect, practiceTitle, past, last }: {
+function ActionRow({ item, onSelect, practiceTitle, past, last }: {
   item: JourneyActionEntry;
-  previous?: JourneyActionEntry;
   onSelect: TimelineSectionProps['onSelect'];
   practiceTitle: TimelineSectionProps['practiceTitle'];
   past: boolean;
@@ -52,30 +49,29 @@ function ActionRow({ item, previous, onSelect, practiceTitle, past, last }: {
     item.kind === 'activity' ? item.attempt.selection.label : todoTitle(item.action.title, item.action.settings.exact_task);
   const result = item.kind === 'activity' || item.kind === 'practice' ? item.attempt.outcome : null;
   const todo = item.kind === 'todo' ? item.reports?.at(-1) : undefined;
-  const todoDate = item.kind === 'todo' ? todo?.relevant_date ?? item.occurrenceDate : undefined;
-  const outcome = item.kind === 'todo' ? todoOutcomeLabels[todo?.outcome ?? 'completed'] : result && outcomeLabels[result];
-  const dateLabel = todoDate ? todoDueDateLabel(todoDate) : actionTimeLabel(item, previous);
+  const outcome = todo && todo.outcome !== 'completed' ? todoOutcomeLabels[todo.outcome]
+    : result && result !== 'completed' ? outcomeLabels[result] : null;
+  const dateLabel = actionTimeLabel(item);
   const preview = journalPreview(item, title);
-  const simulated = useSimulated()(item.kind === 'mood' ? item.entry.id : item.kind === 'practice' ? item.attempt.id : todo?.id);
-  const label = item.kind === 'note' ? `${title}, ${actionTimeLabel(item)}${item.note.for_session ? ', to bring up next session' : ''}` : item.kind === 'mood'
-    ? `${title}, ${item.entry.values.mood_value} out of 10, ${entryTimeLabel(item.entry)}${hasRecordedThought(item) ? ', saved note' : ''}`
-    : `${item.kind === 'todo' ? 'To-do, ' : ''}${title}, ${outcome ? outcome + ', ' : ''}${todoDate ? dateLabel : new Date(item.occurredAt).toLocaleString()}`;
+  const simulated = useSimulated()(item.kind === 'mood' ? item.entry.id
+    : item.kind === 'practice' || item.kind === 'activity' ? item.attempt.id : todo?.id);
+  const forSession = item.kind === 'note' && item.note.for_session;
+  const score = item.kind === 'mood' ? item.entry.values.mood_value : null;
+  const label = [item.kind === 'todo' ? `To-do, ${title}` : title, score !== null && `${score} out of 10`,
+    outcome, dateLabel, forSession && 'to bring up next session', hasRecordedThought(item) && 'saved note',
+    simulated && 'simulated', preview].filter(Boolean).join(', ');
 
-  return <Pressable accessibilityRole="button" accessibilityLabel={[label, simulated && 'simulated', preview].filter(Boolean).join(', ')}
+  return <Pressable accessibilityRole="button" accessibilityLabel={label}
     accessibilityHint="Opens the full entry"
     onPress={() => onSelect(item)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
     <TimelineMarker past={past} last={last}><ActionIcon kind={item.kind} round /></TimelineMarker>
     <View style={styles.copy}>
-      <View style={styles.header}>
-        <View style={styles.heading}>
-          <Text style={styles.name}>{title}</Text>
-          {item.kind === 'mood' ? <Text style={styles.score}>{item.entry.values.mood_value}<Text style={styles.outOf}>/10</Text></Text> : null}
-        </View>
-        <Text style={styles.date}>{dateLabel}{item.kind === 'note' && item.note.for_session ? ' · Next session' : ''}
-          {outcome && (item.kind === 'todo' || result !== 'completed') ? ` · ${outcome}` : ''}
-          {simulated ? ' · Simulated' : ''}
-        </Text>
+      <View style={styles.heading}>
+        <Text style={styles.name}>{title}</Text>
+        {score !== null ? <Text style={styles.score}>{score}<Text style={styles.outOf}>/10</Text></Text> : null}
+        {outcome ? <Text style={styles.outcome}>{outcome}</Text> : null}
       </View>
+      <Text style={styles.date}>{dateLabel}{forSession ? ' · Next session' : ''}</Text>
       {preview ? <Text numberOfLines={1} ellipsizeMode="tail" style={styles.preview}>{preview}</Text> : null}
     </View>
     <Text aria-hidden style={styles.detailArrow}>›</Text>
@@ -86,12 +82,11 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact, minHeight: 64 },
   pressed: { opacity: 0.6 },
   copy: { flex: 1, minWidth: 0, gap: theme.spacing.tiny, paddingVertical: theme.spacing.small },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    flexWrap: 'wrap', columnGap: 12, rowGap: 1 },
-  heading: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 6, maxWidth: '100%' },
+  heading: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: theme.spacing.small },
   name: { flexShrink: 1, color: theme.colors.ink, ...theme.type.label },
   date: { ...theme.type.caption, color: theme.colors.muted },
   score: { color: theme.colors.muted, ...theme.type.label },
+  outcome: { ...theme.type.caption, color: theme.colors.muted, flexShrink: 1 },
   outOf: { fontSize: 14, fontWeight: '500' },
   preview: { ...theme.type.secondary, color: theme.colors.muted },
   detailArrow: { fontSize: 20, lineHeight: 22, color: theme.colors.muted, marginRight: theme.spacing.tiny },

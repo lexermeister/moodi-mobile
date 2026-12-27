@@ -6,7 +6,6 @@ import { Button, Page, typography } from '@/ui/components';
 import { ActionIcon } from '@/ui/ActionIcon';
 import { theme } from '@/ui/theme';
 import { getReminderPreferences, listActionReminderTargets, listRatingActions, setReminderPreference } from '../actions/actionsApi';
-import { MoodScheduleScreen } from '../actions/MoodScheduleScreen';
 import { isMoodActionEditable } from '../actions/moodSchedule';
 import { scheduleSummary } from '../actions/actionSchedule';
 import { formatActionCadence } from '../actions/scheduleFormatting';
@@ -144,7 +143,7 @@ export function ReminderSettingsScreen() {
             }) : null}
             {preferences?.check_ins === false ? <Button label="Resume check-in reminders" secondary
               disabled={pending !== undefined} onPress={() => void update('check_ins', true)} /> : null}
-            <MoodScheduleScreen key={activeMood.id} actionId={activeMood.id} embedded onSummaryChange={setSummary} />
+            <SavedActionSchedule key={activeMood.id} id={activeMood.id} onSummaryChange={setSummary} />
           </> : <Text style={typography.secondary}>Confirm a Record mood action to set a schedule.</Text>}
       </ScheduleRow>
       <View style={styles.divider}>

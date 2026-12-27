@@ -14,7 +14,7 @@ import { formatClockTime } from './scheduleFormatting';
 import { WEEKDAYS } from './moodSetup';
 
 export function SavedActionSchedule({ id, visible = true, categoryEnabled, onSummaryChange }: {
-  id: string; visible?: boolean; categoryEnabled?: boolean; onSummaryChange?: (summary: string) => void;
+  id: string; visible?: boolean; categoryEnabled?: boolean; onSummaryChange?: (summary: string, settings: ActionScheduleSettings) => void;
 }) {
   const [settings, setSettings] = useState<ActionScheduleSettings>();
   const [draft, setDraft] = useState<ActionSchedule>();
@@ -38,7 +38,7 @@ export function SavedActionSchedule({ id, visible = true, categoryEnabled, onSum
       setSettings(result);
       setDraft(schedule);
       setError('');
-      summaryChange.current?.(scheduleSummary(schedule));
+      summaryChange.current?.(scheduleSummary(schedule), result);
     }).catch(cause => {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not load the schedule.');
     });
@@ -58,7 +58,7 @@ export function SavedActionSchedule({ id, visible = true, categoryEnabled, onSum
       setSettings(result);
       setDraft(next);
       setSaved(true);
-      summaryChange.current?.(scheduleSummary(next));
+      summaryChange.current?.(scheduleSummary(next), result);
     } catch (cause) {
       if (identity === getActionResetVersion() && focused.current) {
         setError(cause instanceof Error ? cause.message : 'Could not save the schedule.');

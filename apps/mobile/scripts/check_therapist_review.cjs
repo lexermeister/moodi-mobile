@@ -327,7 +327,7 @@ async function checkShortLink(browser, patient) {
   await assertUnavailable(reviewer);
   await snapshotWidths(patient, 'revoked', sessionHeader(patient));
   await patient.goto(origin + '/journey');
-  await button(patient, /^Last session, .*Review link revoked, 2 active actions$/).waitFor();
+  await button(patient, /^Last session, .*Review link revoked, 2 commitments$/).waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS real short-lived link expiry and pending-link revocation');
 }
@@ -578,7 +578,7 @@ async function run(browser) {
   assert.equal(await share.count(), 0);
   await snapshotWidths(patient, 'rejected', sessionHeader(patient));
   await patient.goto(origin + '/journey');
-  await button(patient, /^Last session, .*Therapist rejected, 2 active actions$/).waitFor();
+  await button(patient, /^Last session, .*Therapist rejected, 2 commitments$/).waitFor();
   await patient.goto(patientUrl);
   await patient.evaluate(() => sessionStorage.setItem('test-native-share', '1'));
   await patient.reload();
@@ -594,7 +594,7 @@ async function run(browser) {
   await stage(patient, 'New review needed').waitFor();
   await snapshotWidths(patient, 'revised', sessionHeader(patient));
   await patient.goto(origin + '/journey');
-  await button(patient, /^Last session, .*New review needed, 2 active actions$/).waitFor();
+  await button(patient, /^Last session, .*New review needed, 2 commitments$/).waitFor();
   await patient.goto(patientUrl);
   await reviewer.reload();
   await assertUnavailable(reviewer);
@@ -642,7 +642,7 @@ async function run(browser) {
   await stage(patient, 'Therapist approved').waitFor();
 
   step = 'Revoke a completed link and preserve the saved decision';
-  await button(patient, 'Session options').click();
+  assert.equal(await button(patient, 'Session options').count(), 0);
   await button(patient, 'Manage review link').click();
   await options.click();
   await confirmLinkChange(patient, revoke);
@@ -670,7 +670,7 @@ async function run(browser) {
     if (pathname === '/api/actions') assert.equal(new URL(request.url()).searchParams.has('recording_id'), false);
   });
   await patient.goto(origin + '/journey');
-  const last = button(patient, /^Last session, .*Therapist approved, 2 active actions$/);
+  const last = button(patient, /^Last session, .*Therapist approved, 2 commitments$/);
   await last.waitFor();
   await button(patient, /^Past session, .*Actions ready$/).waitFor();
   await button(patient, /^Past session, .*Saved$/).waitFor();
