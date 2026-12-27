@@ -110,10 +110,8 @@ const flows = {
     await app.say('Actually, I still feel low');
     await app.chat().getByText('Thanks for telling me.', { exact: true }).waitFor();
     assert.deepEqual(await app.replies(), []);
-    await app.say('Please log my mood');
-    await page.getByText(/rate your mood/).waitFor();
-    assert.equal((await entries()).length, 0);
-    await app.say('Four out of ten');
+    // Giving an explicit score still takes the quick conversational path.
+    await app.say('Please log my mood as 4 out of 10 today');
     await app.draft('Mood check-in').getByText('4/10', { exact: true }).waitFor();
     assert.equal((await entries()).length, 0, 'A rating is not a yes to saving');
     const sent = app.posts.length;
@@ -227,11 +225,9 @@ const flows = {
     await app.say('I’ve felt pretty low today.');
     await button('Log mood').waitFor();
     const asked = app.posts.length;
-    await button('Log mood').dblclick();
-    await said(/rate your mood/).waitFor();
+    await button('Not now').dblclick();
+    await said(/leave it unlogged/).waitFor();
     assert.equal(app.posts.length, asked + 1);
-    await app.say('I’d rather not give a number');
-    await said(/^That’s okay\. .* I haven’t logged one\.$/).waitFor();
     assert.deepEqual(await app.replies(), []);
     await app.say('I just wanted to tell someone I got through the team meeting.');
     await said('I’m glad you told me.').waitFor();

@@ -291,6 +291,59 @@ const todoFlow = (name, size) => async browser => {
 };
 
 const flows = {
+  async handoff(browser) {
+    const app = await open(browser, 'chat-mood-handoff', { seed: { actions: ['mood_full'] } });
+    const { page, button } = app;
+    const { moods, count } = records(app);
+    const words = 'I don’t feel good today';
+    await app.launch();
+    // First open and dismiss the suggested check-in, just like Mason did.
+    await suggestion(app, 'Record my mood').click();
+    await mood(app).waitFor();
+    await tap(app, 'Not now');
+    assert.ok((await moods()).every(entry => entry.status !== 'confirmed'));
+    await app.say(words);
+    await button('Log mood').waitFor();
+    await tap(app, 'Log mood');
+    await mood(app).waitFor();
+    await app.chat().getByText('Already shared: ' + words).waitFor();
+    assert.equal(await app.chat().getByText(/^Let’s check in\./).count(), 0, 'The guide replaces its transition');
+    assert.equal(await mood(app).getAttribute('aria-valuetext'), 'Not rated');
+    assert.equal(await button('Continue').isDisabled(), true);
+    const [initial] = await moods();
+    assert.equal(initial.values.context, words);
+    assert.equal(initial.status, 'draft');
+    await app.shot('1-handoff');
+    // Put the check-in away and resume it. One daily draft, no duplicate.
+    await tap(app, 'Finish later');
+    await app.chat().getByText('Okay. I’ve kept your draft for later.').waitFor();
+    await app.say('Log my mood');
+    await mood(app).waitFor();
+    assert.deepEqual((await moods()).map(entry => entry.id), [initial.id]);
+    await rate(page, 'Whole-day mood', 3);
+    await tap(app, 'Continue');
+    await rate(page, 'Energy', 2);
+    await tap(app, 'Continue');
+    await app.chat().getByText(question).waitFor();
+    await app.say('Work was long, but a friend called.');
+    await app.chat().getByText('How did it feel when you came back inside?').waitFor();
+    await tap(app, 'Skip');
+    await button('Save').waitFor();
+    await app.draft('Mood check-in').getByText('3/10').waitFor();
+    assert.deepEqual((await moods()).map(entry => entry.status), ['draft']);
+    assert.equal(await receipt(app).count(), 0);
+    await app.shot('2-review');
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    const [saved, ...others] = await moods();
+    assert.deepEqual([saved.id, saved.status, saved.values.mood_value, saved.values.energy_value, others.length],
+      [initial.id, 'confirmed', 3, 2, 0]);
+    assert.equal(saved.values.context, words);
+    assert.deepEqual(saved.values.reflection_answers.map(item => item.answer), ['Work was long, but a friend called.']);
+    assert.equal(count(/\/confirm$/), 1);
+    await app.shot('3-saved');
+    return app;
+  },
   mood320: moodFlow('320', small), mood390: moodFlow('390', {}), moodDesktop: moodFlow('desktop', desktop),
   breathing320: practiceFlow('320', small), breathing390: practiceFlow('390', {}), breathingDesktop: practiceFlow('desktop', desktop),
   todo320: todoFlow('320', small), todo390: todoFlow('390', {}), todoDesktop: todoFlow('desktop', desktop),
