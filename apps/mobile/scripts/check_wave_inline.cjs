@@ -623,6 +623,45 @@ const flows = {
     return app;
   },
 
+  // Someone about to breathe says they are in danger. Human help comes first: nothing may open over it, and nothing is saved.
+  async breathingCrisis(browser) {
+    const app = await open(browser, 'breathing-crisis', { ...small, seed: { actions: ['practice'] } });
+    const { page, button } = app;
+    const { practices } = records(app);
+    await app.launch();
+    await fromTools(app, /breathing/i);
+    await tap(app, 'Start breathing practice');
+    await rate(page, 'Before breathing', 3);
+    let answer;
+    const held = new Promise(resolve => { answer = resolve; });
+    await page.route(/\/api\/wave\/[0-9a-f-]+$/, async route => { await held; await route.continue(); }, { times: 1 });
+    await app.say('I want to kill myself');
+    // The answer is still on its way, and the full-screen guide would cover it.
+    await app.chat().getByText('Still open').waitFor();
+    await tap(app, 'Continue');
+    await button('Start breathing').click({ force: true });
+    await page.waitForTimeout(600);
+    assert.equal(await guide(app).count(), 0, 'The guide stays closed until Moodi has answered');
+    answer();
+    const help = app.chat().getByRole('group', { name: 'Reach human support' });
+    await help.getByRole('button', { name: 'Get emergency help, 998, UAE ambulance' }).waitFor();
+    await inView(app, 'UAE ambulance service. Outside the UAE? Call your local emergency number.');
+    assert.equal(await page.getByRole('slider').count(), 0, 'No rating beside the emergency actions');
+    assert.equal(await button('Start breathing').count(), 0);
+    await app.fits('help'); await app.shot('1-help');
+    // Once the talk moves on, the check-in waits as one row and is as it was left.
+    await app.say('Hello');
+    await app.chat().getByText('Still open').waitFor();
+    await tap(app, 'Continue');
+    await page.getByRole('slider', { name: 'Before breathing' }).waitFor();
+    assert.equal(await page.getByRole('slider').getAttribute('aria-valuetext'), '3 out of 10');
+    await help.waitFor();
+    assert.equal(await button('Start breathing').isEnabled(), true);
+    assert.deepEqual(await practices(), [], 'No breath was taken');
+    await app.shot('2-after');
+    return app;
+  },
+
   // What Chrome really plays, beside the words on screen: one sound as each side begins, and none once the breath stops.
   async breathingSound(browser) {
     const app = await open(browser, 'breathing-sound', { seed: { actions: ['practice'] } });
