@@ -1034,8 +1034,13 @@ const flows = {
     // A rated check-in is not thrown away by starting over. Put away, it no longer stands in the way.
     const restart = async () => {
       await tap(second, 'Minimize Moodi');
+      const menu = second.button(/^Demo controls/);
+      const panel = second.page.getByRole('complementary', { name: 'Demo controls' });
+      const hasMenu = await menu.isVisible();
+      if (hasMenu && !await panel.isVisible()) await menu.click();
       const asked = second.page.waitForEvent('dialog');
-      const click = second.button('Restart demo').click();
+      const click = (hasMenu ? panel.getByRole('button', { name: 'Start over', exact: true })
+        : second.button('Restart demo')).click();
       const dialog = await asked;
       const words = dialog.message();
       await dialog.accept();

@@ -71,6 +71,7 @@ async function open(browser, name, { width = 1280, height = 900, ...options } = 
   await toggle.or(button('Try the demo')).first().waitFor();
   if (await button('Try the demo').isVisible()) await button('Try the demo').click();
   await toggle.waitFor();
+  assert.equal(await button('Restart demo').count(), 0, 'One entry point for reset when Demo controls are available');
   const app = {
     page, context, errors, calls, button, text, panel, toggle,
     banner: page.locator('.moodi-reminder-region .moodi-reminder-banner'),
@@ -804,6 +805,7 @@ const flows = {
     assert.equal(await app.panel.count(), 0, 'Nothing covers the app until it is asked for');
     await app.fits('closed');
     await app.controls();
+    await control('Start over').waitFor();
     await app.fits('open'); await app.shot('controls');
     await page.keyboard.press('Escape');
     await app.panel.waitFor({ state: 'detached' });
