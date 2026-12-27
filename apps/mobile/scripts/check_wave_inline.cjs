@@ -147,7 +147,7 @@ const practiceFlow = (name, size) => async browser => {
   await tap(app, 'Pause');
   await tap(app, 'Finish here');
   await page.getByRole('dialog', { name: 'Breathe with Moodi' }).waitFor({ state: 'detached' });
-  await app.chat().getByText('You did about half a minute. How was it?').waitFor();
+  const [, asked] = (await app.chat().getByText(/^You did \d+ sec\. How was it\?$/).textContent()).match(/(\d+)/);
   await button('Outcome, Stopped early. Change').waitFor();
   assert.ok((await practices()).every(item => item.status === 'draft'), 'The guide logs nothing by itself');
   await atEnd(app); await app.fits('result'); await app.shot('3-result');
@@ -158,15 +158,22 @@ const practiceFlow = (name, size) => async browser => {
   await page.getByRole('textbox', { name: 'Add a note (optional)' }).fill('Calmer after a few rounds.');
   await button('Save').dblclick();
   await receipt(app).waitFor();
-  assert.match(await receipt(app).getAttribute('aria-label'), /^Box breathing\. Partly completed · 0\.5 min · Today\. View$/);
   const [saved, ...others] = await practices();
   assert.deepEqual([saved.status, saved.outcome, saved.actual_minutes, saved.notes, others.length],
     ['confirmed', 'partly_completed', 0.5, 'Calmer after a few rounds.', 0]);
   assert.ok(saved.timer_used && saved.timer_elapsed_seconds >= 2 && saved.timer_elapsed_seconds < 20, `Measured ${saved.timer_elapsed_seconds}s`);
+  // Every place gives the timer's own time, once. The stored half a minute is only its rounding.
+  assert.equal(Number(asked), saved.timer_elapsed_seconds);
+  const result = `Partly completed · ${saved.timer_elapsed_seconds} sec`;
+  assert.equal(await receipt(app).getAttribute('aria-label'), `Box breathing. ${result} · Today. View`);
   await closed(app, 'Hello');
   await app.fits('receipt'); await app.shot('4-receipt');
   await receipt(app).click();
   await page.getByRole('heading', { name: 'Journey' }).waitFor();
+  await page.getByText(result, { exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'What you noticed' }).waitFor();
+  assert.equal(await page.getByText(/0\.5 min|^Timer/).count(), 0, 'Said once');
+  await app.shot('5-journey');
   return app;
 };
 
@@ -224,6 +231,10 @@ const tensionFlow = (name, size) => async browser => {
   await tap(guided, 'Continue');
   await guided.page.getByRole('textbox', { name: 'Anything you noticed?' }).fill('Slower by the end.');
   await tap(guided, 'Review outcome');
+  await guided.text('Completed · 2 min').waitFor();
+  await guided.page.getByLabel('Tension before, 0 out of 10, recalled afterward', { exact: true }).waitFor();
+  await guided.page.getByLabel('Tension after, 3 out of 10', { exact: true }).waitFor();
+  await guided.shot('2-review');
   await tap(guided, 'Save outcome');
   await guided.page.waitForFunction(() => !document.querySelector('[aria-label="Save outcome"]'));
   const [home] = await records(guided).practices();
@@ -232,8 +243,9 @@ const tensionFlow = (name, size) => async browser => {
   // The receipt's entry in Journey shows exactly what was stored.
   await receipt(app).click();
   await page.getByRole('heading', { name: 'Journey' }).waitFor();
-  await page.getByLabel('Tension before, 0 out of 10').waitFor();
-  await page.getByLabel('Tension after, 3 out of 10').waitFor();
+  await page.getByLabel('Tension before, 0 out of 10, recalled afterward', { exact: true }).waitFor();
+  await page.getByLabel('Tension after, 3 out of 10', { exact: true }).waitFor();
+  await page.getByText('Completed · 2 min', { exact: true }).waitFor();
   await page.waitForTimeout(400);
   await app.shot('3-journey');
   return app;
@@ -319,8 +331,11 @@ const flows = {
     assert.deepEqual(await stored(), [['confirmed', 'completed', null, null]]);
     await receipt(app).click();
     await page.getByRole('heading', { name: 'Journey' }).waitFor();
-    await page.getByLabel('Tension before, not rated').waitFor();
-    await page.getByLabel('Tension after, not rated').waitFor();
+    await page.getByLabel('Tension before, not rated', { exact: true }).waitFor();
+    await page.getByLabel('Tension after, not rated', { exact: true }).waitFor();
+    // The person's own “Completed” is still in the chat behind it.
+    await page.getByText('Completed', { exact: true }).last().waitFor();
+    assert.equal(await page.getByText(/^(Recalled|Timer.*|What you noticed)$/).count(), 0, 'Nothing is said about what was not given');
     return app;
   },
 
@@ -343,6 +358,7 @@ const flows = {
     assert.deepEqual([saved.outcome, saved.actual_minutes], ['completed', 2]);
     assert.deepEqual([saved.tension_before, saved.tension_after], [null, null], 'Unrated stays unrated');
     assert.ok(Math.abs(saved.timer_elapsed_seconds - 128) <= 2, `Measured ${saved.timer_elapsed_seconds}s`);
+    assert.match(await receipt(app).getAttribute('aria-label'), /^Box breathing\. Completed · 2 min (0[6-9]|10) sec · Today\. View$/);
     await app.shot('receipt');
     return app;
   },
