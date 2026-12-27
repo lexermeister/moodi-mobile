@@ -250,7 +250,8 @@ async function openLaterMood(app) {
   await row.click();
   await button('Edit schedule').click();
   await button('Start date').waitFor();
-  assert.equal(await page.getByText(/^Next:/).count(), 0, 'A schedule editor does not display a stale next occurrence');
+  // The wide demo panel intentionally has its own live “Next: Mood check-in” reminder.
+  assert.equal(await page.getByText(/^Next: (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),/).count(), 0, 'A schedule editor does not display a stale next occurrence');
   await button('Back').click();
   await row.waitFor();
   assert.deepEqual(app.calls.slice(calls), [], 'Looking at the plan saves nothing');
@@ -369,7 +370,7 @@ const flows = {
     await page.getByLabel('Scheduled time', { exact: true }).fill('20:00');
     await button('Save schedule').click();
     await page.getByText('Schedule saved.', { exact: true }).waitFor();
-    assert.equal(await page.getByText(/^Next:/).count(), 0);
+    assert.equal(await page.getByText(/^Next: (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),/).count(), 0);
     assert.equal(await button('Save schedule').isDisabled(), true);
     const stored = (await app.api('/actions?include_todos=true')).actions.find(action => action.type === 'record_mood');
     assert.equal(stored.schedule.date, today);
