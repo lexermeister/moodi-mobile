@@ -32,7 +32,7 @@ export function WaveMessages({ conversation, reduceMotion, hidden, tool, ...hand
   /** The check-in open in the chat, shown at the message that holds its place. */
   tool: ReactNode;
 }) {
-  const { messages, busy, archived } = conversation;
+  const { messages, busy } = conversation;
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
   const following = useRef(true);
   const offset = useRef(0);
@@ -93,9 +93,6 @@ export function WaveMessages({ conversation, reduceMotion, hidden, tool, ...hand
     <ScrollView ref={list} role="log" accessibilityLabel="Chat with Moodi" scrollsToTop={false} style={styles.list} contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" scrollEventThrottle={32} onScroll={onScroll}
       onContentSizeChange={() => { keepPlace(); if (!following.current) setBehind(true); }} onLayout={keepPlace}>
-      {messages.length === 0 && archived ? <MoodiLine>
-        <Text style={turnStyles.text}>I archived our last chat. What’s on your mind now?</Text>
-      </MoodiLine> : null}
       {messages.map(message => <FadeIn key={message.id} still={reduceMotion || message.seen || shownAtOpen.has(message.id)}>
         {message.tool ? <FollowEnd value={followEnd}>{tool}</FollowEnd>
           : message.role === 'user' ? <PersonLine>{message.text}</PersonLine>

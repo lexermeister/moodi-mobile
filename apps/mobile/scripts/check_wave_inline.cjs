@@ -481,6 +481,26 @@ const flows = {
     return app;
   },
 
+  // Unlike a finished conversation, an unfinished inline action remains on screen through an idle period.
+  async archiveActiveTool(browser) {
+    const app = await open(browser, 'archive-active-tool', { seed: { actions: ['mood_full'] }, clock: true });
+    const { page, button } = app;
+    const { moods } = records(app);
+    await hello(app);
+    await fromTools(app, /^Record my mood|^Record mood/);
+    await mood(app).waitFor();
+    await rate(page, 'Whole-day mood', 6);
+    await page.clock.fastForward('05:01');
+    await mood(app).waitFor();
+    assert.equal(await mood(app).getAttribute('aria-valuetext'), '6 out of 10');
+    assert.equal(await button('Continue').isEnabled(), true);
+    assert.equal(await page.getByRole('group', { name: 'Suggestions' }).count(), 0);
+    assert.equal(await page.getByText(/I archived our last chat/).count(), 0);
+    assert.equal((await moods()).filter(entry => entry.status === 'confirmed').length, 0);
+    await app.shot('retained');
+    return app;
+  },
+
   // Leaving is one tap. Untouched it leaves nothing to finish, and a started one is the same draft on another day's visit.
   async leaveAndReturn(browser) {
     const app = await open(browser, 'leave-and-return', { seed: { actions: ['mood_full', 'practice'] } });
