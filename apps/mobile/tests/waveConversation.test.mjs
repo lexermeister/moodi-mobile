@@ -351,8 +351,8 @@ test('mood handoff keeps meaningful explanations about another draft', async t =
 });
 
 test('a structured crisis reply keeps the plain message and human-help metadata', async t => {
-  const support = { kind: 'urgent_self_harm', acknowledgment: 'I’m glad you told me.' };
-  const message = 'I’m glad you told me. Call emergency services now. In the UAE call 998.';
+  const support = { kind: 'urgent_self_harm', acknowledgment: 'I’m sorry you’re going through this.' };
+  const message = 'I’m sorry you’re going through this. Call emergency services now. In the UAE call 998.';
   const { chat } = setup(json(reply(message, { support })));
   t.after(chat.dispose);
   await chat.send({ message: 'I want to kill myself.' });

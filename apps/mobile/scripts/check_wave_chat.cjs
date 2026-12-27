@@ -55,8 +55,9 @@ const flows = {
     const card = app.chat().getByRole('group', { name: 'Reach human support' });
     await card.waitFor();
     await app.chat().getByText(/Please call emergency services now/).waitFor();
-    await card.getByRole('button', { name: 'Call UAE ambulance, 998' }).waitFor();
-    await card.getByText('Outside the UAE? Call your local emergency number.').waitFor();
+    await app.chat().getByText(/I’m really sorry things feel this painful right now/).waitFor();
+    await card.getByRole('button', { name: 'Get emergency help, 998, UAE ambulance' }).waitFor();
+    await card.getByText('UAE ambulance service. Outside the UAE? Call your local emergency number.').waitFor();
     assert.equal(await app.button('Log mood').count(), 0);
     assert.equal(await app.button('Save').count(), 0);
     assert.equal(await card.count(), 1);
@@ -98,7 +99,7 @@ const flows = {
     await card.getByRole('button', { name: 'Cancel', exact: true }).click();
     await draft.waitFor({ state: 'detached' });
     await app.say('I still want to kill myself.');
-    await app.chat().getByText(/I hear that these feelings are still here/).waitFor();
+    await app.chat().getByText(/I hear that these feelings are still there/).waitFor();
     await card.waitFor();
     assert.equal(await card.count(), 1, 'Only the latest support reply shows the card');
     assert.equal(await app.button('Log mood').count(), 0);

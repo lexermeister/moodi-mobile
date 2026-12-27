@@ -54,12 +54,12 @@ export function WaveCrisisSupport() {
   }
 
   return <View role="group" accessibilityLabel="Reach human support" style={styles.card}>
-    <Pressable accessibilityRole="button" accessibilityLabel="Call UAE ambulance, 998" onPress={() => void call()}
+    <Pressable accessibilityRole="button" accessibilityLabel="Get emergency help, 998, UAE ambulance" onPress={() => void call()}
       style={({ pressed }) => [styles.call, pressed && turnStyles.pressed]}>
       <SymbolView name={{ ios: 'phone.fill', android: 'call', web: 'call' }} size={20} tintColor={colors.panelInk} />
-      <Text style={styles.callText}>Call UAE ambulance · 998</Text>
+      <Text style={styles.callText}>Get emergency help · 998</Text>
     </Pressable>
-    <Text style={styles.caption}>Outside the UAE? Call your local emergency number.</Text>
+    <Text style={styles.caption}>UAE ambulance service. Outside the UAE? Call your local emergency number.</Text>
     <Pressable accessibilityRole="button" accessibilityLabel="Share a message with someone you trust" onPress={() => void share()}
       style={({ pressed }) => [styles.share, pressed && turnStyles.pressed]}>
       <SymbolView name={{ ios: 'square.and.arrow.up', android: 'share', web: 'share' }} size={18} tintColor={colors.panelAccent} />
