@@ -67,6 +67,15 @@ export function localMoodDate(timeZone: string, now = appNow()) {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
+export function moodRatingQuestion(prompt: string | null | undefined, day: string, timeZone: string,
+  todayFallback: string, now = appNow()) {
+  const isToday = day === localMoodDate(timeZone, now);
+  if (!prompt) return isToday ? todayFallback : 'How did you feel that day?';
+  const question = formatMoodOpening(prompt, timeZone, now);
+  // A saved present-tense question can be reopened after its day has passed.
+  return isToday ? question : question.replace(/^How (?:do you feel|are you feeling)\b/i, 'How did you feel');
+}
+
 // Date labels can change with the viewing date without regenerating saved AI prose.
 export function formatMoodOpening(text: string, timeZone: string, now = appNow()) {
   const today = localMoodDate(timeZone, now);

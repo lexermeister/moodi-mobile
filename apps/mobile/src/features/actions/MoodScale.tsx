@@ -37,18 +37,22 @@ type Props = {
   prominent?: boolean;
   allowDirectEntry?: boolean;
   compactAnchors?: boolean;
+  presentation?: 'default' | 'endpoints' | 'compact';
   description?: string | null;
   appearance?: keyof typeof palettes;
 };
 
 export function MoodScale({
   label, value, onChange, disabled = false, low = 'Low', high = 'High',
-  prominent = false, allowDirectEntry = false, compactAnchors = false, description, appearance = 'dark',
+  prominent = false, allowDirectEntry = false, compactAnchors = false, presentation = 'default',
+  description, appearance = 'dark',
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [typed, setTyped] = useState('');
   const [inputError, setInputError] = useState(false);
   const palette = palettes[appearance];
+  const compact = presentation === 'compact';
+  const inlineAnchors = compactAnchors || presentation === 'endpoints';
   const progress = value === null ? 0 : (value - SCORE_MIN) / (SCORE_MAX - SCORE_MIN) * 100;
   const rangeHint = `${SCORE_MIN} is ${low}. ${SCORE_MAX} is ${high}.`;
 
@@ -67,24 +71,26 @@ export function MoodScale({
     <View style={[
       styles.card,
       prominent && styles.prominent,
+      compact && styles.compactCard,
       { backgroundColor: prominent ? palette.highlight : palette.surface, borderColor: palette.border },
     ]}>
-      <View style={[styles.heading, compactAnchors && styles.compactHeading]} aria-hidden>
+      <View style={[styles.heading, compactAnchors && styles.shortHeading, compact && styles.compactHeading]} aria-hidden>
         <View style={styles.headingCopy}>
           <Text style={[styles.label, { color: palette.text }]}>{label}</Text>
         </View>
         {value === null ? <Text style={[styles.caption, { color: palette.muted }]}>Not rated</Text> : <View style={styles.readout}>
-          <Text style={[styles.score, prominent && styles.prominentScore, compactAnchors && styles.compactScore, { color: palette.accent }]}>{value}</Text>
+          <Text style={[styles.score, prominent && styles.prominentScore, compactAnchors && styles.shortScore,
+            compact && styles.compactScore, { color: palette.accent }]}>{value}</Text>
           <Text style={[styles.outOf, { color: palette.muted }]}>/ {SCORE_MAX}</Text>
         </View>}
       </View>
       {description ? <Text style={[styles.description, { color: palette.muted }]}>{description}</Text> : null}
 
-      <View style={[styles.control, disabled && styles.disabled]}>
+      <View style={[styles.control, compact && styles.compactControl, disabled && styles.disabled]}>
         <View pointerEvents="none" aria-hidden style={styles.trackLayout}>
           <View style={[styles.rail, { backgroundColor: palette.rail }]} />
           {progress > 0 ? <View style={[styles.fill, { width: `${progress}%`, backgroundColor: palette.accent }]} /> : null}
-          {ticks.map(tick => (
+          {presentation === 'default' && ticks.map(tick => (
             <View key={tick} style={[
               styles.tick, { left: `${tick}%`, backgroundColor: progress > 0 && tick <= progress ? palette.onAccent : palette.muted },
             ]} />
@@ -98,7 +104,7 @@ export function MoodScale({
         <MoodScaleInput label={label} hint={rangeHint} disabled={disabled} value={value} onChange={onChange} trackInset={trackInset} />
       </View>
 
-      {compactAnchors ? <View style={styles.anchors} aria-hidden>
+      {compact ? null : inlineAnchors ? <View style={styles.anchors} aria-hidden>
         <Text style={[styles.caption, styles.endpoint, { color: palette.muted }]}>{SCORE_MIN} · {low}</Text>
         <Text style={[styles.caption, styles.endpoint, styles.rightText, { color: palette.muted }]}>{SCORE_MAX} · {high}</Text>
       </View> : <View style={styles.anchors} aria-hidden>
@@ -162,9 +168,11 @@ export function MoodScale({
 const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 19, paddingHorizontal: 14, paddingVertical: 12 },
   prominent: { borderRadius: 22, paddingHorizontal: 16, paddingVertical: 16 },
+  compactCard: { borderRadius: theme.radius.small, paddingHorizontal: theme.spacing.compact, paddingVertical: theme.spacing.tiny },
   // Tall enough for the score, so rating does not move the slider under the finger.
   heading: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  compactHeading: { minHeight: 32 },
+  shortHeading: { minHeight: 32 },
+  compactHeading: { minHeight: 24 },
   headingCopy: { flex: 1, gap: 3 },
   label: { fontSize: 15, fontWeight: '700' },
   description: { fontSize: 14, lineHeight: 20, marginTop: 5 },
@@ -172,9 +180,11 @@ const styles = StyleSheet.create({
   readout: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
   score: { fontSize: 30, letterSpacing: -1.3, fontWeight: '700', fontVariant: ['tabular-nums'] },
   prominentScore: { fontSize: 36, letterSpacing: -1 },
-  compactScore: { fontSize: 24, letterSpacing: -0.6 },
+  shortScore: { fontSize: 24, letterSpacing: -0.6 },
+  compactScore: { fontSize: 18, lineHeight: 24, letterSpacing: 0 },
   outOf: { ...theme.type.caption, fontWeight: '600' },
   control: { height: controlHeight, marginTop: 2, direction: 'ltr' },
+  compactControl: { marginTop: 0 },
   trackLayout: { position: 'absolute', top: 0, bottom: 0, left: trackInset, right: trackInset, justifyContent: 'center' },
   rail: { position: 'absolute', left: -railHeight / 2, right: -railHeight / 2, height: railHeight, borderRadius: theme.radius.pill },
   fill: { height: railHeight, borderRadius: theme.radius.pill },
