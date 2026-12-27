@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { theme } from '@/ui/theme';
-import { hasDemoControls, useDemoCycle } from '../demo/demoCycle';
-import { demoReminderAllowed } from '../demo/demoSteps';
 import { useInAppReminders } from './InAppReminderProvider';
 
 function ReminderCard({ text, context, title, openLabel, demoLabel, top }: { text: string; context?: string; title: string; openLabel: string; demoLabel?: string; top?: number }) {
@@ -48,10 +46,8 @@ function ReminderCard({ text, context, title, openLabel, demoLabel, top }: { tex
   </Animated.View>;
 }
 
-export function NativeReminderBanner({ top, demoOnly = false }: { top?: number; demoOnly?: boolean }) {
+export function NativeReminderBanner({ top }: { top?: number }) {
   const { banner } = useInAppReminders();
-  const cycle = useDemoCycle();
-  if (demoOnly && !demoReminderAllowed(hasDemoControls(), cycle?.offset_seconds, banner?.demoLabel)) return null;
   return banner ? <ReminderCard key={banner.key} text={banner.text} context={banner.context} title={banner.title}
     openLabel={banner.openLabel} demoLabel={banner.demoLabel} top={top} /> : null;
 }
