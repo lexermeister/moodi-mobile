@@ -407,19 +407,32 @@ async function run(browser) {
   const insightsUrl = '**/api/recordings/*/insights?*';
   await patient.route(insightsUrl, failFirstGeneration);
   await button(patient, /Low mood/).click();
-  const progress = patient.getByRole('heading', { name: 'Generating summary…', exact: true });
-  await progress.waitFor();
+  const progress = patient.getByTestId('summary-activity');
+  await exact(patient, 'Reading the conversation…').waitFor();
+  assert.equal(await exact(patient, 'Preparing the transcript…').count(), 0, 'Sample transcript is already available');
+  assert.equal(await patient.getByRole('status').filter({ hasText: 'Preparing your session summary…' }).count(), 1);
   const wave = patient.getByTestId('summary-wave');
-  await patient.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-testid="summary-wave"]')).opacity) < 0.8);
+  const waveMoved = () => [...document.querySelectorAll('[data-testid="summary-wave"] > div')].some(dot =>
+    new DOMMatrixReadOnly(getComputedStyle(dot).transform).m42 !== 0);
+  await patient.waitForFunction(waveMoved);
+  await exact(patient, 'Finding the key moments…').waitFor();
   assert.equal(await button(patient, 'New session').count(), 0);
+  await snapshot(patient, 'generating-390.png');
   await patient.emulateMedia({ reducedMotion: 'reduce' });
-  await patient.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="summary-wave"]')).opacity === '1');
+  await patient.waitForFunction(() => [...document.querySelectorAll('[data-testid="summary-wave"] > div')].every(dot =>
+    new DOMMatrixReadOnly(getComputedStyle(dot).transform).m42 === 0));
+  await exact(patient, 'Drafting the summary…').waitFor();
+  await exact(patient, 'Identifying agreed actions…').waitFor();
   await snapshotWidths(patient, 'generating', progress.locator('..'));
-  assert.equal(await wave.evaluate(node => getComputedStyle(node).opacity), '1');
+  assert.equal(await wave.count(), 1);
   releaseGeneration();
   await button(patient, 'Retry processing').waitFor();
+  await progress.waitFor({ state: 'detached' });
+  await wave.waitFor({ state: 'detached' });
   await patient.unroute(insightsUrl, failFirstGeneration);
   await button(patient, 'Retry processing').click();
+  await button(patient, 'Review summary draft').waitFor();
+  assert.equal(await progress.count(), 0);
   await button(patient, 'Review summary draft').click();
 
   step = 'Complete both patient reviews';

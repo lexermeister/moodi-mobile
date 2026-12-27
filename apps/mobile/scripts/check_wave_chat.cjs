@@ -816,8 +816,24 @@ const flows = {
     await app.shot('controls');
     await button('Minimize Moodi').click();
     await button(/^Open recording controls, Recording paused/).click();
+    const upload = Promise.withResolvers();
+    const transcribe = Promise.withResolvers();
+    await page.route('**/api/recordings', async route => {
+      if (route.request().method() === 'POST') await upload.promise;
+      await route.continue();
+    });
+    await page.route('**/api/recordings/*/transcription', async route => {
+      if (route.request().method() === 'POST') await transcribe.promise;
+      await route.continue();
+    });
     await button('End recording').click();
+    await page.getByRole('status').filter({ hasText: 'Uploading your recording…' }).waitFor();
+    upload.resolve();
+    await page.getByRole('status').filter({ hasText: 'Preparing the transcript…' }).waitFor();
+    transcribe.resolve();
     await input.waitFor();
+    await button('Review summary draft').waitFor();
+    assert.equal(await button('New recording').count(), 0);
     await app.shot('handoff');
     await button('Open tools').click();
     await button('Record a session').waitFor();

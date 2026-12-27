@@ -1,7 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, Text, View } from 'react-native';
-import { MoodiWave } from '@/ui/MoodiWave';
 import { Button } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { hasSessionTranscript, recordingHandoffState, sessionProcessingMessage } from '../journey/sessionPresentation';
@@ -9,6 +8,10 @@ import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvide
 import { recordingRecovery, retryProcessingLabel } from '../recordings/recordingRecovery';
 import type { RecordingMetadata } from '../recordings/recordingStorage';
 import { useRecordingAnnouncement } from '../recordings/useRecordingAnnouncement';
+
+const summaryActivities = ['Reading the conversation…', 'Finding the key moments…',
+  'Drafting the summary…', 'Identifying agreed actions…'];
+const activityInterval = 3_200;
 
 export function RecordingHandoff({ recording, onRecordAgain, reduceMotion }: {
   recording?: RecordingMetadata;
@@ -19,7 +22,8 @@ export function RecordingHandoff({ recording, onRecordAgain, reduceMotion }: {
   const library = useSharedRecordingLibrary();
   const state = recording ? recordingHandoffState(recording) : 'saving';
   const recovery = recording && recordingRecovery(recording);
-  const generatingDemo = recording?.demoCase && state === 'processing';
+  const working = state === 'saving' || state === 'processing';
+  const summarizing = recording?.processingStatus === 'ready_for_insights' || recording?.processingStatus === 'generating_insights';
 
   function openReview(view?: 'transcript') {
     if (recording) router.push({
@@ -28,40 +32,33 @@ export function RecordingHandoff({ recording, onRecordAgain, reduceMotion }: {
     });
   }
 
-  let title = 'Recording ended';
-  let detail = 'Saving your recording…';
+  let title = 'Saving your recording…';
+  let detail = '';
   if (state === 'ready') {
     title = 'Your session summary is ready';
-    detail = '';
   } else if (state === 'limited') {
-    title = 'I couldn’t make a reliable summary from this recording.';
-    detail = '';
+    title = recording?.demoCase ? 'Moodi couldn’t summarize this demo session.' : 'I couldn’t make a reliable summary from this recording.';
+    detail = recording?.demoCase ? 'You can still see the original fictional transcript.' : '';
   } else if (state === 'failed') {
     title = recovery?.title ?? 'I couldn’t finish processing your recording.';
     detail = recovery?.message ?? 'You can try again using the saved audio.';
   } else if (recording) {
-    title = 'Recording saved';
-    detail = sessionProcessingMessage(recording) ?? 'Preparing your session summary…';
-  }
-  if (recording?.demoCase) {
-    if (state === 'ready') {
-      title = 'Your session summary is ready';
-    } else if (state === 'limited') {
-      title = 'Moodi couldn’t summarize this demo session.';
-      detail = 'You can still see the original fictional transcript.';
-    } else if (state !== 'failed') {
-      title = 'Generating summary…';
-      detail = '';
-    }
+    if (summarizing) title = 'Preparing your session summary…';
+    else if (recording.demoCase) title = 'Loading the sample transcript…';
+    else title = sessionProcessingMessage(recording) ?? 'Preparing your recording…';
   }
   useRecordingAnnouncement(detail ? `${title.replace(/[.!?]$/, '')}. ${detail}` : title);
 
   return <>
-    <View style={generatingDemo ? styles.generating : styles.message} aria-live="polite" accessibilityLiveRegion="polite">
-      {generatingDemo ? <GeneratingWave reduceMotion={reduceMotion} /> : null}
-      <Text accessibilityRole="header" style={generatingDemo ? styles.generatingTitle : styles.title}>{title}</Text>
+    {working ? <View style={styles.generating}>
+      <GeneratingWave reduceMotion={reduceMotion} />
+      {summarizing ? <SummaryProgress key={recording?.id} /> : null}
+      <Text role="status" aria-live="polite" accessibilityLiveRegion="polite"
+        style={summarizing ? styles.announcement : styles.generatingTitle}>{title}</Text>
+    </View> : <View style={styles.message} aria-live="polite" accessibilityLiveRegion="polite">
+      <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       {detail ? <Text style={styles.copy}>{detail}</Text> : null}
-    </View>
+    </View>}
     {state === 'ready' ? <View style={styles.actions}>
       <Button agent label="Review summary draft" onPress={() => openReview()} />
     </View> : null}
@@ -77,21 +74,36 @@ export function RecordingHandoff({ recording, onRecordAgain, reduceMotion }: {
   </>;
 }
 
+function SummaryProgress() {
+  const [activity, setActivity] = useState(0);
+  useEffect(() => {
+    if (activity === summaryActivities.length - 1) return;
+    const timer = setTimeout(() => setActivity(activity + 1), activityInterval);
+    return () => clearTimeout(timer);
+  }, [activity]);
+  // The changing descriptions are visual. Assistive technology gets the stable processing status once.
+  return <Text aria-hidden testID="summary-activity" style={styles.generatingTitle}>{summaryActivities[activity]}</Text>;
+}
+
 function GeneratingWave({ reduceMotion }: { reduceMotion: boolean }) {
-  const [pulse] = useState(() => new Animated.Value(1));
+  const [pulse] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (reduceMotion) return;
-    const transition = (toValue: number) => Animated.timing(pulse, {
-      toValue, duration: 1_200, easing: Easing.inOut(Easing.sin), isInteraction: false,
+    const animation = Animated.loop(Animated.timing(pulse, {
+      toValue: 1, duration: 1_300, easing: Easing.linear, isInteraction: false,
       useNativeDriver: Platform.OS !== 'web',
-    });
-    const animation = Animated.loop(Animated.sequence([transition(0.45), transition(1)]));
+    }));
     animation.start();
-    return () => { animation.stop(); pulse.setValue(1); };
+    return () => { animation.stop(); pulse.setValue(0); };
   }, [pulse, reduceMotion]);
-  return <Animated.View aria-hidden style={{ opacity: reduceMotion ? 1 : pulse }} testID="summary-wave">
-    <MoodiWave color={theme.colors.panelAccent} width={32} />
-  </Animated.View>;
+  return <View aria-hidden testID="summary-wave" style={styles.wave}>
+    {[0, 1, 2].map(index => <Animated.View key={index} style={[styles.dot, {
+      transform: [{ translateY: reduceMotion ? 0 : pulse.interpolate({
+        inputRange: [0, 0.12 + index * 0.17, 0.32 + index * 0.17, 0.53 + index * 0.17, 1],
+        outputRange: [0, 0, -4, 0, 0],
+      }) }],
+    }]} />)}
+  </View>;
 }
 
 const styles = StyleSheet.create({
@@ -99,6 +111,9 @@ const styles = StyleSheet.create({
     minHeight: theme.control.target },
   message: { gap: theme.spacing.small },
   generatingTitle: { ...theme.type.card, color: theme.colors.panelText, flexShrink: 1 },
+  announcement: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },
+  wave: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  dot: { width: 6, height: 6, borderRadius: theme.radius.pill, backgroundColor: theme.colors.panelAccent },
   title: { color: theme.colors.panelText, ...theme.type.detail },
   copy: { color: theme.colors.panelMuted, ...theme.type.body },
   actions: { gap: theme.spacing.small },
