@@ -260,7 +260,7 @@ const flows = {
     assert.equal((await attempts()).length, 1);
     await button(/^Done viewing/).click();
     // Journey says what happened. The instructions stay in the plan.
-    await button(/^To-do, Write a work-request example, Completed, .*, A colleague asked/).waitFor();
+    await button(/^To-do, Write a work-request example, .*, A colleague asked/).waitFor();
     await button(/^Take a five-minute walk, Partly completed, .*, I tried the walk today/i).waitFor();
     assert.equal(await page.getByText(/words you would use/).count(), 0);
     await app.fits('journey'); await app.shot('journey');
@@ -844,7 +844,9 @@ const flows = {
     await page.getByText('Thanks for telling me. I’m here to listen.').waitFor();
     await button('Review summary draft').waitFor();
     await app.fits('handoff'); await app.shot('handoff');
-    await button('New session').click();
+    assert.equal(await button('New session').count(), 0);
+    await button('Open tools').click();
+    await button('Record a session').click();
     await button('Start recording').waitFor();
     await button('Not now').click();
     await button('Review summary draft').click();

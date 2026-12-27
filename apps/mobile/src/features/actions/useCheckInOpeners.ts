@@ -26,8 +26,8 @@ export function useMoodCheckInOpener(result: Pick<ReturnType<typeof useTodayMood
       item.action_id === action.id && item.local_date === moodDayKey(action)) : undefined;
   }
 
-  async function open(action: RatingAction) {
-    if (opening.current) return;
+  async function open(action: RatingAction, stillCurrent = () => true) {
+    if (opening.current || !stillCurrent()) return;
     if (action.settings.configuration.input_kind !== 'numeric_0_10') {
       setOpen(false);
       router.push({ pathname: '/actions/[actionId]', params: { actionId: action.id } }); return;
@@ -41,10 +41,13 @@ export function useMoodCheckInOpener(result: Pick<ReturnType<typeof useTodayMood
         return;
       }
       const entries = await listRatingEntries(action.id);
+      if (!stillCurrent()) return;
       if (hasConfirmedMoodForToday(action, entries)) { result.retry(); return; }
       const draft = latestMoodDraft(entries, action);
       await openMoodCheckIn({ action, draft });
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not open this check-in.'); }
+    } catch (cause) {
+      if (stillCurrent()) setError(cause instanceof Error ? cause.message : 'Could not open this check-in.');
+    }
     finally { opening.current = false; }
   }
   return { open, reminderFor, error, clearError: () => setError(null) };

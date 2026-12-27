@@ -6,10 +6,10 @@ const now = new Date('2026-12-25T10:00:00');
 const nothing = { now, schedule: null, needsReview: false, mood: [], activities: [], practices: [], todos: [] };
 const suggest = state => waveSuggestions({ ...nothing, ...state });
 const labels = state => suggest(state).map(item => item.label);
-const mood = (id = 'mood-1', draft = false) => ({ id, draft });
-const activity = (title, id = 'activity-1') => ({ id, title });
-const practice = (breathing = true, draft = false) => ({ id: 'practice-1', breathing, draft });
-const todo = (title, overdue = false, id = 'todo-1') => ({ id, title, overdue });
+const mood = (id = 'mood-1', status = 'due') => ({ id, status });
+const activity = (title, id = 'activity-1') => ({ id, title, status: 'due' });
+const practice = (breathing = true, status = 'due') => ({ id: 'practice-1', breathing, status });
+const todo = (title, status = 'due', id = 'todo-1') => ({ id, title, status });
 
 test('nothing waiting offers recording only', () => {
   assert.deepEqual(suggest({}), [{ id: 'record', target: { kind: 'record' }, icon: 'recording', label: 'Record a session' }]);
@@ -26,13 +26,13 @@ test('at most three suggestions, and each points at one real action', () => {
 
 test('labels use the agreed name and stay natural', () => {
   assert.deepEqual(labels({ mood: [mood()] }), ['Record my mood']);
-  assert.deepEqual(labels({ mood: [mood('m', true)] }), ['Finish my mood check-in']);
+  assert.deepEqual(labels({ mood: [mood('m', 'draft')] }), ['Finish my mood check-in']);
   assert.deepEqual(labels({ activities: [activity('Take a five-minute walk')] }), ['Log my five-minute walk']);
   assert.deepEqual(labels({ activities: [activity('Gardening')] }), ['Log “Gardening”']);
   assert.deepEqual(labels({ activities: [activity('Take care of the plants')] }), ['Log “Take care of the plants”']);
   assert.deepEqual(labels({ practices: [practice()] }), ['Do my breathing practice']);
   assert.deepEqual(labels({ practices: [practice(false)] }), ['Do my relaxation practice']);
-  assert.deepEqual(labels({ practices: [practice(true, true)] }), ['Finish my breathing check-in']);
+  assert.deepEqual(labels({ practices: [practice(true, 'draft')] }), ['Finish my breathing check-in']);
   assert.deepEqual(labels({ todos: [todo('Send the form')] }), ['Log “Send the form”']);
 });
 
@@ -70,6 +70,14 @@ test('a session today comes before check-ins, one tomorrow always keeps a place,
 });
 
 test('overdue to-dos come before activities, and the rest after them', () => {
-  assert.deepEqual(labels({ activities: [activity('Gardening')], todos: [todo('Call the clinic', false, 'a'), todo('Send the form', true, 'b')] }),
+  assert.deepEqual(labels({ activities: [activity('Gardening')], todos: [todo('Call the clinic', 'due', 'a'), todo('Send the form', 'overdue', 'b')] }),
     ['Log “Send the form”', 'Log “Gardening”', 'Log “Call the clinic”']);
+});
+
+test('drafts and due work take priority over things planned for later today', () => {
+  const items = suggest({ mood: [{ ...mood('m', 'early'), detail: '9:00 PM' }], activities: [activity('Gardening')],
+    practices: [practice(true, 'draft')], todos: [{ ...todo('Call the clinic', 'early'), detail: '9:30 PM' }] });
+  assert.deepEqual(items.map(({ label, detail }) => [label, detail]), [
+    ['Finish my breathing check-in', undefined], ['Log “Gardening”', undefined], ['Record my mood', '9:00 PM'],
+  ]);
 });

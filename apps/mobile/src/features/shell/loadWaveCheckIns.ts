@@ -6,7 +6,7 @@ import { isAttemptPending } from '../actions/pendingAttempts';
 import { isPracticeAction } from '../actions/practiceTypes';
 import { pendingTodos } from '../actions/todoDates';
 import { isTodoAction } from '../actions/todoTypes';
-import { attemptSuggestion, moodCanBeSuggested, todoSuggestion, type WaveCheckInAction } from './waveCheckInEligibility';
+import { attemptSuggestion, moodSuggestion, todoSuggestion, type WaveCheckInAction } from './waveCheckInEligibility';
 import { appNow } from '../demo/appClock';
 
 /** Recheck only the selected action. The caller has already reread its approval and revision. */
@@ -20,8 +20,7 @@ export async function loadWaveCheckInStatus(action: WaveCheckInAction, now: Date
       return todoSuggestion(action, now);
     case 'record_mood': {
       const { items: [item] } = await loadTodayMoodActions({ reuseRecent: false }, [action], now);
-      if (!item || item.confirmedToday || !moodCanBeSuggested(action, Boolean(item.draft), now)) return null;
-      return item.draft ? 'draft' : 'due';
+      return item && !item.confirmedToday ? moodSuggestion(action, Boolean(item.draft), now) : null;
     }
   }
 }
@@ -45,12 +44,13 @@ export async function loadWaveCheckIns() {
   ]);
   return {
     checkedAt: now,
-    moods: mood?.items.filter(item => !item.confirmedToday) ?? [],
+    moods: mood?.items.filter(item => !item.confirmedToday).map(item => ({ ...item,
+      suggestion: moodSuggestion(item.action, Boolean(item.draft), now) })) ?? [],
     activities: activityResults.flatMap(result =>
       result.status === 'fulfilled' && (result.value.pending || result.value.suggestion) ? [result.value] : []),
     practices: practiceResults.flatMap(result =>
       result.status === 'fulfilled' && (result.value.pending || result.value.suggestion) ? [result.value] : []),
-    todos: pendingTodos(actions.filter(isTodoAction), now),
+    todos: pendingTodos(actions.filter(isTodoAction), now).map(action => ({ action, suggestion: todoSuggestion(action, now) })),
     incomplete: !mood || [...activityResults, ...practiceResults].some(result => result.status === 'rejected'),
   };
 }

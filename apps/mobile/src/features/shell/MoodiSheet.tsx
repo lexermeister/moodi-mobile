@@ -56,10 +56,12 @@ export function MoodiSheet({ motion }: { motion: MoodiDockMotion }) {
   const active = library.hasActiveSession || library.isBusy;
   const showRecordingControls = library.hasActiveSession && !library.isStarting;
   const finishedRecording = library.recordings.find(recording => recording.id === finishedRecordingId);
+  const handoffState = finishedRecording && recordingHandoffState(finishedRecording);
   const showHandoff = library.isStopping || (!active && Boolean(finishedRecording) && newRecordingForId !== finishedRecordingId);
-  const canStartAnother = showHandoff && !active && finishedRecording && recordingRecovery(finishedRecording)?.action !== 'record';
+  const canStartAnother = showHandoff && !active && finishedRecording && handoffState !== 'ready' &&
+    recordingRecovery(finishedRecording)?.action !== 'record';
   // A demo summary that is still being written keeps its place until it is ready.
-  const canRecord = !active && !(showHandoff && finishedRecording?.demoCase && recordingHandoffState(finishedRecording) === 'processing');
+  const canRecord = !active && !(showHandoff && finishedRecording?.demoCase && handoffState === 'processing');
   function requestRecording(sample = false) {
     if (!canRecord) return;
     setToolsOpen(false);

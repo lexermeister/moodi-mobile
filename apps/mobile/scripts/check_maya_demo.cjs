@@ -119,6 +119,7 @@ async function loadSession(app) {
   await app.controls();
   await app.control('Load Maya’s session').click();
   await app.button('Review summary draft').waitFor();
+  assert.equal(await app.button('New session').count(), 0, 'The finished summary has one main action');
 }
 
 const demoReminder = 'The demo turned this reminder on. You can change it.';
@@ -205,17 +206,19 @@ async function planOnHome(app) {
   await app.shot('home-after-review');
 
   await button('Ask Moodi').click();
-  await page.getByRole('group', { name: 'Suggestions' }).waitFor();
-  const suggested = await page.getByRole('group', { name: 'Suggestions' }).getByRole('button').allTextContents();
+  const suggestions = page.getByRole('group', { name: 'Suggestions' });
+  await suggestions.getByRole('button', { name: /^Record my mood/ }).waitFor();
+  const suggested = await suggestions.getByRole('button').evaluateAll(nodes => nodes.map(node => node.ariaLabel));
+  const time = minutesNow();
+  assert.match(suggested[0], time < 21 * 60 ? /^Record my mood, 9:00\sPM$/ : /^Record my mood$/);
+  assert.match(suggested[1], time < 21 * 60 + 30 ? /^Do my breathing practice, 9:30\sPM$/ : /^Do my breathing practice$/);
+  assert.equal(suggested.some(label => /deadline/.test(label)), false, suggested.join());
   await app.shot('moodi-after-review');
   await button('Open tools').click();
   await page.getByText('Waiting today', { exact: true }).waitFor();
   await button('Record my mood').waitFor();
   await button('Practice breathing').waitFor();
   await app.shot('moodi-tools-after-review');
-  // Moodi offers a check-in once its time has come, and never one for a later day.
-  assert.equal(suggested.some(label => label.includes('Record my mood')), minutesNow() >= 21 * 60, suggested.join());
-  assert.equal(suggested.some(label => /deadline/.test(label)), false, suggested.join());
   await button('Minimize Moodi').click();
 }
 
@@ -636,6 +639,58 @@ const flows = {
     await app.fits('report');
     const { context: reader } = await readReport(app, await shareReport(app));
     await reader.close();
+    return app;
+  },
+
+  async early(browser) {
+    const app = await open(browser, 'early', { width: 390, height: 844 });
+    const { page, button } = app;
+    await loadSession(app);
+    await reviewPlan(app);
+    const atHour = hour => page.evaluate(hour => new Date(new Date().setHours(hour, 0, 0, 0)).toISOString(), hour);
+    const evening = await atHour(22);
+    await page.clock.setFixedTime(new Date(await atHour(9)));
+    await button('Done').click();
+    await button('Ask Moodi').click();
+    await button(/^Record my mood, 9:00\sPM$/).waitFor();
+    const earlyPractice = button(/^Do my breathing practice, 9:30\sPM$/);
+    await earlyPractice.waitFor();
+    assert.equal(await button(/^Log.*deadline/i).count(), 0);
+    await app.shot('before-scheduled-time');
+
+    // Change what the tap's fresh read sees. The earlier card must not open a check-in for the old revision.
+    await page.route('**/api/actions/confirmed', async route => {
+      const response = await route.fetch();
+      const { actions } = await response.json();
+      const practice = actions.find(item => item.type === 'practise_relaxation_breathing');
+      practice.revision += 1;
+      await route.fulfill({ response, json: { actions } });
+    }, { times: 1 });
+    const before = (await records(app)).ids;
+    await earlyPractice.click();
+    await page.getByText('That action has changed.', { exact: true }).waitFor();
+    assert.deepEqual((await records(app)).ids, before);
+
+    await earlyPractice.click();
+    await button('Breathe with Moodi').waitFor();
+    assert.deepEqual((await records(app)).ids, before, 'Opening an early practice saves nothing');
+    await app.shot('practice-today');
+    await button('I already did it').click();
+    await button('Completed').click();
+    await button('Continue').click();
+    await button('Continue').click();
+    await button('Review outcome').click();
+    await button('Save outcome').click();
+    await button('Ask Moodi').waitFor();
+    const { practices } = await records(app);
+    assert.deepEqual(practices.map(item => [item.status, item.outcome, item.relevant_date]), [['confirmed', 'completed', today]]);
+
+    await page.clock.setFixedTime(new Date(evening));
+    await button('Ask Moodi').click();
+    const suggestions = page.getByRole('group', { name: 'Suggestions' });
+    await suggestions.getByRole('button', { name: 'Record my mood', exact: true }).waitFor();
+    assert.equal(await suggestions.getByRole('button', { name: /breathing|deadline/ }).count(), 0);
+    await app.shot('due-mood-completed-practice');
     return app;
   },
 
