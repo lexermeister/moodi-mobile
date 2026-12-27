@@ -72,5 +72,5 @@ test('session and reminder controls use the shared light and compact field style
   const schedule = source('features/actions/ActionScheduleCard.tsx');
   assert.match(schedule, /<SessionDateTimeFields\b/);
   assert.match(schedule, /<MoodTimeField\b/);
-  assert.match(schedule, /fieldStyles\.control/);
+  assert.doesNotMatch(schedule, /<TextInput\b/, 'The card delegates all date and time fields to the shared controls');
 });

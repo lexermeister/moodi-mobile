@@ -3,6 +3,7 @@ import { breathingRounds, breathResult } from '../actions/boxBreathing.ts';
 import { otherMeasures } from '../actions/moodMeasures.ts';
 import { formatMoodOpening } from '../actions/moodPreparationDomain.ts';
 import type { MoodStep } from '../actions/moodWizardDomain';
+import { measuredLabel } from '../actions/practiceFlowDomain.ts';
 import type { PracticeAttemptData, PracticeSettings } from '../actions/practiceTypes';
 import type { TodoOutcomeStatus } from '../actions/todoTypes';
 import type { WaveLine } from './waveConversation';
@@ -57,7 +58,7 @@ export function practiceQuestion({ timer_used: timed, timer_elapsed_seconds: sec
   const { outcome, minutes } = breathResult(seconds * 1000, breathingRounds(agreedMinutes), agreedMinutes);
   // Only the breathing guide has an end to reach. A plain timer just ran for a while.
   return breathing && outcome === 'completed' ? `That’s ${minutesLabel(minutes)} done. How was it?`
-    : `You did about ${minutesLabel(breathing ? minutes : Math.max(0.5, Math.round(seconds / 30) / 2))}. How was it?`;
+    : `You did ${measuredLabel(seconds)}. How was it?`;
 }
 
 /** A partial outcome can still change, so Moodi says what it has. */

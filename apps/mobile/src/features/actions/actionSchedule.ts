@@ -153,7 +153,7 @@ export function savedSchedule({ action, legacy_alert: legacy }: ActionScheduleSe
 
 export function scheduleProblem(schedule: ActionSchedule, kind: ScheduleKind) {
   const { date, time, time_zone: zone, repeat, end_date: end, alert, custom, date_only_time: fallback } = schedule;
-  if (!validReminderZone(zone.trim())) return 'Enter a valid timezone, like Europe/Belgrade.';
+  if (!validReminderZone(zone.trim())) return 'This schedule’s time zone is invalid. Please reload the schedule.';
   if (repeat && !date) return 'Choose the first date to repeat this action.';
   if (end && date && end < date) return 'End repeat must be on or after the first date.';
   if (kind === 'record_mood' && end && date && (Date.parse(end) - Date.parse(date)) / 86_400_000 >= 365) {

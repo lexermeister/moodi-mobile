@@ -10,7 +10,7 @@ import {
   frequencyLabels, savedSchedule, schedulePayload, scheduleReady, scheduleSummary,
   type ActionSchedule, type ActionScheduleSettings,
 } from './actionSchedule';
-import { formatClockTime } from './scheduleFormatting';
+import { foreignScheduleZoneLabel, formatClockTime } from './scheduleFormatting';
 import { WEEKDAYS } from './moodSetup';
 
 export function SavedActionSchedule({ id, visible = true, categoryEnabled, onSummaryChange }: {
@@ -78,10 +78,10 @@ export function SavedActionSchedule({ id, visible = true, categoryEnabled, onSum
   const legacy = settings.legacy_alert;
   const legacyDetail = legacy?.state === 'enabled' ? [
     legacy.cadence === 'weekly' ? WEEKDAYS[legacy.weekly_weekday ?? 0] : frequencyLabels[legacy.cadence],
-    formatClockTime(legacy.time), legacy.time_zone,
-  ].join(' · ') : undefined;
+    formatClockTime(legacy.time), foreignScheduleZoneLabel(legacy.time_zone),
+  ].filter(Boolean).join(' · ') : undefined;
 
-  return <ActionScheduleCard value={draft} kind={settings.action.type} timeRequired={timeRequired}
+  return <ActionScheduleCard value={draft} kind={settings.action.type} dateLabel={draft.repeat ? 'Start date' : 'Date'} timeRequired={timeRequired}
     disabled={busy || !settings.editable} alertsAvailable={settings.available && settings.confirmed}
     legacyDetail={legacyDetail}
     onChange={value => { setDraft(value); setError(''); setSaved(false); }}
