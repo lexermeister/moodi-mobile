@@ -57,6 +57,15 @@ export function savedInstead(receipt: WaveReceipt | null | undefined, tool: Pick
   return receipt?.kind === tool.kind && receipt.action_id === tool.actionId &&
     (!tool.day || (receipt.occurrence_date ?? receipt.day) === tool.day);
 }
+/** A standalone to-do can be editing any available date, including an earlier occurrence. */
+export function savedTodoReport(receipt: WaveReceipt | null | undefined, actionId: string, day: string, recurring: boolean) {
+  return Boolean(day && receipt?.kind === 'todo' && receipt.action_id === actionId && receipt.entry_id && receipt.outcome &&
+    (recurring ? receipt.occurrence_date === day : receipt.occurrence_date === null && receipt.day === day));
+}
+/** Another attempt at the same practice, even on the same day, leaves this draft alone. */
+export function savedPracticeDraft(receipt: WaveReceipt | null | undefined, actionId: string, draftId: string | null) {
+  return Boolean(draftId && receipt?.kind === 'practice' && receipt.action_id === actionId && receipt.entry_id === draftId && receipt.outcome);
+}
 export function practiceName(settings: Pick<PracticeAction['settings'], 'technique' | 'exact_task'>) {
   return sentence(settings.technique?.trim() || settings.exact_task);
 }

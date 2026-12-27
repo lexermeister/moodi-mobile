@@ -1,4 +1,4 @@
-import { use, useEffect, useRef, type ComponentRef } from 'react';
+import { use, useEffect, useLayoutEffect, useRef, type ComponentRef } from 'react';
 import { Platform, type View } from 'react-native';
 import type { BreathingGuide } from '../actions/BreatheWithMoodi';
 import { useMoodiPanel } from './MoodiPanel';
@@ -37,7 +37,7 @@ export function useSingleTaps() {
  */
 export function useToolLife(started: boolean, leave: () => Promise<boolean>) {
   const { setToolStarted, onLeaveTool } = useMoodiPanel();
-  useEffect(() => { setToolStarted(started); }, [setToolStarted, started]);
+  useLayoutEffect(() => { setToolStarted(started); }, [setToolStarted, started]);
   useEffect(() => { onLeaveTool(leave); });
   useEffect(() => () => onLeaveTool(null), [onLeaveTool]);
 }

@@ -29,7 +29,7 @@ type ReminderContextValue = {
   dismiss: () => void;
   open: () => Promise<void>;
   /** Opens a reminder's check-in in the chat, for the same day. False means the reminder no longer applies. */
-  openGuided: (id: string, inChat: InChat) => Promise<boolean>;
+  openGuided: (id: string, inChat: InChat, stillHere?: () => boolean) => Promise<boolean>;
   test: () => void;
 };
 
@@ -222,13 +222,13 @@ export function InAppReminderProvider({ children }: PropsWithChildren) {
     return true;
   }
 
-  async function openGuided(id: string, inChat: InChat) {
+  async function openGuided(id: string, inChat: InChat, stillHere = () => true) {
     if (openingRef.current) return true;
     openingRef.current = true;
     setOpening(true);
     try {
       const target = findReminder(await listReminders(), id);
-      return Boolean(target) && await openScreen(target, { isCurrent: () => reset === getActionResetVersion(), inChat });
+      return Boolean(target) && await openScreen(target, { isCurrent: () => stillHere() && reset === getActionResetVersion(), inChat });
     } catch (cause) {
       if (cause instanceof ActionsApiError && cause.status === 410) return false;
       throw cause;

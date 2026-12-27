@@ -45,6 +45,7 @@ export function useTodoCheckIn({ action, occurrenceDate, onSaved }: {
 
   return {
     recurring, today, date, setDate, outcome, setOutcome, note, setNote, busy, error, clearError: () => setError(null),
+    started: busy || Boolean(outcome || note.trim() || date !== initialDate),
     occurrence, recorded: latestTodoOutcome(action, occurrence), completed, validDate, canSave, save,
     reset() { setDate(initialDate); setOutcome(null); setNote(''); setError(null); },
   };

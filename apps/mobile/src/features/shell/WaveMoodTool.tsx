@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { FadeIn } from '@/ui/FadeIn';
 import { theme } from '@/ui/theme';
@@ -26,25 +26,23 @@ const ANSWER_LENGTH = 750;
 export function WaveMoodTool({ id, action, draft, active, reduceMotion, onStep, onAnswer }: WaveToolProps & {
   action: RatingAction; draft: RatingEntry;
 }) {
-  const { finishTool, waveConversation: { describeTool, setDraft } } = useMoodiPanel();
+  const { finishTool, waveConversation: { describeTool } } = useMoodiPanel();
   const tap = useSingleTaps();
   const checkIn = useMoodCheckIn({ action, draft, onClose: saved => {
     if (!saved) return;
     const today = saved.values.relevant_date === calendarDateValue(appNow());
     finishTool([...lines, savedLine(today ? 'Logged today’s mood.' : 'Logged your mood.', moodReceipt(saved))]);
   } });
-  const { values, step, prepared, preparation, introduction, ratingPrompt, extraRatings, zone, busy, locked, error, missingMood } = checkIn;
+  const { values, step, prepared, preparation, introduction, ratingPrompt, extraRatings, zone, busy, locked, error, missingMood, hasAnswers } = checkIn;
   const lines = moodLines(values, { introduction, prompt: ratingPrompt, ratings: extraRatings, step, timeZone: zone });
-  const untouched = missingMood && step === 'mood' && !values.context && extraRatings.every(item => values[item.field] == null);
+  const untouched = !hasAnswers && step === 'mood';
 
   async function leave() {
     if (!untouched && !await checkIn.saveDraft()) return false;
-    // Words still in the message box were an answer, and are in the draft now.
-    if (step === 'reflection') setDraft('');
     finishTool([...(prepared ? lines : []), leftLine(!untouched)]);
     return true;
   }
-  useToolLife(!untouched, leave);
+  useToolLife(busy || !untouched, async () => !busy && await leave());
   const day = values.relevant_date;
   useEffect(() => { describeTool(id, { text: prepared ? ratingPrompt : '', title: 'Mood check-in', day }); }, [day, describeTool, id, prepared, ratingPrompt]);
   const stage = prepared ? step : 'preparing';
@@ -131,9 +129,9 @@ function FollowUp({ checkIn, actionId, active, reduceMotion, onStep, onAnswer, t
   'active' | 'reduceMotion' | 'onStep' | 'onAnswer'> & {
   checkIn: MoodCheckIn; actionId: string; tap: ReturnType<typeof useSingleTaps>; problem: React.ReactNode; later: React.ReactNode;
 }) {
-  const { waveConversation: { draft, setDraft } } = useMoodiPanel();
   const { values, entryId, writer, zone, locked, update, reviewFrom, manualReflection: manual } = checkIn;
-  const review = (next: typeof values) => { setDraft(''); reviewFrom('reflection', next); };
+  const [draft, setDraft] = useState(values.reflection_draft ?? '');
+  const review = (next: typeof values) => reviewFrom('reflection', next);
   const { question, pending, unavailable, complete, canAddNote, answers, saveFailed, ...reflection } = useMoodReflection({ actionId, entryId, writer,
     values, initial: checkIn.initialReflection, timeZone: zone, manual, locked, update, onReview: review });
   const asked = Boolean(question) || canAddNote;
@@ -141,6 +139,7 @@ function FollowUp({ checkIn, actionId, active, reduceMotion, onStep, onAnswer, t
 
   const latest = useRef({ write, send });
   function write(text: string) {
+    setDraft(text);
     // Until the question is here nothing is stored: a new revision would make the server start its reply again.
     if (asked) update({ reflection_draft: text || null });
   }
@@ -154,14 +153,14 @@ function FollowUp({ checkIn, actionId, active, reduceMotion, onStep, onAnswer, t
   const placeholder = canAddNote ? 'Add a note' : 'Answer Moodi';
   useEffect(() => {
     if (!active || (!asked && !pending)) return;
-    onAnswer({ placeholder, maxLength: ANSWER_LENGTH, waiting: !asked,
+    onAnswer({ draft, placeholder, maxLength: ANSWER_LENGTH, waiting: !asked,
       onText: text => latest.current.write(text), onSend: text => latest.current.send(text) });
     return () => onAnswer(null);
-  }, [active, asked, onAnswer, pending, placeholder]);
+  }, [active, asked, draft, onAnswer, pending, placeholder]);
 
   const onAsked = useEffectEvent(() => {
-    // An answer left in the draft comes back to the box. Words written while waiting are already there.
-    if (!draft.trim() && values.reflection_draft) setDraft(values.reflection_draft);
+    // Words typed while waiting can be stored once the question has arrived.
+    if (draft !== (values.reflection_draft ?? '')) update({ reflection_draft: draft || null });
     onStep();
   });
   useEffect(() => { if (asked && active) onAsked(); }, [asked, active]);

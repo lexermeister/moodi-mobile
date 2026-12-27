@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { ScheduledReminderDay } from '../reminders/reminderTypes';
 import { getPracticeAction, listPracticeAttempts, savePracticeAttempt } from './actionsApi';
@@ -21,14 +21,14 @@ const NEW_SCREEN_MS = 400;
  * One breathing or relaxation check-in: the timer, the draft and its confirmation. The guided screen and the chat
  * are two views of this, so real minutes are measured and an outcome is confirmed the same way in both.
  */
-export function usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, resume = false, onClose, onSaved, onStepChange, onBreathe }: {
+export function usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, resume = false, visible, onClose, onSaved, onBreathe }: {
   actionId: string; initialAttemptId?: string; reminderDay?: ScheduledReminderDay;
   /** Goes straight back to where a draft was left, instead of to the agreement. Reading it changes nothing. */
   resume?: boolean;
+  visible: boolean;
   onClose: () => void;
   /** Called with the confirmed record. */
   onSaved: (saved: PracticeAttempt) => void;
-  onStepChange: (step: PracticeFlowStep) => void;
   /** Shows the breathing guide over the whole app, or takes it away. */
   onBreathe: (guide: BreathingGuide | null) => void;
 }) {
@@ -58,7 +58,6 @@ export function usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, re
   const writer = useRef<PracticeAttemptWriter | null>(null);
   const current = useRef({ data, startedAt, step });
   useEffect(() => { current.current = { data, startedAt, step }; }, [data, startedAt, step]);
-  useEffect(() => { onStepChange(step); }, [onStepChange, step]);
   useEffect(() => () => onBreathe(null), [onBreathe]);
   useEffect(() => {
     let active = true;
@@ -103,6 +102,10 @@ export function usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, re
   }
   const persistRef = useRef(persist);
   useEffect(() => { persistRef.current = persist; });
+  const pauseWhenHidden = useEffectEvent(() => {
+    if (current.current.startedAt !== null) void pauseTimer();
+  });
+  useEffect(() => { if (!visible) pauseWhenHidden(); }, [visible, startedAt]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       const snapshot = current.current;
@@ -110,6 +113,7 @@ export function usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, re
       const next = { ...snapshot.data,
         timer_elapsed_seconds: timerSeconds(snapshot.data.timer_elapsed_seconds, snapshot.startedAt, Date.now()),
         timer_pause_count: snapshot.data.timer_pause_count + (snapshot.startedAt === null ? 0 : 1) };
+      current.current = { ...snapshot, data: next, startedAt: null };
       setStartedAt(null); setData(next);
       void persistRef.current(next);
     });
@@ -195,7 +199,13 @@ export function usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, re
     if (await persist(next)) { setStep('timer'); setNow(Date.now()); setStartedAt(Date.now()); }
   }
   async function pauseTimer() {
-    const next = stopped(); next.timer_pause_count += 1; setData(next); await persist(next);
+    const { data, startedAt } = current.current;
+    if (startedAt === null) return;
+    const next = { ...data, timer_elapsed_seconds: timerSeconds(data.timer_elapsed_seconds, startedAt, Date.now()),
+      timer_pause_count: data.timer_pause_count + 1 };
+    current.current = { ...current.current, data: next, startedAt: null };
+    setStartedAt(null); setData(next);
+    await persist(next);
   }
   function resumeTimer() { setNow(Date.now()); setStartedAt(Date.now()); }
   function setMinutes(text: string) {
@@ -210,6 +220,7 @@ export function usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, re
   return {
     action, history, attempt, data, setData, step, minutesInput, setMinutes, loading, busy, error, setError,
     reload() { setLoading(true); setError(null); setRetry(value => value + 1); },
+    started: busy || !nothingStarted(step) || (step === 'before' && tensionNow !== null),
     ticking: startedAt !== null, elapsed, breathing, draftStep, tensionNow, setTensionNow, justBreathed, afterOnly, rate, breathe, startBreathing, go, next, back,
     close, edit,
     startTimer, resumeTimer, pauseTimer, stopped, confirm, saveDraft,

@@ -24,14 +24,14 @@ const ignore = () => undefined;
  * Breathing or relaxation as a turn in the chat. The timer, the draft and the confirmation are `usePracticeCheckIn`, shared
  * with the guided screen, and breathing opens the same full-screen guide.
  */
-export function WavePracticeTool({ id, actionId, reminderDay, reduceMotion, onStep, onBreathe }: WaveToolProps & {
+export function WavePracticeTool({ id, actionId, reminderDay, active, reduceMotion, onStep, onBreathe }: WaveToolProps & {
   actionId: string; reminderDay?: ScheduledReminderDay;
 }) {
   const { finishTool, waveConversation: { describeTool, busy: answering } } = useMoodiPanel();
   const tap = useSingleTaps();
-  const { action, data, setData, step, minutesInput, setMinutes, loading, busy, error, reload, ticking, elapsed, breathing, tensionNow,
-    setTensionNow, justBreathed, afterOnly, rate, breathe, startBreathing, go, next, startTimer, resumeTimer, pauseTimer, stopped, confirm, saveDraft } = usePracticeCheckIn({ actionId, reminderDay, resume: true, onBreathe,
-    onClose: ignore, onStepChange: ignore, onSaved: saved => {
+  const { action, data, setData, step, minutesInput, setMinutes, loading, busy, error, reload, started, ticking, elapsed, breathing, tensionNow,
+    setTensionNow, justBreathed, afterOnly, rate, breathe, startBreathing, go, next, startTimer, resumeTimer, pauseTimer, stopped, confirm, saveDraft } = usePracticeCheckIn({ actionId, reminderDay, resume: true, visible: active, onBreathe,
+    onClose: ignore, onSaved: saved => {
       if (!action) return;
       finishTool([...lines, answeredWith(outcomeLabels[saved.outcome!], saved.notes),
         savedLine(`Logged ${spokenPractice(action.settings, breathing)}.`, practiceReceipt(action, saved))]);
@@ -46,7 +46,7 @@ export function WavePracticeTool({ id, actionId, reminderDay, reduceMotion, onSt
     finishTool([...(untouched ? lines.slice(0, 1) : lines), leftLine(!untouched)]);
     return true;
   }
-  useToolLife(!untouched, leave);
+  useToolLife(started, async () => busy || (untouched && started) ? false : leave());
   const title = action ? practiceTitle(action.settings) : 'Practice';
   const day = data.relevant_date;
   useEffect(() => { describeTool(id, { text: opening, title, day }); }, [day, describeTool, id, opening, title]);

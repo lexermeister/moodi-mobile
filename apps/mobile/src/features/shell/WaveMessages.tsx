@@ -26,10 +26,11 @@ type Handlers = {
   onReceipt: (receipt: WaveReceipt) => void;
 };
 
-export function WaveMessages({ conversation, reduceMotion, hidden, tool, ...handlers }: Handlers & {
+export function WaveMessages({ conversation, reduceMotion, hidden, crisisNow, tool, ...handlers }: Handlers & {
   conversation: ReturnType<typeof useWaveConversation>; reduceMotion: boolean;
   /** Kept mounted while the tools are open, so the chat comes back where it was. */
   hidden: boolean;
+  crisisNow: boolean;
   /** The check-in open in the chat, shown at the message that holds its place. */
   tool: ReactNode;
 }) {
@@ -39,7 +40,6 @@ export function WaveMessages({ conversation, reduceMotion, hidden, tool, ...hand
   const offset = useRef(0);
   const [behind, setBehind] = useState(false);
   const lastConversation = messages.findLast(item => !item.tool);
-  const crisisNow = Boolean(lastConversation?.support);
   const latestSupport = messages.findLast(item => item.support);
   const last = crisisNow ? lastConversation : messages.at(-1);
   // A reminder's opening arrives just before the chat appears, so it is still new to the person.
@@ -90,6 +90,7 @@ export function WaveMessages({ conversation, reduceMotion, hidden, tool, ...hand
   }, []);
   useEffect(() => { onSent(); }, [lastSent]);
   useEffect(() => { if (!hidden) onShown(); }, [hidden]);
+  useEffect(() => { if (crisisNow && !hidden) followEnd(); }, [crisisNow, followEnd, hidden]);
 
   // iOS sends a tap at the top of the screen to this list as "scroll to top". Here that tap closes the breathing guide or
   // minimizes the chat, and both have to come back to the same place.

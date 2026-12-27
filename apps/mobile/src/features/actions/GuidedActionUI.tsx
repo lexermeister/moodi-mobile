@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { fieldStyles } from '@/ui/fields';
+import { IconButton } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import type { AgreedDetail } from './actionPresentation';
 import { AgreedDetails } from './AgreedDetails';
@@ -8,8 +9,10 @@ import { AgreedDetails } from './AgreedDetails';
 type NavigationAction = { label: string; accessibilityLabel?: string; onPress: () => void; disabled?: boolean };
 
 /** One navigation row for the dark agent sheet, with independent back/save decisions. */
-export function GuidedActionNavigation({ back, save }: { back?: NavigationAction; save?: NavigationAction }) {
-  if (!back && !save) return null;
+export function GuidedActionNavigation({ back, save, onReturnToChat }: {
+  back?: NavigationAction; save?: NavigationAction; onReturnToChat?: () => void;
+}) {
+  if (!back && !save && !onReturnToChat) return null;
   function control(action: NavigationAction, trailing = false) {
     return <Pressable accessibilityRole="button" accessibilityLabel={action.accessibilityLabel ?? action.label}
       accessibilityState={{ disabled: Boolean(action.disabled) }} disabled={action.disabled} onPress={action.onPress}
@@ -21,7 +24,14 @@ export function GuidedActionNavigation({ back, save }: { back?: NavigationAction
   return <View style={guidedStyles.navigation}>
     {back ? control(back) : null}
     {save ? control(save, true) : null}
+    {onReturnToChat ? <View style={save ? undefined : guidedStyles.trailing}><ReturnToChat onPress={onReturnToChat} /></View> : null}
   </View>;
+}
+
+export function ReturnToChat({ onPress }: { onPress: () => void }) {
+  return <IconButton label="Return to chat" onPress={onPress}>
+    <Text aria-hidden style={guidedStyles.closeIcon}>×</Text>
+  </IconButton>;
 }
 
 export function GuidedActionFooter({ children, horizontal = false }: PropsWithChildren<{ horizontal?: boolean }>) {
@@ -67,6 +77,7 @@ export const guidedStyles = StyleSheet.create({
   navigationControl: { minHeight: theme.control.target, minWidth: theme.control.target, justifyContent: 'center',
     paddingVertical: theme.spacing.small },
   navigationLabel: { ...theme.type.label, color: theme.colors.panelAccent },
+  closeIcon: { fontSize: 23, color: theme.colors.panelAccent },
   trailing: { marginLeft: 'auto' },
   dim: { opacity: 0.5 },
   content: { paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.compact,

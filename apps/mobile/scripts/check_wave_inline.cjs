@@ -410,7 +410,258 @@ const todoFlow = (name, size) => async browser => {
   return app;
 };
 
+async function dismissAndReopen(app, how) {
+  if (how === 'close') {
+    await tap(app, 'Return to chat');
+  } else {
+    if (how === 'outside') await app.page.getByTestId('moodi-backdrop').click({ position: { x: 2, y: 2 } });
+    else if (how === 'escape') await app.page.keyboard.press('Escape');
+    else await tap(app, 'Minimize Moodi');
+    await app.input.waitFor({ state: 'hidden' });
+    await app.launch();
+  }
+  await app.input.waitFor();
+  assert.equal(await app.button('Return to chat').count(), 0);
+}
+
+const dismissPractice = (source, size, how) => async browser => {
+  const app = await open(browser, `dismiss-breathing-${source}`, { ...size, seed: { actions: ['practice'] } });
+  const { page, button } = app;
+  const { practices, count } = records(app);
+  const home = source === 'home';
+  const start = home ? 'Breathe with Moodi' : 'Start breathing practice';
+  const openTool = () => home ? tap(app, /^Practice breathing/) : fromTools(app, /breathing/i);
+  if (!home) await hello(app);
+  await openTool();
+  await button(start).waitFor();
+  await dismissAndReopen(app, how);
+  assert.equal(await button(start).count(), 0, 'The old tool does not reopen');
+  assert.equal(await button('Continue').count(), 0, 'An untouched tool has nothing to continue');
+  assert.equal(count(/^PUT .*practice-attempts/), 0);
+  await app.shot('untouched-chat');
+
+  if (home) await tap(app, 'Minimize Moodi');
+  await openTool();
+  await tap(app, start);
+  await rate(page, 'Before breathing', 3);
+  await app.shot('return-to-chat');
+  await dismissAndReopen(app, home ? 'outside' : 'minimize');
+  assert.equal(await page.getByRole('slider', { name: 'Before breathing' }).count(), 0);
+  await button('Continue').waitFor();
+  await app.fits('practice resume'); await app.shot('continue-in-chat');
+  if (!home) await app.chat().getByText('Hello', { exact: true }).waitFor();
+  await tap(app, 'Continue');
+  assert.equal(await page.getByRole('slider', { name: 'Before breathing' }).getAttribute('aria-valuetext'), '3 out of 10');
+  if (home) {
+    await tap(app, 'Minimize Moodi');
+    await openTool();
+    assert.equal(await page.getByRole('slider', { name: 'Before breathing' }).getAttribute('aria-valuetext'), '3 out of 10',
+      'Explicit Home action reopens the intended tool');
+  }
+  assert.deepEqual(await practices(), []);
+  assert.equal(count(/^PUT .*practice-attempts/), 0, 'A pre-rating does not write a practice attempt');
+  return app;
+};
+
+const dismissMood = (source, size) => async browser => {
+  const app = await open(browser, `dismiss-mood-${source}`, { ...size, seed: { actions: ['mood_full'] } });
+  const { moods, count } = records(app);
+  const home = source === 'home';
+  const openTool = () => home ? tap(app, /^Record mood\.|^Resume today’s check-in/) : fromTools(app, /mood/i);
+  if (!home) await app.launch();
+  await openTool();
+  await mood(app).waitFor();
+  await dismissAndReopen(app, home ? 'close' : 'outside');
+  assert.equal(await mood(app).count(), 0);
+  assert.equal(await app.button('Continue').count(), 0);
+  assert.equal(count(/^PUT .*\/draft$/), 0, 'Opening and closing a blank check-in does not autosave a rating');
+
+  if (home) await tap(app, 'Minimize Moodi');
+  await openTool();
+  await mood(app).waitFor();
+  await rate(app.page, 'Whole-day mood', 0);
+  await dismissAndReopen(app, home ? 'minimize' : 'close');
+  assert.equal(await mood(app).count(), 0);
+  await app.shot('continue-in-chat');
+  await tap(app, 'Continue');
+  assert.equal(await mood(app).getAttribute('aria-valuetext'), '0 out of 10');
+  assert.equal(count(/^PUT .*\/draft$/), 1);
+  assert.ok((await moods()).every(entry => entry.status === 'draft'));
+  return app;
+};
+
+const dismissTodo = (source, size) => async browser => {
+  const app = await open(browser, `dismiss-todo-${source}`, { ...size, seed: { actions: ['todo'] } });
+  const { page, button } = app;
+  const { todo, count } = records(app);
+  const home = source === 'home';
+  const openTool = () => home ? tap(app, /^Send the form/) : fromTools(app, /Send the form/);
+  const outcome = page.getByRole('radio', { name: 'Not done' });
+  const note = page.getByRole('textbox', { name: home ? 'Note (optional)' : 'Add a note (optional)' });
+  if (!home) await app.launch();
+  await openTool();
+  if (home) await tap(app, 'Log outcome');
+  await outcome.waitFor();
+  await dismissAndReopen(app, home ? 'outside' : 'minimize');
+  assert.equal(await outcome.count(), 0);
+  assert.equal(await button('Continue').count(), 0);
+  assert.equal(count(/\/outcome$/), 0);
+
+  if (home) await tap(app, 'Minimize Moodi');
+  await openTool();
+  if (home) await tap(app, 'Log outcome');
+  await outcome.click();
+  await note.fill('I can try again tomorrow.');
+  await dismissAndReopen(app, home ? 'close' : 'escape');
+  assert.equal(await note.count(), 0);
+  assert.equal(count(/\/outcome$/), 0);
+  await app.shot('continue-in-chat');
+  await tap(app, 'Continue');
+  assert.equal(await note.inputValue(), 'I can try again tomorrow.');
+  if (!home) await button('Outcome, Not done. Change').waitFor();
+  await button(home ? 'Save outcome' : 'Save').dblclick();
+  await page.waitForTimeout(400);
+  assert.equal(count(/\/outcome$/), 1);
+  assert.deepEqual((await todo()).outcomes.map(item => [item.outcome, item.note]), [['skipped', 'I can try again tomorrow.']]);
+  return app;
+};
+
 const flows = {
+  dismissBreathingHome: dismissPractice('home', small, 'minimize'),
+  dismissBreathingWave: dismissPractice('wave', {}, 'close'),
+  dismissMoodHome: dismissMood('home', {}),
+  dismissMoodWave: dismissMood('wave', small),
+  dismissTodoHome: dismissTodo('home', small),
+  dismissTodoWave: dismissTodo('wave', {}),
+  async standaloneSavedByChat(browser) {
+    const app = await open(browser, 'standalone-saved-by-chat', { seed: { actions: ['todo'] } });
+    const { page, button } = app;
+    const { todo, count } = records(app);
+    await tap(app, /^Send the form/);
+    await tap(app, 'Log outcome');
+    await page.getByRole('radio', { name: 'Not done' }).click();
+    await page.getByRole('textbox', { name: 'Note (optional)' }).fill('Will try again.');
+    await dismissAndReopen(app, 'close');
+    await app.say('I sent the form');
+    await app.draft('Send the form').waitFor();
+    await button('Continue').waitFor();
+    assert.deepEqual((await todo()).outcomes ?? [], [], 'The chat draft is still awaiting confirmation');
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    await button('Continue').waitFor({ state: 'detached' });
+    assert.deepEqual((await todo()).outcomes.map(item => item.outcome), ['completed']);
+    assert.equal(count(/\/outcome$/), 0, 'The confirmed outcome came from chat only');
+    await app.shot('receipt');
+    return app;
+  },
+  async standaloneOtherOccurrence(browser) {
+    const app = await open(browser, 'standalone-other-occurrence', { seed: { actions: ['todo'] } });
+    const { page, button, ids } = app;
+    const { todo, count } = records(app);
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: zone });
+    const yesterday = new Date(Date.parse(today + 'T00:00:00Z') - 86_400_000).toISOString().slice(0, 10);
+    const current = await todo();
+    const response = await app.context.request.put(new URL(`/api/actions/${ids.todo}/action-schedule`, page.url()).href, {
+      headers: { 'X-Moodi-Workspace': app.workspace(), Origin: new URL(page.url()).origin },
+      data: { schedule: { date: yesterday, time_zone: zone, repeat: 'daily', alert: 'off' }, expected_revision: current.revision },
+    });
+    assert.ok(response.ok(), await response.text());
+    await page.reload();
+    await tap(app, /^Send the form/);
+    await tap(app, 'Log outcome');
+    const date = page.getByRole('textbox', { name: 'Outcome date' });
+    const note = page.getByRole('textbox', { name: 'Note (optional)' });
+    await date.fill(yesterday);
+    await page.getByRole('radio', { name: 'Not done' }).click();
+    await note.fill('Yesterday’s unfinished note.');
+    await dismissAndReopen(app, 'close');
+    await app.say('I sent the form');
+    await app.draft('Send the form').waitFor();
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    assert.deepEqual((await todo()).outcomes.map(item => [item.occurrence_date, item.outcome]), [[today, 'completed']]);
+    assert.equal(count(/\/outcome$/), 0);
+    await button('Continue').waitFor();
+    await tap(app, 'Continue');
+    assert.equal(await date.inputValue(), yesterday);
+    assert.equal(await note.inputValue(), 'Yesterday’s unfinished note.');
+    return app;
+  },
+  async standalonePracticeSavedByChat(browser) {
+    const app = await open(browser, 'standalone-practice-saved-by-chat', { seed: { actions: ['practice'] } });
+    const { page, button } = app;
+    const { practices } = records(app);
+    await tap(app, /^Practice breathing/);
+    await tap(app, 'I already did it');
+    await tap(app, 'Completed');
+    await page.getByRole('textbox', { name: 'Actual practice minutes' }).fill('10');
+    const [draft] = await practices();
+    assert.equal(draft.status, 'draft');
+    await dismissAndReopen(app, 'close');
+    await app.say('Help me with my breathing');
+    await tap(app, 'Finished');
+    await app.say('It went well, I practiced ten minutes');
+    await button('Continue').waitFor();
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    await button('Continue').waitFor({ state: 'detached' });
+    const attempts = await practices();
+    assert.deepEqual(attempts.map(item => [item.id, item.status, item.actual_minutes]), [[draft.id, 'confirmed', 10]]);
+    assert.equal(attempts[0].revision, draft.revision + 1, 'The original draft was confirmed once');
+    return app;
+  },
+  async dismissRunningTimer(browser) {
+    const app = await open(browser, 'dismiss-running-timer', { ...small, seed: { actions: ['practice'] } });
+    const { page, button, ids } = app;
+    const { practices, count } = records(app);
+    await page.route(/\/api\/actions(?:\/[^/]+)?(?:\?.*)?$/, async route => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const response = await route.fetch();
+      if (!response.ok()) return route.fulfill({ response });
+      const json = await response.json();
+      for (const action of json.actions ?? [json]) {
+        if (action.id === ids.practice) Object.assign(action.settings, { exact_task: 'Practice relaxation', technique: 'Muscle relaxation' });
+      }
+      await route.fulfill({ response, json });
+    });
+    await app.launch();
+    await fromTools(app, /relaxation/i);
+    await tap(app, 'Start timer');
+    await button('Pause').waitFor();
+    await page.waitForTimeout(1700);
+    await dismissAndReopen(app, 'minimize');
+    await tap(app, 'Continue');
+    await button('Resume').waitFor();
+    const [paused] = await practices();
+    assert.equal(paused.status, 'draft');
+    assert.equal(paused.timer_pause_count, 1);
+    assert.ok(paused.timer_elapsed_seconds >= 1);
+    await page.waitForTimeout(1100);
+    assert.deepEqual(await practices(), [paused], 'Continuing the check-in leaves the timer paused');
+    assert.equal(count(/^PUT .*practice-attempts/), 2, 'One timer draft and one pause');
+    await app.shot('paused');
+    return app;
+  },
+  async dismissWhileReplying(browser) {
+    const app = await open(browser, 'dismiss-while-replying', { seed: { actions: ['practice'] } });
+    const { page, button, ids } = app;
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route(/\/api\/wave\/[0-9a-f-]+$/, async route => {
+      await held;
+      await route.fulfill({ json: { message: 'You can practice breathing now.', destination: 'practice', action_id: ids.practice } });
+    });
+    await app.launch();
+    await app.say('Help me practice breathing');
+    await app.chat().getByText('Help me practice breathing', { exact: true }).waitFor();
+    await dismissAndReopen(app, 'minimize');
+    release();
+    await button('Open practice').waitFor();
+    assert.equal(await button('Start breathing practice').count(), 0);
+    await tap(app, 'Open practice');
+    await button('Start breathing practice').waitFor();
+    return app;
+  },
   async handoff(browser) {
     const app = await open(browser, 'chat-mood-handoff', { seed: { actions: ['mood_full'] } });
     const { page, button } = app;
@@ -594,6 +845,10 @@ const flows = {
     await tap(app, 'Start breathing practice');
     await rate(page, 'Before breathing', 3);
     await app.say(words);
+    page.once('dialog', async dialog => {
+      assert.match(dialog.message(), /Unsaved changes/);
+      await dialog.accept();
+    });
     await tap(app, 'Log mood');
     await mood(app).waitFor();
     assert.equal(await mood(app).getAttribute('aria-valuetext'), 'Not rated', 'The rating before a breath is not a mood');
@@ -636,11 +891,10 @@ const flows = {
     const held = new Promise(resolve => { answer = resolve; });
     await page.route(/\/api\/wave\/[0-9a-f-]+$/, async route => { await held; await route.continue(); }, { times: 1 });
     await app.say('I want to kill myself');
-    // The answer is still on its way, and the full-screen guide would cover it.
+    // Minimize during the turn. The guide cannot come up over the answer when the chat opens again.
     await app.chat().getByText('Still open').waitFor();
-    await tap(app, 'Continue');
-    await button('Start breathing').click({ force: true });
-    await page.waitForTimeout(600);
+    await dismissAndReopen(app, 'minimize');
+    assert.equal(await button('Continue').isDisabled(), true);
     assert.equal(await guide(app).count(), 0, 'The guide stays closed until Moodi has answered');
     answer();
     const help = app.chat().getByRole('group', { name: 'Reach human support' });
@@ -648,6 +902,7 @@ const flows = {
     await inView(app, 'UAE ambulance service. Outside the UAE? Call your local emergency number.');
     assert.equal(await page.getByRole('slider').count(), 0, 'No rating beside the emergency actions');
     assert.equal(await button('Start breathing').count(), 0);
+    assert.equal(await button('Continue').count(), 0, 'The emergency actions take precedence over continuing a tool');
     await app.fits('help'); await app.shot('1-help');
     // Once the talk moves on, the check-in waits as one row and is as it was left.
     await app.say('Hello');
@@ -900,11 +1155,15 @@ const flows = {
     await tap(app, 'Continue');
     await tap(app, 'Skip');
     await app.chat().getByText(question).waitFor();
-    // Minimizing is not leaving: the question, the half-written answer and the talk are there afterwards.
+    // While folded, the ordinary composer and the check-in's unfinished answer are independent.
     await app.input.fill('A quiet morning');
     await tap(app, 'Minimize Moodi');
     await app.input.waitFor({ state: 'hidden' });
-    await tap(app, 'Ask Moodi');
+    await app.launch();
+    assert.equal(await app.input.inputValue(), '');
+    assert.equal(await app.input.getAttribute('placeholder'), 'Ask Moodi');
+    await app.input.fill('A separate chat draft');
+    await tap(app, 'Continue');
     await app.chat().getByText(question).waitFor();
     assert.equal(await app.input.inputValue(), 'A quiet morning');
     assert.deepEqual([count(/\/prepare$/), count(/\/reflect$/), (await moods()).length], [1, 1, 1], 'Coming back asks for nothing again');
@@ -913,6 +1172,7 @@ const flows = {
     await tap(app, 'Skip');
     await tap(app, 'Save');
     await receipt(app).waitFor();
+    assert.equal(await app.input.inputValue(), 'A separate chat draft');
     assert.deepEqual((await moods()).map(entry => [entry.status, entry.values.mood_value]), [['confirmed', 4]]);
     return app;
   },
@@ -1163,6 +1423,10 @@ const flows = {
     assert.equal(await receipt(app).count(), 0);
     assert.deepEqual((await todo()).outcomes.map(item => item.outcome), ['completed'], 'The newer record is kept');
     await app.fits('stale'); await app.shot('todo');
+    page.once('dialog', async dialog => {
+      assert.match(dialog.message(), /Discard this to-do outcome/);
+      await dialog.accept();
+    });
     await tap(app, 'Not now');
     await closed(app);
     assert.equal((await moods()).length, 0);
@@ -1422,6 +1686,7 @@ const flows = {
     };
     assert.match(await restart(), /Finish your mood check-in first/);
     await tap(second, 'Ask Moodi');
+    await tap(second, 'Continue');
     assert.equal(await mood(second).getAttribute('aria-valuetext'), '9 out of 10');
     await tap(second, 'Finish later');
     await fromTools(second, /Send the form/);

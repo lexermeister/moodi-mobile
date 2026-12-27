@@ -2,7 +2,7 @@ import { Nunito_500Medium } from '@expo-google-fonts/nunito/500Medium';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { AppState, Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { FadeIn, FadeOut, interpolateColor, useAnimatedProps, useAnimatedReaction, useAnimatedStyle,
   useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
@@ -52,6 +52,7 @@ export function BreatheWithMoodi({ rounds, agreedMinutes, gentle, onFinish, onCl
   const running = useSharedValue(true);
   const root = useRef<ComponentRef<typeof View>>(null);
   const finished = useRef(false);
+  const closed = useRef(false);
   const scene: Scene = { clock, life, total, still: reduceMotion };
   const audible = useBreathSound() && !recording;
   const [voice] = useState(() => createBreathVoice(breathSpeaker, { total, gentle, on: audible }));
@@ -73,11 +74,12 @@ export function BreatheWithMoodi({ rounds, agreedMinutes, gentle, onFinish, onCl
     voice.resume();
   }
   function finish(ms: number) {
-    if (finished.current) return;
+    if (finished.current || closed.current) return;
     finished.current = true;
     onFinish(breathResult(Math.min(ms, total), rounds, agreedMinutes));
   }
   function tick(next: number) {
+    if (closed.current) return;
     setSecond(next);
     // Hand over the result as the last round ends, so closing during the goodbye cannot lose it.
     if (next * 1000 >= total) finish(total);
@@ -88,13 +90,24 @@ export function BreatheWithMoodi({ rounds, agreedMinutes, gentle, onFinish, onCl
   useAnimatedReaction(() => cueAt(clock.get(), total).cue, (next, previous) => {
     if (next !== previous) scheduleOnRN(setCue, next);
   });
-  function enter(phase: number) { voice.enter(phase); }
+  function enter(phase: number) { if (!closed.current) voice.enter(phase); }
   useAnimatedReaction(() => phaseAt(clock.get(), total), (next, previous) => {
     if (next !== previous) scheduleOnRN(enter, next);
   });
+  function close() {
+    if (closed.current) return;
+    closed.current = true;
+    running.set(false);
+    voice.pause();
+    onClose();
+  }
   useAnimatedReaction(() => clock.get() >= total + CLOSING_MS, (over, before) => {
-    if (over && !before) scheduleOnRN(onClose);
+    if (over && !before) scheduleOnRN(close);
   });
+  useLayoutEffect(() => {
+    closed.current = false;
+    return () => { closed.current = true; };
+  }, []);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active' || finished.current) return;
@@ -139,7 +152,7 @@ export function BreatheWithMoodi({ rounds, agreedMinutes, gentle, onFinish, onCl
         style={[styles.content, { paddingTop: insets.top + theme.spacing.small, paddingBottom: insets.bottom + theme.spacing.large,
           paddingLeft: insets.left, paddingRight: insets.right }]}>
         <View style={styles.header}>
-          <IconButton label="Close breathing guide" onPress={onClose}>
+          <IconButton label="Close breathing guide" onPress={close}>
             <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={22} tintColor={theme.colors.panelMuted} />
           </IconButton>
           <View accessible role="img" aria-label={settling ? `${rounds} rounds` : closing ? 'All rounds done' : `Round ${round + 1} of ${rounds}`}
@@ -170,7 +183,7 @@ export function BreatheWithMoodi({ rounds, agreedMinutes, gentle, onFinish, onCl
         </View>
         <View style={styles.controls}>
           {closing ? null : paused ? <>
-            {settling ? null : <Button agent variant="tertiary" label="Finish here" onPress={() => { finish(clock.get()); onClose(); }} />}
+            {settling ? null : <Button agent variant="tertiary" label="Finish here" onPress={() => { finish(clock.get()); close(); }} />}
             <View style={styles.control}><Button agent variant="secondary" label="Resume" onPress={() => pause(false)} /></View>
           </> : <View style={styles.control}><Button agent variant="secondary" label="Pause" onPress={() => pause(true)} /></View>}
         </View>

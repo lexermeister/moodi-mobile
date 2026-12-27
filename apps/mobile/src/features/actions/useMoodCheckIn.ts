@@ -55,6 +55,10 @@ export function useMoodCheckIn({ action, draft, onClose }: {
   const stepIndex = steps.indexOf(step);
   const reflectionKey = moodReflectionKey(values);
   const initialReflection = reflectionKey === moodReflectionKey(draft.values) ? draft.ai_reflection : null;
+  const missingMood = values.mood_value === null && !values.mood_label?.trim();
+  const hasAnswers = !missingMood || Boolean(values.context?.trim() || values.feelings?.length || values.custom_feeling?.trim() ||
+    values.thoughts?.trim() || values.actions_taken?.trim() || values.reflection_answers?.length || values.reflection_draft?.trim() ||
+    MEASUREMENTS.some(({ field }) => values[field] != null));
 
   useEffect(() => {
     if (busy || confirmAttempted) return;
@@ -167,7 +171,7 @@ export function useMoodCheckIn({ action, draft, onClose }: {
     steps, step, stepIndex, move, back, next, reviewFrom, changeDate,
     extraRatings: MEASUREMENTS.filter(item => action.settings.what_to_record.includes(item.id)),
     lastRating: adaptive && steps[stepIndex + 1] === 'reflection',
-    missingMood: values.mood_value === null && !values.mood_label?.trim(),
+    missingMood, hasAnswers,
     reflectionKey, initialReflection,
     /** Nobody is waiting for Moodi to ask something: the person went on without AI, or it could not prepare. */
     manualReflection: continueWithoutAI || (preparation?.status === 'unavailable' && !initialReflection),

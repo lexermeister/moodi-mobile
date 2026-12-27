@@ -4,7 +4,7 @@ import { activityDetails, activityTitle, type AgreedDetail } from './actionPrese
 import { plannedFor } from './actionSchedule';
 import { AgreedDetails } from './AgreedDetails';
 import { GuidedActionFooter, GuidedActionLoading, GuidedActionNavigation, GuidedAgreement, guidedStyles } from './GuidedActionUI';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SessionDateTimeFields } from '../journey/SessionDateTimeFields';
 import { calendarDateValue, isCalendarDate, localCalendarDate } from '../journey/upcomingSessionDateTime';
@@ -39,9 +39,11 @@ function Field({ label, value, onChangeText, placeholder, showLabel = false, mul
   </View>;
 }
 
-export function ActivityActionFlow({ actionId, reminderDay, onClose, onSaved, onStepChange }: {
+export function ActivityActionFlow({ actionId, reminderDay, visible, onClose, onSaved, onStepChange, onReturnToChat }: {
   actionId: string; reminderDay?: ScheduledReminderDay; onClose: () => void; onSaved: () => void;
   onStepChange: (step: ActivityFlowStep) => void;
+  visible: boolean;
+  onReturnToChat: () => void;
 }) {
   const [action, setAction] = useState<ActivityAction | null>(null);
   const [suggestions, setSuggestions] = useState<ActivitySuggestion[]>([]);
@@ -159,6 +161,12 @@ export function ActivityActionFlow({ actionId, reminderDay, onClose, onSaved, on
     setElapsedSeconds(seconds); setTimerStartedAt(null);
     if (!actualInput && seconds >= 60) setActualInput(String(Math.max(1, Math.round(seconds / 60))));
   }
+  const stopWhenHidden = useEffectEvent(stopTimer);
+  useEffect(() => {
+    if (visible) return;
+    const timeout = setTimeout(() => stopWhenHidden(), 0);
+    return () => clearTimeout(timeout);
+  }, [visible]);
 
   function report() {
     stopTimer(); setActivityDate(current => current || today); setStep('outcome'); setError(null);
@@ -244,7 +252,7 @@ export function ActivityActionFlow({ actionId, reminderDay, onClose, onSaved, on
   ] as const).flatMap(([label, value]) => value ? [[label, value] as const] : []);
 
   return <View style={guidedStyles.sheet}>
-    <GuidedActionNavigation back={step !== 'agreement' && step !== 'saved' ? {
+    <GuidedActionNavigation onReturnToChat={onReturnToChat} back={step !== 'agreement' && step !== 'saved' ? {
       label: '‹ Back', accessibilityLabel: 'Back', disabled: busy, onPress: goBack,
     } : undefined} />
     <ScrollView key={step} style={guidedStyles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>

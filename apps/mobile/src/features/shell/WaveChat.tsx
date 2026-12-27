@@ -9,14 +9,14 @@ import type { WaveReply, WaveTurn } from './waveConversation';
 import { WaveComposer, type WaveAnswer } from './WaveComposer';
 import { WaveSuggestions, WaveToolsMenu } from './WaveMenu';
 import { WaveMessages } from './WaveMessages';
-import { WaveToolTurn } from './WaveToolTurn';
+import { WaveToolResume, WaveToolTurn } from './WaveToolTurn';
 
 /**
  * One surface with the composer at its foot. At rest the suggestions float above it. A conversation, a recording
  * update or the tools turn the same surface into a panel, and the composer never remounts in between.
  */
 export function WaveChat({ conversation, tools, toolsOpen, setToolsOpen, toolsButton, update, notice, canRecord, reduceMotion,
-  hidden, onRecord, onReply, onBreathe }: {
+  hidden, visible, onRecord, onReply, onBreathe, onReturnToChat, resume }: {
   conversation: ReturnType<typeof useWaveConversation>;
   tools: WaveTools;
   toolsOpen: boolean;
@@ -29,14 +29,21 @@ export function WaveChat({ conversation, tools, toolsOpen, setToolsOpen, toolsBu
   reduceMotion: boolean;
   /** Something else has the panel. An open check-in stays mounted here with its answers. */
   hidden: boolean;
+  visible: boolean;
   onRecord: () => void;
   onReply: (reply: WaveReply | undefined) => void;
   onBreathe: (guide: BreathingGuide | null) => void;
+  onReturnToChat: () => void;
+  resume: Omit<Parameters<typeof WaveToolResume>[0], 'disabled'> | null;
 }) {
   const [answer, setAnswer] = useState<WaveAnswer | null>(null);
   const toolMessage = conversation.messages.find(message => message.tool);
   const talking = conversation.messages.length > 0 || conversation.busy;
-  const inPanel = talking || toolsOpen || Boolean(update) || Boolean(notice);
+  const crisisNow = Boolean(conversation.messages.findLast(item => !item.tool)?.support);
+  const toolVisible = visible && !toolsOpen && !crisisNow;
+  const toolOpen = toolMessage && !toolMessage.tool?.folded && toolVisible;
+  const showResume = toolsOpen || crisisNow ? null : resume;
+  const inPanel = talking || toolsOpen || Boolean(update) || Boolean(notice) || Boolean(showResume);
 
   async function send(turn: WaveTurn) {
     if (conversation.busy) return;
@@ -56,16 +63,19 @@ export function WaveChat({ conversation, tools, toolsOpen, setToolsOpen, toolsBu
     style={[styles.surface, inPanel && styles.panel, talking && !toolsOpen && !update && !notice && styles.panelToEdge, hidden && styles.hidden]}>
     {update && !toolsOpen ? <View style={[styles.update, talking && styles.updateAbove]}>{update}</View> : null}
     {notice && !toolsOpen ? <Text accessibilityRole="alert" aria-live="assertive" style={styles.notice}>{notice}</Text> : null}
-    {talking ? <WaveMessages conversation={conversation} reduceMotion={reduceMotion} hidden={toolsOpen || hidden}
+    {talking ? <WaveMessages conversation={conversation} reduceMotion={reduceMotion} hidden={toolsOpen || hidden} crisisNow={crisisNow}
       tool={toolMessage ? <WaveToolTurn key={toolMessage.id} message={toolMessage} reduceMotion={reduceMotion} onAnswer={setAnswer}
-        onBreathe={onBreathe} /> : null}
+        visible={toolVisible} onBreathe={onBreathe} /> : null}
       onTurn={turn => void send(turn)} onRetry={() => void retry()}
       onOpen={(destination, words, id, reminder) => void tools.openDestination(destination, id, reminder, words)} onReceipt={tools.openReceipt} /> : null}
     {toolsOpen ? <WaveToolsMenu tools={tools} canRecord={canRecord} onRecord={onRecord} /> : null}
-    {!talking && !toolsOpen && !update ? <WaveSuggestions tools={tools} inPanel={inPanel} reduceMotion={reduceMotion} /> : null}
+    {!talking && !toolsOpen && !update && !showResume ? <WaveSuggestions tools={tools} inPanel={inPanel} reduceMotion={reduceMotion} /> : null}
+    {showResume ? <WaveToolResume {...showResume} disabled={conversation.busy} /> : null}
     {tools.upcoming ? <UpcomingActionOverview row={tools.upcoming} onClose={tools.closeUpcoming} onEdit={tools.editUpcoming} /> : null}
-    <WaveComposer key="composer" conversation={conversation} answer={answer} toolsOpen={toolsOpen} toolsButton={toolsButton} inPanel={inPanel}
-      onToggleTools={() => { Keyboard.dismiss(); setToolsOpen(!toolsOpen); }} onSend={sendDraft} />
+    <WaveComposer key="composer" conversation={conversation} answer={toolOpen ? answer : null}
+      toolsOpen={toolsOpen} toolsButton={toolsButton} inPanel={inPanel}
+      onToggleTools={() => { Keyboard.dismiss(); setToolsOpen(!toolsOpen); }} onSend={sendDraft}
+      onReturnToChat={toolOpen ? onReturnToChat : undefined} />
   </View>;
 }
 

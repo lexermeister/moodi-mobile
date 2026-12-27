@@ -1,28 +1,34 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { AgreedTask } from './AgreedTask';
-import { GuidedActionFooter, guidedStyles } from './GuidedActionUI';
+import { GuidedActionFooter, GuidedActionNavigation, guidedStyles } from './GuidedActionUI';
 import { todoDueDateLabel, todoScheduleLabel } from './todoDates';
 import { todoOutcomeLabels, todoTitle, type TodoAction, type TodoOutcomeStatus } from './todoTypes';
 import { useTodoCheckIn } from './useTodoCheckIn';
 
-export function TodoCheckIn({ action, occurrenceDate, onSaved }: {
+export function TodoCheckIn({ action, occurrenceDate, onSaved, onReturnToChat, onStartedChange, onReportDateChange }: {
   action: TodoAction;
   occurrenceDate?: string | null;
   onSaved: (action: TodoAction) => void;
+  onReturnToChat: () => void;
+  onStartedChange: (started: boolean) => void;
+  onReportDateChange: (date: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const { recurring, date, setDate, outcome, setOutcome, note, setNote, busy, error, clearError, occurrence, recorded, completed,
-    validDate, canSave, reset, save,
+    validDate, canSave, reset, save, started,
   } = useTodoCheckIn({ action, occurrenceDate, onSaved: saved => { onSaved(saved); setEditing(false); } });
+  useLayoutEffect(() => { onStartedChange(started); }, [onStartedChange, started]);
+  useLayoutEffect(() => { onReportDateChange(validDate ? date : ''); }, [date, onReportDateChange, validDate]);
   const title = todoTitle(action.title, action.settings.exact_task);
   const description = action.settings.exact_task.trim();
   const schedule = todoScheduleLabel(action, validDate ? occurrence : null);
 
   const status = completed ? 'Completed' : recorded && todoOutcomeLabels[recorded.outcome];
   return <View style={guidedStyles.sheet}>
+    <GuidedActionNavigation onReturnToChat={onReturnToChat} />
     <ScrollView style={guidedStyles.scroll} contentContainerStyle={guidedStyles.content} keyboardShouldPersistTaps="handled">
       <Text accessibilityRole="header" style={guidedStyles.title}>{title}</Text>
       {description.toLowerCase().replace(/[.!?]$/, '') !== title.toLowerCase() ?

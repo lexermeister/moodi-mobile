@@ -3,7 +3,7 @@ import test from 'node:test';
 import { appNow } from '../src/features/demo/appClock.ts';
 import { calendarDateValue } from '../src/features/journey/upcomingSessionDateTime.ts';
 import { createWaveConversation } from '../src/features/shell/waveConversation.ts';
-import { moodReceipt, practiceReceipt, receiptSummary, savedInstead, todoReceipt } from '../src/features/shell/waveReceipt.ts';
+import { moodReceipt, practiceReceipt, receiptSummary, savedInstead, savedPracticeDraft, savedTodoReport, todoReceipt } from '../src/features/shell/waveReceipt.ts';
 import { answeredWith, leftLine, moodLines, practiceDone, practiceLines, practiceOpening, savedLine, todoQuestion } from '../src/features/shell/waveTool.ts';
 import { breathedData, newPracticeData } from '../src/features/actions/practiceFlowDomain.ts';
 
@@ -264,4 +264,28 @@ test('only a receipt for the same entry replaces an open check-in', () => {
   assert.equal(savedInstead(todo, { kind: 'todo', actionId: 't1', day: '2026-12-25' }), true);
   assert.equal(savedInstead(todo, { kind: 'todo', actionId: 't1', day: today }), false);
   assert.equal(savedInstead({ ...todo, occurrence_date: null }, { kind: 'todo', actionId: 't1', day: null }), true);
+});
+
+test('a suspended to-do matches a saved outcome by action and the date being edited', () => {
+  const earlier = '2026-12-25';
+  const receipt = { kind: 'todo', action_id: 't1', entry_id: 'entry', day: today, occurrence_date: null, outcome: 'completed' };
+  assert.equal(savedTodoReport(receipt, 't1', today, false), true);
+  assert.equal(savedTodoReport(receipt, 't1', '', false), false);
+  assert.equal(savedTodoReport(receipt, 't2', today, false), false);
+  assert.equal(savedTodoReport(receipt, 't1', earlier, false), false);
+  assert.equal(savedTodoReport({ ...receipt, entry_id: null }, 't1', today, false), false);
+  assert.equal(savedTodoReport({ ...receipt, outcome: null }, 't1', today, false), false);
+  assert.equal(savedTodoReport(receipt, 't1', today, true), false, 'A recurring to-do needs an occurrence');
+  const recurring = { ...receipt, occurrence_date: earlier };
+  assert.equal(savedTodoReport(recurring, 't1', today, true), false, 'The receipt is for a different occurrence');
+  assert.equal(savedTodoReport(recurring, 't1', earlier, true), true);
+});
+
+test('a suspended practice matches only its saved draft id and action', () => {
+  const receipt = { kind: 'practice', action_id: 'a1', entry_id: 'first', day: today, outcome: 'completed' };
+  assert.equal(savedPracticeDraft(receipt, 'a1', 'first'), true);
+  assert.equal(savedPracticeDraft(receipt, 'a1', 'second'), false);
+  assert.equal(savedPracticeDraft(receipt, 'a2', 'first'), false);
+  assert.equal(savedPracticeDraft(receipt, 'a1', null), false);
+  assert.equal(savedPracticeDraft({ ...receipt, outcome: null }, 'a1', 'first'), false);
 });

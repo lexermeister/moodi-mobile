@@ -56,7 +56,8 @@ export function useWaveConversation() {
   }, [chat]);
 
   return { ...state, status, available: status === 'ready', refreshAvailability, setDraft: chat.setDraft, reset: chat.reset,
-    startTool: chat.startTool, describeTool: chat.describeTool, resumeTool: chat.resumeTool, endTool: chat.endTool, closeTool: chat.closeTool,
+    startTool: chat.startTool, describeTool: chat.describeTool, resumeTool: chat.resumeTool, foldTool: chat.foldTool,
+    endTool: chat.endTool, closeTool: chat.closeTool,
     // Someone can type faster than the first check. If the chat is off after all, their words stay with “Try again”.
     send: async (turn: WaveTurn) => status === 'offline' ? undefined : chat.send(turn),
     // A notification can open Moodi before the first check has answered.

@@ -1,6 +1,6 @@
 import { Button } from '@/ui/components';
 import { theme } from '@/ui/theme';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { RatingAction, RatingEntry, RatingEntryValues } from './actionTypes';
@@ -28,16 +28,22 @@ function dateLabel(values: RatingEntryValues) {
   });
 }
 
-export function MoodEntryWizard({ action, draft, onClose }: { action: RatingAction; draft: RatingEntry; onClose: () => void }) {
+export function MoodEntryWizard({ action, draft, onClose, onReturnToChat, onStartedChange }: {
+  action: RatingAction; draft: RatingEntry; onClose: () => void;
+  onReturnToChat?: () => void; onStartedChange?: (started: boolean) => void;
+}) {
   const { entryId, adaptive, writer, values, update, zone, ratingPrompt, preparation, retryPreparation, prepared, continueWithoutAI, skipAI,
     steps, step, stepIndex, move, back, next, reviewFrom, changeDate, extraRatings, lastRating, missingMood,
-    reflectionKey, initialReflection, manualReflection, busy, error, confirmAttempted, locked, finish, saveDraft,
+    reflectionKey, initialReflection, manualReflection, busy, error, confirmAttempted, locked, finish, saveDraft, hasAnswers,
   } = useMoodCheckIn({ action, draft, onClose });
   const question = (target: MoodQuestionTarget, fallback: string) => moodQuestionText(preparation, target, fallback, zone);
   const [editingDate, setEditingDate] = useState(false);
   const [dateInput, setDateInput] = useState(() => capturedDate(values).toISOString().slice(0, 10));
   const [timeInput, setTimeInput] = useState(() => capturedDate(values).toISOString().slice(11, 16));
   const [dateError, setDateError] = useState<string | null>(null);
+  const started = hasAnswers || busy || values.entry_time !== draft.values.entry_time ||
+    (editingDate && (dateInput !== capturedDate(values).toISOString().slice(0, 10) || timeInput !== capturedDate(values).toISOString().slice(11, 16)));
+  useLayoutEffect(() => { onStartedChange?.(started); }, [onStartedChange, started]);
   const labelInput = action.settings.configuration.input_kind === 'label';
   async function saveDate() {
     const problem = await changeDate(dateInput, timeInput);
@@ -58,7 +64,7 @@ export function MoodEntryWizard({ action, draft, onClose }: { action: RatingActi
     <View style={styles.answer}><Text style={styles.hint}>{label}</Text><Text style={styles.body}>{answer}</Text></View>
   </View>;
   return <View style={guidedStyles.sheet}>
-    <GuidedActionNavigation
+    <GuidedActionNavigation onReturnToChat={onReturnToChat}
       back={prepared && (stepIndex > 0 || step === 'reflection') ? {
         label: step === 'reflection' ? '‹ Back to ratings' : '‹ Back', disabled: locked,
         onPress: back,

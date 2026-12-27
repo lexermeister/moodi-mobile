@@ -1,10 +1,9 @@
-import { createContext, useCallback, useContext, useRef, useState, type PropsWithChildren } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { Alert } from '@/ui/alert';
 import { openDailyMoodEntry, openMoodReminder } from '../actions/actionsApi';
 import type { RatingAction, RatingEntry } from '../actions/actionTypes';
 import type { ActivityFlowStep } from '../actions/ActivityActionFlow';
 import type { MoodReminder } from '../actions/moodReminderDomain';
-import { nothingStarted, type PracticeFlowStep } from '../actions/usePracticeCheckIn';
 import { canReportTodoDate, todoDone, todoReportDate } from '../actions/todoDates';
 import { todoTitle, type TodoAction } from '../actions/todoTypes';
 import type { ScheduledReminderDay } from '../reminders/reminderTypes';
@@ -18,8 +17,6 @@ type MoodSession = { action: RatingAction; draft?: RatingEntry; reminder?: MoodR
 export type InChat = { words?: string };
 type PanelState = {
   practiceSession: { actionId: string; attemptId?: string; reminderDay?: ScheduledReminderDay } | null;
-  practiceStep: PracticeFlowStep;
-  setPracticeStep: (step: PracticeFlowStep) => void;
   openPracticeCheckIn: (actionId: string, attemptId?: string, reminderDay?: ScheduledReminderDay, inChat?: InChat) => void;
   finishCheckIn: () => void;
   finishing: boolean;
@@ -31,7 +28,9 @@ type PanelState = {
   refreshActions: () => void;
   recordingRequested: boolean;
   setRecordingRequested: (value: boolean) => void;
-  checkInUntouched: boolean;
+  standaloneFolded: boolean;
+  dismissCheckIn: () => void;
+  resumeStandalone: () => void;
   moodSession: MoodSession | null;
   activityActionId: string | null;
   activityReminderDay: ScheduledReminderDay | undefined;
@@ -49,7 +48,7 @@ type PanelState = {
   chatTool: string | null;
   /** Something is half done, wherever it is shown. A check-in waiting untouched in the chat holds nothing up. */
   checkInOpen: boolean;
-  /** The check-in in the chat holds something the person did. */
+  /** The check-in holds answers or a save in progress. */
   toolStarted: boolean;
   setToolStarted: (started: boolean) => void;
   /** The check-in in the chat says how to put itself away. It resolves to false while its answers are not stored. */
@@ -65,14 +64,14 @@ type PanelState = {
 const PanelContext = createContext<PanelState | null>(null);
 export function MoodiPanelProvider({ children }: PropsWithChildren) {
   const waveConversation = useWaveConversation();
-  const { startTool, resumeTool, endTool, closeTool } = waveConversation;
+  const { startTool, resumeTool, endTool, closeTool, foldTool } = waveConversation;
   // Kept beside the session, not read from the messages: a check-in must never flash up on its own screen in between.
   const [chatTool, setChatTool] = useState<string | null>(null);
   const [toolStarted, setToolStarted] = useState(false);
   const leaveTool = useRef<(() => Promise<boolean>) | null>(null);
   const onLeaveTool = useCallback((leave: (() => Promise<boolean>) | null) => { leaveTool.current = leave; }, []);
   const [practiceSession, setPracticeSession] = useState<{ actionId: string; attemptId?: string; reminderDay?: ScheduledReminderDay } | null>(null);
-  const [practiceStep, setPracticeStep] = useState<PracticeFlowStep>('agreement');
+  const [standaloneFolded, setStandaloneFolded] = useState(false);
   const [open, setOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [recordingRequested, setRecordingRequested] = useState(false);
@@ -86,19 +85,17 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   const moodRequest = useRef(0);
   const [moodOpening, setMoodOpening] = useState(false);
   const [moodOpenError, setMoodOpenError] = useState<string | null>(null);
+  const session = practiceSession ?? moodSession ?? activityActionId ?? todoAction?.id;
+  const shown = useRef({ chatTool, standaloneFolded, session });
+  useLayoutEffect(() => { shown.current = { chatTool, standaloneFolded, session }; }, [chatTool, session, standaloneFolded]);
   const setActivityStep = useCallback((step: ActivityFlowStep) => {
     showActivityStep(step);
     if (step === 'saved') setEntryVersion(value => value + 1);
   }, []);
-  const unfinished = chatTool ? toolStarted : Boolean(moodSession ||
-    (activityActionId && activityStep !== 'agreement' && activityStep !== 'saved') || (practiceSession && !nothingStarted(practiceStep)));
-  // A reminder's check-in keeps the day it was sent for, so it stays open too.
-  const checkInUntouched = !unfinished && Boolean((activityActionId && !activityReminderDay) ||
-    (practiceSession && !practiceSession.reminderDay));
+  const unfinished = toolStarted || Boolean(activityActionId && activityStep !== 'agreement' && activityStep !== 'saved');
   const waiting = Boolean(chatTool) && !open && !unfinished && !practiceSession?.reminderDay;
   const checkInOpen = moodOpening || (!waiting && Boolean(moodSession || practiceSession || activityActionId || todoAction));
-  // Minimizing keeps the current form mounted. Reopen it in place, and ask before
-  // replacing a work-in-progress form with a different task.
+  // Ask before replacing answers that the current check-in cannot put away itself.
   const switchTask = useCallback(async <T,>(start: () => T | Promise<T>): Promise<T | undefined> => {
     // A check-in in the chat stores its own draft first, so there is nothing to lose and nothing to ask.
     if (!unfinished || (chatTool && await leaveTool.current?.())) return start();
@@ -109,6 +106,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
       ]);
     });
   }, [chatTool, unfinished]);
+  const resumeStandalone = () => { setStandaloneFolded(false); setOpen(true); };
   /** The chat has to be there to hold a check-in. Without it the guided screen opens, as from Home. */
   const chatFor = (inChat?: InChat) => waveConversation.status === 'offline' ? undefined : inChat;
   function startInChat(kind: WaveTool['kind'], actionId: string, { words }: InChat) {
@@ -122,7 +120,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   function comeBack(inChat?: InChat) {
     if (chatTool && !inChat) return false;
     if (chatTool) resumeTool(chatTool, inChat?.words);
-    setOpen(true);
+    resumeStandalone();
     return true;
   }
   const openMoodCheckIn = async (session: MoodSession, inChat?: InChat) => {
@@ -158,7 +156,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   }
   const openActivityCheckIn = (actionId: string, reminderDay?: ScheduledReminderDay) => {
     if (activityActionId === actionId && activityReminderDay?.local_date === reminderDay?.local_date &&
-        activityReminderDay?.time_zone === reminderDay?.time_zone) { setOpen(true); return; }
+        activityReminderDay?.time_zone === reminderDay?.time_zone) { resumeStandalone(); return; }
     switchTask(() => {
       clearPanelFlow();
       setActivityStep('agreement'); setActivityActionId(actionId); setActivityReminderDay(reminderDay); setOpen(true);
@@ -184,16 +182,22 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
         practiceSession.reminderDay?.time_zone === reminderDay?.time_zone && comeBack(chatFor(inChat))) return;
     switchTask(() => {
       clearPanelFlow();
-      setPracticeStep('agreement'); setPracticeSession({ actionId, attemptId, reminderDay }); setOpen(true);
+      setPracticeSession({ actionId, attemptId, reminderDay }); setOpen(true);
       const chat = chatFor(inChat);
       if (chat) startInChat('practice', actionId, chat);
     });
   };
-  const finishCheckIn = () => { setFinishing(true); setOpen(false); setEntryVersion(value => value + 1); };
+  const finishCheckIn = () => {
+    if (shown.current.session !== session) return;
+    setFinishing(true);
+    if (!shown.current.standaloneFolded) setOpen(false);
+    setEntryVersion(value => value + 1);
+  };
   const practiceSaved = () => setEntryVersion(value => value + 1);
   const clearPanelFlow = useCallback(() => {
     ++moodRequest.current;
     setFinishing(false);
+    setStandaloneFolded(false);
     setMoodOpening(false);
     setMoodOpenError(null);
     setPracticeSession(null);
@@ -206,8 +210,19 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     setChatTool(null);
     closeTool();
   }, [closeTool]);
+  const dismissCheckIn = useCallback(() => {
+    if (finishing || standaloneFolded) return;
+    if (unfinished) {
+      if (chatTool) foldTool();
+      else setStandaloneFolded(true);
+    } else if (chatTool || practiceSession || moodSession || activityActionId || todoAction || moodOpening || moodOpenError) {
+      clearPanelFlow();
+    }
+  }, [activityActionId, chatTool, clearPanelFlow, finishing, foldTool, moodOpenError, moodOpening, moodSession,
+    practiceSession, standaloneFolded, todoAction, unfinished]);
   const finishTool = useCallback((lines: WaveLine[]) => {
-    if (chatTool) endTool(chatTool, lines);
+    if (!chatTool || shown.current.chatTool !== chatTool) return;
+    endTool(chatTool, lines);
     clearPanelFlow();
     setEntryVersion(value => value + 1);
   }, [chatTool, clearPanelFlow, endTool]);
@@ -217,7 +232,7 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     // The chat asks about one day. When there is none to report, the guided screen lets the person pick a date.
     const { date, today } = todoReportDate(action, occurrenceDate);
     const chat = canReportTodoDate(action, date, today, occurrenceDate) ? chatFor(inChat) : undefined;
-    if (chatTool && todoAction?.id === action.id && todoOccurrenceDate === (occurrenceDate ?? null) && comeBack(chat)) return;
+    if (todoAction?.id === action.id && todoOccurrenceDate === (occurrenceDate ?? null) && comeBack(chat)) return;
     void switchTask(() => {
       clearPanelFlow(); setOpen(true);
       if (chat && todoDone(action, date)) {
@@ -231,7 +246,8 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
     });
   };
   const todoSaved = (action: TodoAction) => {
-    setTodoAction(current => current?.id === action.id ? action : current);
+    if (shown.current.session === action.id && shown.current.standaloneFolded) clearPanelFlow();
+    else setTodoAction(current => current?.id === action.id ? action : current);
     setEntryVersion(value => value + 1);
   };
   const openRecordingPrompt = useCallback(() => switchTask(() => {
@@ -239,8 +255,8 @@ export function MoodiPanelProvider({ children }: PropsWithChildren) {
   }), [clearPanelFlow, switchTask]);
   const refreshActions = () => setEntryVersion(value => value + 1);
   const resetPanel = () => { waveConversation.reset(); clearPanelFlow(); setOpen(false); setEntryVersion(value => value + 1); };
-  return <PanelContext.Provider value={{ practiceSession, practiceStep, setPracticeStep, openPracticeCheckIn, finishCheckIn, finishing, practiceSaved, open, setOpen, openChat, openRecordingPrompt,
-    recordingRequested, setRecordingRequested, checkInUntouched, moodSession, activityActionId, activityReminderDay, activityStep, setActivityStep, openMoodCheckIn,
+  return <PanelContext.Provider value={{ practiceSession, openPracticeCheckIn, finishCheckIn, finishing, practiceSaved, open, setOpen, openChat, openRecordingPrompt,
+    recordingRequested, setRecordingRequested, standaloneFolded, dismissCheckIn, resumeStandalone, moodSession, activityActionId, activityReminderDay, activityStep, setActivityStep, openMoodCheckIn,
     openActivityCheckIn, openActivityConversation, todoAction, todoOccurrenceDate, openTodoAction, clearPanelFlow, todoSaved,
     resetPanel, chatTool, checkInOpen, toolStarted, setToolStarted, onLeaveTool, finishTool, entryVersion, moodOpening, moodOpenError, refreshActions, waveConversation }}>{children}</PanelContext.Provider>;
 }
