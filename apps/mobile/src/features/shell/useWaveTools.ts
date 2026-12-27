@@ -31,7 +31,7 @@ function suggested<T extends WaveCheckInAction>(items: readonly { action: T; sug
     [{ action, id: action.id, status, detail: waveCheckInDetail(action, status) }] : []);
 }
 
-/** What Moodi can open from the chat. Suggestions, the tools menu and replies all go through here to the same screens. */
+/** What Moodi can open from the chat. Suggestions, the tools menu and replies all go through here to the same check-ins. */
 export function useWaveTools(onRecord: () => void) {
   const { open, entryVersion, setOpen, refreshActions, openActivityCheckIn, openPracticeCheckIn, openMoodCheckIn, openTodoAction } = useMoodiPanel();
   const { openGuided } = useInAppReminders();
@@ -67,14 +67,14 @@ export function useWaveTools(onRecord: () => void) {
   });
   const waiting: WaitingItem[] = [
     ...moods.map(({ action, draft }): WaitingItem => ({ key: action.id, kind: 'mood',
-      title: draft ? 'Finish my mood check-in' : 'Record my mood', open: () => void mood.open(action) })),
+      title: draft ? 'Finish my mood check-in' : 'Record my mood', open: () => void mood.open(action, undefined, { words: draft ? 'Finish my mood check-in' : 'Record my mood' }) })),
     ...activities.map(({ action }): WaitingItem => ({ key: action.id, kind: 'activity', title: activityTitle(action.settings),
       open: () => openActivity(action, activityTitle(action.settings)) })),
     ...practices.map(({ action }): WaitingItem => ({ key: action.id, kind: 'practice', title: practiceTitle(action.settings),
-      open: () => openPractice(action) })),
+      open: () => openPractice(action, { words: practiceTitle(action.settings) }) })),
     ...todos.map(({ action }): WaitingItem => ({ key: action.id, kind: 'todo',
       title: todoTitle(action.title, action.settings.exact_task), detail: todoStatus(action, day) === 'overdue' ? 'Overdue' : undefined,
-      open: () => void openTodoAction(action, todoOccurrenceDate(action)) })),
+      open: () => openTodoAction(action, todoOccurrenceDate(action), { words: todoTitle(action.title, action.settings.exact_task) }) })),
   ];
 
   /** Leave the sheet for a full screen. */
@@ -128,9 +128,9 @@ export function useWaveTools(onRecord: () => void) {
           if (status === 'draft' || status === 'early') openActivityCheckIn(current.id, scheduledDay);
           else openActivity(current, label);
           break;
-        case 'practise_relaxation_breathing': openPracticeCheckIn(current.id, undefined, scheduledDay); break;
-        case 'record_mood': await mood.open(current, () => stillOpening() && waveCheckInDay(current, appNow()) === shownDay); break;
-        case 'todo': openTodoAction(current, todoOccurrenceDate(current, tappedAt)); break;
+        case 'practise_relaxation_breathing': openPracticeCheckIn(current.id, undefined, scheduledDay, { words: label }); break;
+        case 'record_mood': await mood.open(current, () => stillOpening() && waveCheckInDay(current, appNow()) === shownDay, { words: label }); break;
+        case 'todo': openTodoAction(current, todoOccurrenceDate(current, tappedAt), { words: label }); break;
       }
     } catch {
       if (stillOpening()) setOpenError('I couldn’t open that. Please try again.');
@@ -139,11 +139,13 @@ export function useWaveTools(onRecord: () => void) {
     }
   }
 
-  async function openDestination(destination: WaveDestination, id?: string | null, reminder?: WaveReminderRef) {
+  /** `words` are the button someone tapped. A reply that opens something by itself has none. */
+  async function openDestination(destination: WaveDestination, id?: string | null, reminder?: WaveReminderRef, words?: string) {
     setOpenError(null);
+    const inChat = { words };
     try {
       if (reminder) {
-        if (!await openGuided(reminder.reminder_id)) setOpenError('That reminder has passed or changed.');
+        if (!await openGuided(reminder.reminder_id, inChat)) setOpenError('That reminder has passed or changed.');
         return;
       }
       switch (destination) {
@@ -152,11 +154,16 @@ export function useWaveTools(onRecord: () => void) {
         case 'reminders': openReminders(); break;
         case 'review': openReview(); break;
         case 'activity': if (id) openActivityCheckIn(id); break;
-        case 'practice': if (id) openPracticeCheckIn(id); break;
-        case 'mood': if (id) await openMoodCheckIn({ action: await getRatingAction(id) }); break;
+        case 'practice': {
+          const action = (await listConfirmedActions()).find(item => item.id === id);
+          if (action?.type === 'practise_relaxation_breathing') openPractice(action, inChat);
+          else setOpenError('That action has changed.');
+          break;
+        }
+        case 'mood': if (id) await openMoodCheckIn({ action: await getRatingAction(id) }, inChat); break;
         case 'todo': {
           const action = (await listActions()).find(item => item.id === id);
-          if (action && isTodoAction(action)) await openTodoAction(action, todoOccurrenceDate(action));
+          if (action && isTodoAction(action)) openTodoAction(action, todoOccurrenceDate(action), inChat);
           break;
         }
       }

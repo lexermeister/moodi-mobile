@@ -15,7 +15,7 @@ export function canRestartDemo() {
 export function useDemoReset() {
   const library = useSharedRecordingLibrary();
   const router = useRouter();
-  const { moodSession, resetPanel } = useMoodiPanel();
+  const { moodSession, checkInOpen, resetPanel } = useMoodiPanel();
   const [busy, setBusy] = useState(false);
 
   async function restart() {
@@ -39,7 +39,7 @@ export function useDemoReset() {
   }
 
   function confirmReset() {
-    if (moodSession) {
+    if (moodSession && checkInOpen) {
       Alert.alert('Finish your mood check-in first', 'Save and close it before restarting the demo.');
       return;
     }

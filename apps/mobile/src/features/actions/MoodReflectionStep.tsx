@@ -4,12 +4,12 @@ import { theme } from '@/ui/theme';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { appNow } from '../demo/appClock';
-import { prepareMoodReflection } from './actionsApi';
 import type { RatingEntryValues } from './actionTypes';
 import { formatMoodOpening } from './moodPreparationDomain';
 import { MoodResponseDots } from './MoodPreparationCloud';
-import { captureReflectionDraft, type MoodReflection } from './moodReflectionDomain';
+import type { MoodReflection } from './moodReflectionDomain';
 import { MEASUREMENTS, type MoodDraftWriter } from './moodWizardDomain';
+import { useMoodReflection } from './useMoodReflection';
 
 function ReflectionWait({ startedAt, saving }: { startedAt?: string; saving: boolean }) {
   const [showDots, setShowDots] = useState(false);
@@ -44,87 +44,24 @@ type Props = {
 export function MoodReflectionStep({
   actionId, entryId, writer, values, initial, timeZone, ratingPrompt, manual, locked, error, update, onReview,
 }: Props) {
-  const [cached] = useState(initial);
-  const [reflection, setReflection] = useState<MoodReflection | null | undefined>(cached ?? undefined);
-  const [retryCount, setRetryCount] = useState(0);
-  const [savingDraft, setSavingDraft] = useState(!cached);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const reflection = useMoodReflection({ actionId, entryId, writer, values, initial, timeZone, manual, locked, update, onReview });
+  const { answers, question, pending, unavailable, proposed, complete, canAddNote, note, marked, reviewLabel } = reflection;
   const [editingNote, setEditingNote] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const followReply = useRef(true);
-  const latest = useRef(values);
-  useEffect(() => { latest.current = values; }, [values]);
-
-  useEffect(() => {
-    if (manual || (!retryCount && (cached?.status === 'ready' || cached?.status === 'unavailable'))) return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let deadline: ReturnType<typeof setTimeout> | undefined;
-    const request = async (revision: number, retry: boolean) => {
-      try {
-        const saved = await prepareMoodReflection(actionId, entryId, revision, controller.signal, retry);
-        if (controller.signal.aborted) return;
-        setReflection(saved.ai_reflection ?? null);
-        if (saved.ai_reflection?.status === 'pending') {
-          timer = setTimeout(() => void request(revision, false), 1200);
-        } else {
-          clearTimeout(deadline);
-        }
-      } catch {
-        clearTimeout(deadline);
-        if (!controller.signal.aborted) setReflection(null);
-      }
-    };
-    void writer.save(latest.current).then(revision => {
-      if (controller.signal.aborted) return;
-      if (revision === null) throw new Error('Missing check-in revision');
-      setSavingDraft(false);
-      deadline = setTimeout(() => {
-        controller.abort();
-        setReflection(null);
-      }, 46_000);
-      void request(revision, retryCount > 0);
-    }).catch(() => {
-      if (controller.signal.aborted) return;
-      setSavingDraft(false);
-      setSaveFailed(true);
-      setReflection(null);
-    });
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-      clearTimeout(deadline);
-    };
-  }, [actionId, cached, entryId, manual, retryCount, writer]);
-
-  const answers = values.reflection_answers ?? [];
-  const lastAnswer = answers.at(-1)?.answer;
-  const reply = reflection?.reply;
-  const question = reply?.kind === 'question' ? formatMoodOpening(reply.text, timeZone) : null;
-  const pending = !manual && (reflection === undefined || reflection?.status === 'pending');
-  const unavailable = !manual && (reflection === null || reflection?.status === 'unavailable');
-  const reviewLabel = question && !values.reflection_draft?.trim() ? 'Skip question and review'
-    : pending ? 'Review without waiting' : 'Review check-in';
-  const canAddNote = (manual || unavailable) && answers.length === 0;
-  const proposed = reply?.kind === 'note' ? reply.text : null;
-  const complete = reply?.kind === 'note' || reply?.kind === 'finish';
-  const note = values.session_note_draft ?? values.session_note ?? proposed ??
-    ((manual || unavailable) ? (values.reflection_draft?.trim() || lastAnswer) : null);
-  const marked = Boolean(values.session_note);
   const ratings = [
     ['Mood', values.mood_label ?? values.mood_value],
     ...MEASUREMENTS.map(item => [item.label, values[item.field]] as const),
   ] as const;
 
   function send() {
-    if (locked || !values.reflection_draft?.trim() || !question) return;
     Keyboard.dismiss();
-    update(captureReflectionDraft(values, reflection));
+    reflection.send();
   }
 
   function review() {
     Keyboard.dismiss();
-    onReview(captureReflectionDraft(values, question ? reflection : null));
+    reflection.review();
   }
 
   return <>
@@ -147,18 +84,13 @@ export function MoodReflectionStep({
           style={guidedStyles.secondary}>{formatMoodOpening(turn.question, timeZone)}</Text> : null}
         <View style={styles.answer}><Text accessibilityLabel={`You. ${turn.answer}`} style={styles.answerText}>{turn.answer}</Text></View>
       </View>)}
-      {pending ? <ReflectionWait key={retryCount} startedAt={reflection?.started_at} saving={savingDraft} /> : null}
+      {pending ? <ReflectionWait key={reflection.retryCount} startedAt={reflection.startedAt} saving={reflection.savingDraft} /> : null}
       {unavailable ? <View style={styles.failure}>
         <Text accessibilityLiveRegion="polite" style={styles.secondaryText}>
-          {saveFailed ? 'Couldn’t save your check-in. Try again to send it.'
+          {reflection.saveFailed ? 'Couldn’t save your check-in. Try again to send it.'
             : 'Moodi couldn’t prepare a reply. You can try again or review your check-in.'}
         </Text>
-        <Pressable accessibilityRole="button" disabled={locked} onPress={() => {
-          setSavingDraft(true);
-          setSaveFailed(false);
-          setReflection(undefined);
-          setRetryCount(count => count + 1);
-        }} style={styles.link}><Text style={styles.linkText}>Try again</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={locked} onPress={reflection.retry} style={styles.link}><Text style={styles.linkText}>Try again</Text></Pressable>
       </View> : null}
       {complete ? <Text accessibilityLiveRegion="polite" style={styles.closing}>
         Thanks for sharing. We can leave it there.
@@ -189,14 +121,10 @@ export function MoodReflectionStep({
         </View>
         {!editingNote ? <Text style={styles.answerText}>{note}</Text> :
           <TextInput value={note ?? ''} accessibilityLabel="Session note" multiline maxLength={750}
-            editable={!locked} style={styles.input} onChangeText={text => {
-              update(marked
-                ? { session_note_draft: text, session_note: text.trim() || null }
-                : { session_note_draft: text });
-            }} />}
+            editable={!locked} style={styles.input} onChangeText={reflection.editNote} />}
       </View> : null}
       {note?.trim() ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: marked, disabled: locked }}
-        disabled={locked} onPress={() => update({ session_note: marked ? null : note.trim() })} style={styles.mark}>
+        disabled={locked} onPress={reflection.toggleNote} style={styles.mark}>
         <Text style={styles.check}>{marked ? '✓' : '○'}</Text>
         <Text style={[styles.linkText, styles.markLabel]}>Bring this to my next session</Text>
       </Pressable> : null}

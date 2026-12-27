@@ -1,58 +1,25 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { AgreedTask } from './AgreedTask';
 import { GuidedActionFooter, guidedStyles } from './GuidedActionUI';
-import { saveTodoOutcome } from './actionsApi';
-import { dayInZone } from './moodSchedule';
-import { canReportTodoDate, todoOccurrenceDate, todoOccurrenceCompleted, todoDueDateLabel, todoScheduleLabel } from './todoDates';
-import { latestTodoOutcome, todoOutcomeLabels, todoTitle, type TodoAction, type TodoOutcomeStatus } from './todoTypes';
-import { appNow } from '../demo/appClock';
+import { todoDueDateLabel, todoScheduleLabel } from './todoDates';
+import { todoOutcomeLabels, todoTitle, type TodoAction, type TodoOutcomeStatus } from './todoTypes';
+import { useTodoCheckIn } from './useTodoCheckIn';
 
 export function TodoCheckIn({ action, occurrenceDate, onSaved }: {
   action: TodoAction;
   occurrenceDate?: string | null;
   onSaved: (action: TodoAction) => void;
 }) {
-  const recurring = Boolean(action.schedule?.repeat);
-  const timeZone = action.schedule?.time_zone ?? action.reminder?.time_zone ??
-    Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const today = dayInZone(appNow(), timeZone).key;
-  const initialDate = occurrenceDate ?? todoOccurrenceDate(action) ?? (recurring ? '' : today);
-  const [date, setDate] = useState(initialDate);
   const [editing, setEditing] = useState(false);
-  const [outcome, setOutcome] = useState<TodoOutcomeStatus | null>(null);
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const saving = useRef(false);
-  const occurrence = recurring ? date : null;
-  const recorded = latestTodoOutcome(action, occurrence);
-  const completed = Boolean(action.completed_at || (occurrence && todoOccurrenceCompleted(action, occurrence)));
-  const validDate = canReportTodoDate(action, date, today, occurrenceDate);
-  const canSave = validDate && !completed;
+  const { recurring, date, setDate, outcome, setOutcome, note, setNote, busy, error, clearError, occurrence, recorded, completed,
+    validDate, canSave, reset, save,
+  } = useTodoCheckIn({ action, occurrenceDate, onSaved: saved => { onSaved(saved); setEditing(false); } });
   const title = todoTitle(action.title, action.settings.exact_task);
   const description = action.settings.exact_task.trim();
   const schedule = todoScheduleLabel(action, validDate ? occurrence : null);
-
-  async function save(status: TodoOutcomeStatus, text = '') {
-    if (!canSave || saving.current) return;
-    saving.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      onSaved(await saveTodoOutcome(action, { outcome: status, date, occurrence, note: text, timeZone }));
-      setEditing(false);
-      setOutcome(null);
-      setNote('');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not save the outcome. Try again.');
-    } finally {
-      saving.current = false;
-      setBusy(false);
-    }
-  }
 
   const status = completed ? 'Completed' : recorded && todoOutcomeLabels[recorded.outcome];
   return <View style={guidedStyles.sheet}>
@@ -96,13 +63,13 @@ export function TodoCheckIn({ action, occurrenceDate, onSaved }: {
     {editing || recurring || !completed ? <GuidedActionFooter horizontal>
       {editing ? <>
         <Button agent secondary label="Back" disabled={busy} onPress={() => {
-          setDate(initialDate); setOutcome(null); setNote(''); setError(null); setEditing(false);
+          reset(); setEditing(false);
         }} />
         <Button agent label={busy ? 'Saving…' : 'Save outcome'} disabled={busy || !canSave || !outcome}
           onPress={() => { if (outcome) void save(outcome, note); }} />
       </> : <>
         <Button agent secondary={canSave} label={completed ? 'Log another date' : recorded ? 'Update outcome' : 'Log outcome'}
-          disabled={busy} onPress={() => { setError(null); if (completed) setDate(''); setEditing(true); }} />
+          disabled={busy} onPress={() => { clearError(); if (completed) setDate(''); setEditing(true); }} />
         {canSave ? <Button agent label={busy ? 'Saving…' : 'Mark as done'} disabled={busy}
           onPress={() => void save('completed')} /> : null}
       </>}

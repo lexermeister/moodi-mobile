@@ -1,0 +1,864 @@
+// Run against the temporary, offline tests.web_review fixture only (MOODI_REVIEW_INLINE=1).
+// Check-ins that open inside the chat: they keep the conversation, save once, and leave a receipt from the stored record.
+// Every person, action and reply here is fictional. No model is called.
+const assert = require('node:assert/strict');
+const { open, run, zone } = require('./wave_review_page.cjs');
+
+const question = 'What do you think shaped your mood today?';
+const small = { width: 320, height: 640 };
+const desktop = { width: 1280, height: 900 };
+const support = 'I\'m glad you told me. Please contact a trusted friend or family member. If nobody is available, seek urgent mental ' +
+  'health care. If you might hurt yourself, call emergency services now (UAE ambulance: 998).';
+
+/** The stored records, and every request the app made for them. */
+function records(app) {
+  const { ids, page } = app;
+  const calls = [];
+  page.on('request', request => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith('/api/')) calls.push(`${request.method()} ${pathname}`);
+  });
+  const mood = ids.mood ?? ids.mood_energy ?? ids.mood_full;
+  return {
+    count: pattern => calls.filter(call => pattern.test(call)).length,
+    moods: async () => (await app.api(`/actions/${mood}/entries`)).entries,
+    practices: async () => (await app.api(`/actions/${ids.practice}/practice-attempts`)).attempts,
+    todo: async () => (await app.api('/actions?include_todos=true')).actions.find(item => item.id === ids.todo),
+  };
+}
+/** Sets a rating with the keyboard, the way the slider is meant to work without a mouse. */
+async function rate(page, label, value) {
+  const slider = page.getByRole('slider', { name: label });
+  await slider.focus();
+  await page.keyboard.press('Home');
+  for (let step = 0; step < value; step++) await page.keyboard.press('ArrowRight');
+  assert.equal(await slider.getAttribute('aria-valuetext'), `${value} out of 10`);
+}
+/** Presses at a person's pace. A second press that lands right after the first is dropped as a double tap. */
+async function tap(app, name) {
+  await app.button(name).click();
+  await app.page.waitForTimeout(450);
+}
+/** Each new question comes to the end of the chat, with its answers in reach. */
+async function atEnd(app) {
+  await app.page.waitForTimeout(250);
+  const left = await app.chat().evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight);
+  assert.ok(left <= 1, `The end is ${left}px away`);
+}
+const mood = app => app.page.getByRole('slider', { name: 'Whole-day mood' });
+const suggestion = (app, name) => app.page.getByRole('group', { name: 'Suggestions' }).getByRole('button', { name });
+const receipt = app => app.chat().getByRole('button', { name: /View$/ });
+async function fromTools(app, name) {
+  await app.button('Open tools').click();
+  await app.page.getByRole('group', { name: 'Tools' }).getByRole('button', { name }).click();
+}
+/** Nothing is left to press a second time, and the words before the check-in are still there. */
+async function closed(app, before) {
+  for (const label of ['Save', 'Continue', 'Finish later', 'Not now', 'Skip']) assert.equal(await app.button(label).count(), 0, label);
+  assert.equal(await app.page.getByRole('slider').count(), 0);
+  if (before) await app.chat().getByText(before, { exact: true }).waitFor();
+  await app.input.waitFor();
+}
+async function hello(app) {
+  await app.launch();
+  await app.say('Hello');
+  await app.chat().getByText('Thanks for telling me. I’m here to listen.').waitFor();
+  await app.answered();
+}
+/** Whole on screen, not only somewhere in the scroll. */
+async function inView(app, text) {
+  const box = await app.chat().getByText(text).last().boundingBox();
+  const log = await app.chat().boundingBox();
+  assert.ok(box && box.y >= log.y - 1 && box.y + box.height <= log.y + log.height + 1, `Not in view: ${text}`);
+}
+
+// The whole mood check-in, after a conversation that has to survive it.
+const moodFlow = (name, size) => async browser => {
+  const app = await open(browser, `mood-${name}`, { ...size, seed: { actions: ['mood_full'] } });
+  const { page, button } = app;
+  const { moods, count } = records(app);
+  await hello(app);
+  await fromTools(app, /^Record my mood|^Record mood/);
+  await mood(app).waitFor();
+  assert.equal(app.posts.length, 1, 'Opening a check-in asks Wave nothing');
+  assert.equal(await page.getByRole('heading', { name: 'How do you feel today?' }).count(), 0, 'Not the guided screen');
+  await app.chat().getByText('How do you feel today?').waitFor();
+  assert.equal(await button('Continue').isDisabled(), true, 'Nothing is rated for the person');
+  await atEnd(app); await app.fits('slider'); await app.shot('1-slider');
+  await rate(page, 'Whole-day mood', 6);
+  await app.shot('2-rated');
+  await tap(app, 'Continue');
+  await app.chat().getByText('Want to rate these too?').waitFor();
+  await atEnd(app); await app.fits('optional'); await app.shot('3-optional');
+  await rate(page, 'Energy', 3);
+  await tap(app, 'Continue');
+  await app.chat().getByText(question).waitFor();
+  assert.equal(await app.page.getByRole('textbox', { name: 'Message Moodi' }).getAttribute('placeholder'), 'Answer Moodi');
+  assert.equal(count(/\/prepare$/), 1, 'Prepared once');
+  assert.equal(count(/\/reflect$/), 1, 'Asked once');
+  await inView(app, question);
+  await atEnd(app); await app.fits('question'); await app.shot('4-question');
+  await app.say('Work was long, but a friend called.');
+  await app.chat().getByText('Work was long, but a friend called.').waitFor();
+  await app.chat().getByText('How did it feel when you came back inside?').waitFor();
+  assert.equal(count(/\/reflect$/), 2);
+  assert.equal(app.posts.length, 1, 'An answer to the check-in is not a chat message');
+  await tap(app, 'Skip');
+  await button('Save').waitFor();
+  await app.draft('Mood check-in').getByText('6/10').waitFor();
+  assert.deepEqual((await moods()).map(entry => entry.status), ['draft'], 'Nothing is logged before Save');
+  assert.equal(await receipt(app).count(), 0);
+  await page.waitForTimeout(700);
+  await atEnd(app); await app.fits('review'); await app.shot('5-review');
+  await button('Save').dblclick();
+  await receipt(app).waitFor();
+  assert.match(await receipt(app).getAttribute('aria-label'), /^Mood logged\. Mood 6\/10 · Energy 3\/10 · Today\. View$/);
+  assert.equal(count(/\/confirm$/), 1);
+  const [saved, ...others] = await moods();
+  assert.deepEqual([saved.status, saved.values.mood_value, saved.values.energy_value, others.length], ['confirmed', 6, 3, 0]);
+  assert.deepEqual(saved.values.reflection_answers.map(item => item.answer), ['Work was long, but a friend called.']);
+  await closed(app, 'Hello');
+  await app.fits('receipt'); await app.shot('6-receipt');
+  // The conversation simply goes on.
+  await app.say('Hello again');
+  await app.answered();
+  assert.equal(app.posts.length, 2);
+  assert.doesNotMatch(JSON.stringify(app.posts[1].history), /friend called|6\/10/, 'The check-in stays out of the chat history');
+  await receipt(app).click();
+  await page.getByRole('heading', { name: 'Journey' }).waitFor();
+  await app.shot('7-journey');
+  return app;
+};
+
+const practiceFlow = (name, size) => async browser => {
+  const app = await open(browser, `breathing-${name}`, { ...size, seed: { actions: ['practice'] } });
+  const { page, button } = app;
+  const { practices, count } = records(app);
+  await hello(app);
+  await fromTools(app, /breathing/i);
+  await app.chat().getByText('Your plan has 2 minutes of box breathing. Start when you’re ready.').waitFor();
+  assert.deepEqual([app.posts.length, await practices()], [1, []], 'Looking at it starts nothing');
+  await atEnd(app); await app.fits('start'); await app.shot('1-start');
+  await tap(app, 'Start breathing');
+  await page.getByRole('dialog', { name: 'Breathe with Moodi' }).waitFor();
+  await page.getByRole('img', { name: 'Round 1 of 8' }).waitFor({ timeout: 20000 });
+  await page.waitForTimeout(3000);
+  await app.shot('2-guide');
+  await tap(app, 'Pause');
+  await tap(app, 'Finish here');
+  await page.getByRole('dialog', { name: 'Breathe with Moodi' }).waitFor({ state: 'detached' });
+  await app.chat().getByText('You did about half a minute. How was it?').waitFor();
+  await button('Outcome, Stopped early. Change').waitFor();
+  assert.ok((await practices()).every(item => item.status === 'draft'), 'The guide logs nothing by itself');
+  await atEnd(app); await app.fits('result'); await app.shot('3-result');
+  // What the timer suggests can be corrected.
+  await tap(app, 'Outcome, Stopped early. Change');
+  await page.getByRole('radio', { name: 'Partly completed' }).click();
+  await button('Outcome, Partly completed. Change').waitFor();
+  await page.getByRole('textbox', { name: 'Add a note (optional)' }).fill('Calmer after a few rounds.');
+  await button('Save').dblclick();
+  await receipt(app).waitFor();
+  assert.match(await receipt(app).getAttribute('aria-label'), /^Box breathing\. Partly completed · 0\.5 min · Today\. View$/);
+  const [saved, ...others] = await practices();
+  assert.deepEqual([saved.status, saved.outcome, saved.actual_minutes, saved.notes, others.length],
+    ['confirmed', 'partly_completed', 0.5, 'Calmer after a few rounds.', 0]);
+  assert.ok(saved.timer_used && saved.timer_elapsed_seconds >= 2 && saved.timer_elapsed_seconds < 20, `Measured ${saved.timer_elapsed_seconds}s`);
+  await closed(app, 'Hello');
+  await app.fits('receipt'); await app.shot('4-receipt');
+  await receipt(app).click();
+  await page.getByRole('heading', { name: 'Journey' }).waitFor();
+  return app;
+};
+
+const before = app => app.page.getByRole('slider', { name: 'Tension before' });
+const after = app => app.page.getByRole('slider', { name: 'Tension after' });
+const ratings = async app => [await before(app).getAttribute('aria-valuetext'), await after(app).getAttribute('aria-valuetext')];
+/** What a person reported, without what tells two records apart. */
+const reported = ({ id, action_id, created_at, updated_at, revision, history, ...values }) => values;
+async function openPractice(app) {
+  await app.launch();
+  await suggestion(app, /breathing/i).click();
+  await app.button('I already did it').waitFor();
+}
+
+// The two ratings Home offers, in the chat's card. Two people report the same practice, one here and one from Home.
+const tensionFlow = (name, size) => async browser => {
+  const app = await open(browser, `tension-${name}`, { ...size, seed: { actions: ['practice'] } });
+  const { page, button } = app;
+  const { practices, count } = records(app);
+  await openPractice(app);
+  await tap(app, 'I already did it');
+  assert.equal(await before(app).count(), 0, 'Nothing to rate until there is an outcome');
+  await page.getByRole('radio', { name: 'Completed', exact: true }).click();
+  await before(app).waitFor();
+  assert.deepEqual(await ratings(app), ['Not rated', 'Not rated'], 'Nothing is rated for the person');
+  assert.equal(await button('Save').isEnabled(), true, 'Both are optional');
+  await atEnd(app); await app.fits('unrated'); await app.shot('1-unrated');
+  const place = async () => (await after(app).boundingBox()).y;
+  const y = await place();
+  await rate(page, 'Tension before', 0);
+  assert.deepEqual(await ratings(app), ['0 out of 10', 'Not rated'], 'Zero is a rating, and the other one stays unset');
+  assert.ok(Math.abs(await place() - y) < 1, 'Rating moves nothing under the finger');
+  await rate(page, 'Tension after', 7);
+  await rate(page, 'Tension after', 3);
+  await page.getByRole('textbox', { name: 'Minutes practiced' }).fill('2');
+  await page.getByRole('textbox', { name: 'Add a note (optional)' }).fill('Slower by the end.');
+  assert.ok((await practices()).every(item => item.status === 'draft'), 'Rating logs nothing');
+  await app.fits('rated'); await app.shot('2-rated');
+  const writes = count(/^PUT .*\/practice-attempts\//);
+  await button('Save').dblclick();
+  await receipt(app).waitFor();
+  assert.equal(count(/^PUT .*\/practice-attempts\//), writes + 1, 'Saved once');
+  const [saved, ...others] = await practices();
+  assert.deepEqual([saved.status, saved.tension_before, saved.tension_after, others.length], ['confirmed', 0, 3, 0]);
+
+  const guided = await open(browser, `tension-home-${name}`, { ...size, seed: { actions: ['practice'] } });
+  await tap(guided, /^Practice breathing/);
+  await tap(guided, 'I already did it');
+  await tap(guided, 'Completed');
+  await guided.page.getByRole('textbox', { name: 'Actual practice minutes' }).fill('2');
+  await tap(guided, 'Continue');
+  await rate(guided.page, 'Tension before', 0);
+  await rate(guided.page, 'Tension after', 3);
+  await guided.shot('1-home');
+  await tap(guided, 'Continue');
+  await guided.page.getByRole('textbox', { name: 'Anything you noticed?' }).fill('Slower by the end.');
+  await tap(guided, 'Review outcome');
+  await tap(guided, 'Save outcome');
+  await guided.page.waitForFunction(() => !document.querySelector('[aria-label="Save outcome"]'));
+  const [home] = await records(guided).practices();
+  assert.deepEqual(reported(saved), reported(home), 'The chat and Home store the same report');
+
+  // The receipt's entry in Journey shows exactly what was stored.
+  await receipt(app).click();
+  await page.getByRole('heading', { name: 'Journey' }).waitFor();
+  await page.getByLabel('Tension before, 0 out of 10').waitFor();
+  await page.getByLabel('Tension after, 3 out of 10').waitFor();
+  await page.waitForTimeout(400);
+  await app.shot('3-journey');
+  return app;
+};
+
+const todoFlow = (name, size) => async browser => {
+  const app = await open(browser, `todo-${name}`, { ...size, seed: { actions: ['todo'] } });
+  const { page, button } = app;
+  const { todo, count } = records(app);
+  await hello(app);
+  await fromTools(app, /Send the form/);
+  await app.chat().getByText('How did it go with “Send the form”?').waitFor();
+  assert.equal(await button('Save').count(), 0, 'No result is chosen for the person');
+  await atEnd(app); await app.fits('ask'); await app.shot('1-ask');
+  await page.getByRole('radio', { name: 'Not done' }).click();
+  await tap(app, 'Outcome, Not done. Change');
+  await page.getByRole('radio', { name: 'Completed', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Add a note (optional)' }).fill('Easier than I thought.');
+  assert.deepEqual([(await todo()).completed_at, count(/\/outcome$/)], [null, 0]);
+  await atEnd(app); await app.fits('result'); await app.shot('2-result');
+  await button('Save').dblclick();
+  await receipt(app).waitFor();
+  assert.match(await receipt(app).getAttribute('aria-label'), /^Send the form\. Completed · Today\. View$/);
+  const saved = await todo();
+  assert.ok(saved.completed_at);
+  assert.deepEqual([saved.outcomes.length, saved.outcomes[0].note, count(/\/outcome$/)], [1, 'Easier than I thought.', 1]);
+  assert.equal(app.posts.length, 1);
+  await closed(app, 'Hello');
+  await app.fits('receipt'); await app.shot('3-receipt');
+  await receipt(app).click();
+  await page.getByRole('heading', { name: 'Journey' }).waitFor();
+  return app;
+};
+
+const flows = {
+  mood320: moodFlow('320', small), mood390: moodFlow('390', {}), moodDesktop: moodFlow('desktop', desktop),
+  breathing320: practiceFlow('320', small), breathing390: practiceFlow('390', {}), breathingDesktop: practiceFlow('desktop', desktop),
+  todo320: todoFlow('320', small), todo390: todoFlow('390', {}), todoDesktop: todoFlow('desktop', desktop),
+
+  tension320: tensionFlow('320', small), tension390: tensionFlow('390', {}), tensionDesktop: tensionFlow('desktop', desktop),
+
+  // Ratings belong to the draft, wherever it is opened. They can be changed, cleared, or never given.
+  async tensionOptional(browser) {
+    const app = await open(browser, 'tension-optional', { seed: { actions: ['practice'] } });
+    const { page, button } = app;
+    const { practices } = records(app);
+    const stored = async () => (await practices()).map(item => [item.status, item.outcome, item.tension_before, item.tension_after]);
+    await openPractice(app);
+    await tap(app, 'I already did it');
+    await page.getByRole('radio', { name: 'Partly completed' }).click();
+    await rate(page, 'Tension before', 8);
+    await tap(app, 'Finish later');
+    await app.chat().getByText('Okay. I’ve kept your draft for later.').waitFor();
+    assert.deepEqual(await stored(), [['draft', 'partly_completed', 8, null]]);
+
+    // Home opens the same draft with the same rating, and what is changed there comes back here.
+    await tap(app, 'Minimize Moodi');
+    await tap(app, /breathing/i);
+    await tap(app, 'Finish check-in');
+    await tap(app, 'Continue');
+    assert.deepEqual(await ratings(app), ['8 out of 10', 'Not rated']);
+    await rate(page, 'Tension after', 0);
+    await tap(app, 'Save draft');
+    assert.deepEqual(await stored(), [['draft', 'partly_completed', 8, 0]]);
+    await app.launch();
+    await fromTools(app, /breathing/i);
+    await before(app).waitFor();
+    assert.deepEqual(await ratings(app), ['8 out of 10', '0 out of 10']);
+
+    // Ratings are never kept out of sight, and a skipped practice without any does not ask for them.
+    await tap(app, 'Outcome, Partly completed. Change');
+    await page.getByRole('radio', { name: 'Skipped' }).click();
+    assert.deepEqual(await ratings(app), ['8 out of 10', '0 out of 10']);
+    await button('Clear tension ratings').focus();
+    await page.keyboard.press('Enter');
+    await before(app).waitFor({ state: 'detached' });
+    assert.ok(await page.evaluate(() => Boolean(document.activeElement.closest('[role="log"]'))), 'The focus stays in the chat');
+    await tap(app, 'Outcome, Skipped. Change');
+    await page.getByRole('radio', { name: 'Completed', exact: true }).click();
+    assert.deepEqual(await ratings(app), ['Not rated', 'Not rated']);
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    assert.deepEqual(await stored(), [['confirmed', 'completed', null, null]]);
+    await receipt(app).click();
+    await page.getByRole('heading', { name: 'Journey' }).waitFor();
+    await page.getByLabel('Tension before, not rated').waitFor();
+    await page.getByLabel('Tension after, not rated').waitFor();
+    return app;
+  },
+
+  // All eight rounds, on a clock the test moves. Only then is it a finished practice.
+  async breathingToTheEnd(browser) {
+    const app = await open(browser, 'breathing-complete', { clock: true, seed: { actions: ['practice'] } });
+    const { page, button } = app;
+    const { practices } = records(app);
+    await app.launch();
+    await suggestion(app, /breathing/i).click();
+    await tap(app, 'Start breathing');
+    await page.getByRole('dialog', { name: 'Breathe with Moodi' }).waitFor();
+    for (let i = 0; i < 40 && await page.getByRole('dialog', { name: 'Breathe with Moodi' }).count(); i++) await page.clock.runFor(4000);
+    await app.chat().getByText('That’s 2 minutes done. How was it?').waitFor();
+    await button('Outcome, Completed. Change').waitFor();
+    await app.shot('result');
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    const [saved] = await practices();
+    assert.deepEqual([saved.outcome, saved.actual_minutes], ['completed', 2]);
+    assert.deepEqual([saved.tension_before, saved.tension_after], [null, null], 'Unrated stays unrated');
+    assert.ok(Math.abs(saved.timer_elapsed_seconds - 128) <= 2, `Measured ${saved.timer_elapsed_seconds}s`);
+    await app.shot('receipt');
+    return app;
+  },
+
+  // Said in words while the slider is open: Wave drafts and saves it, and the slider does not save it again.
+  async typedInstead(browser) {
+    const app = await open(browser, 'typed-instead', { seed: { actions: ['mood'] } });
+    const { page, button } = app;
+    const { moods, count } = records(app);
+    await app.launch();
+    await suggestion(app, 'Record my mood').click();
+    await mood(app).waitFor();
+    await app.say('Please log my mood: 5 out of 10');
+    await app.draft('Mood check-in').getByText('5/10').waitFor();
+    assert.equal(await mood(app).count(), 0, 'One set of controls at a time');
+    assert.equal(await app.chat().getByText('Still open').count(), 0, 'An empty slider steps aside for what was typed');
+    await app.fits('typed'); await app.shot('typed');
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    assert.equal(await button('Continue').count(), 0);
+    const entries = await moods();
+    assert.deepEqual(entries.map(entry => [entry.status, entry.values.mood_value]), [['confirmed', 5]]);
+    assert.equal(count(/\/confirm$/), 0, 'Only Wave saved it');
+    // Asking for the slider again shows what is saved. It cannot log the day twice.
+    await fromTools(app, /mood/i).catch(() => page.keyboard.press('Escape'));
+    await page.waitForTimeout(800);
+    assert.equal(await mood(app).count(), 0);
+    assert.equal((await moods()).length, 1);
+    return app;
+  },
+
+  // Rated on the slider first, then said in words: the started check-in is never overwritten, and it is still there to finish.
+  async typedAfterRating(browser) {
+    const app = await open(browser, 'typed-after-rating', { seed: { actions: ['mood'] } });
+    const { page } = app;
+    const { moods } = records(app);
+    await app.launch();
+    await suggestion(app, 'Record my mood').click();
+    await mood(app).waitFor();
+    await rate(page, 'Whole-day mood', 4);
+    await page.waitForTimeout(700);
+    await app.say('Please log my mood: 5 out of 10');
+    await app.draft('Mood check-in').getByText('5/10').waitFor();
+    await app.chat().getByText('Still open').waitFor();
+    await tap(app, 'Save');
+    await app.chat().getByText('There’s already a mood check-in in progress. I’ve left it as it is.').waitFor();
+    assert.equal(await receipt(app).count(), 0);
+    await app.shot('kept');
+    await tap(app, 'Continue');
+    assert.equal(await mood(app).getAttribute('aria-valuetext'), '4 out of 10');
+    assert.deepEqual((await moods()).map(entry => [entry.status, entry.values.mood_value]), [['draft', 4]]);
+    return app;
+  },
+
+  // Moodi changes the reminder of the practice that is half logged. That is not the log, so the check-in stays.
+  async reminderChanged(browser) {
+    const app = await open(browser, 'reminder-changed', { seed: { actions: ['practice'] } });
+    const { page, ids } = app;
+    const { practices } = records(app);
+    await app.launch();
+    await fromTools(app, /^Practice breathing/);
+    await tap(app, 'I already did it');
+    await page.getByRole('radio', { name: 'Partly completed' }).click();
+    await page.getByRole('textbox', { name: 'Add a note (optional)' }).fill('Only the first minute.');
+    // The offline Moodi has no scripted reminder change, so its answer is given the receipt the server sends for one.
+    await page.route(/\/api\/wave\/[0-9a-f-]+$/, async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), changed: true, receipt: { kind: 'reminder', action_id: ids.practice,
+        entry_id: null, title: 'Practice breathing', day: null, occurrence_date: null, time: '21:00', outcome: null, actual_minutes: null,
+        mood_value: null, mood_label: null } } });
+    }, { times: 1 });
+    await app.say('Hello');
+    await receipt(app).waitFor();
+    await app.answered();
+    await app.chat().getByText('Still open').waitFor();
+    await app.shot('waiting');
+    await tap(app, 'Continue');
+    assert.equal(await page.getByRole('textbox', { name: 'Add a note (optional)' }).inputValue(), 'Only the first minute.');
+    await tap(app, 'Save');
+    await receipt(app).nth(1).waitFor();
+    assert.deepEqual((await practices()).map(item => [item.status, item.outcome, item.notes]),
+      [['confirmed', 'partly_completed', 'Only the first minute.']]);
+    return app;
+  },
+
+  // Something else comes up halfway. The check-in waits as one row and keeps what was rated.
+  async talkAndContinue(browser) {
+    const app = await open(browser, 'talk-and-continue', { ...small, seed: { actions: ['mood_full'] } });
+    const { page, button } = app;
+    const { moods, count } = records(app);
+    await app.launch();
+    await suggestion(app, 'Record my mood').click();
+    await mood(app).waitFor();
+    await rate(page, 'Whole-day mood', 4);
+    await app.say('Hello');
+    await app.chat().getByText('Thanks for telling me. I’m here to listen.').waitFor();
+    await app.chat().getByText('Still open').waitFor();
+    assert.equal(await mood(app).count(), 0);
+    await app.fits('folded'); await app.shot('folded');
+    await tap(app, 'Continue');
+    assert.equal(await mood(app).getAttribute('aria-valuetext'), '4 out of 10');
+    await app.chat().getByText('Hello', { exact: true }).waitFor();
+    await tap(app, 'Continue');
+    await tap(app, 'Skip');
+    await app.chat().getByText(question).waitFor();
+    // Minimizing is not leaving: the question, the half-written answer and the talk are there afterwards.
+    await app.input.fill('A quiet morning');
+    await tap(app, 'Minimize Moodi');
+    await app.input.waitFor({ state: 'hidden' });
+    await tap(app, 'Ask Moodi');
+    await app.chat().getByText(question).waitFor();
+    assert.equal(await app.input.inputValue(), 'A quiet morning');
+    assert.deepEqual([count(/\/prepare$/), count(/\/reflect$/), (await moods()).length], [1, 1, 1], 'Coming back asks for nothing again');
+    await app.input.press('Enter');
+    await app.chat().getByText('A quiet morning').waitFor();
+    await tap(app, 'Skip');
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    assert.deepEqual((await moods()).map(entry => [entry.status, entry.values.mood_value]), [['confirmed', 4]]);
+    return app;
+  },
+
+  // Leaving is one tap. Untouched it leaves nothing to finish, and a started one is the same draft on another day's visit.
+  async leaveAndReturn(browser) {
+    const app = await open(browser, 'leave-and-return', { seed: { actions: ['mood_full', 'practice'] } });
+    const { page, button } = app;
+    const { moods, practices } = records(app);
+    await app.launch();
+    await suggestion(app, 'Record my mood').click();
+    await mood(app).waitFor();
+    await tap(app, 'Not now');
+    await app.chat().getByText('Okay, not now.').waitFor();
+    await closed(app, 'Record my mood');
+    assert.ok((await moods()).every(entry => entry.status === 'draft' && entry.values.mood_value === null));
+    await fromTools(app, /mood/i);
+    await mood(app).waitFor();
+    await rate(page, 'Whole-day mood', 7);
+    await tap(app, 'Continue');
+    await rate(page, 'Energy', 2);
+    await tap(app, 'Finish later');
+    await app.chat().getByText('Okay. I’ve kept your draft for later.').waitFor();
+    await closed(app);
+    await app.fits('left'); await app.shot('left');
+    const [draft, ...others] = await moods();
+    assert.deepEqual([draft.status, draft.values.mood_value, draft.values.energy_value, others.length], ['draft', 7, 2, 0]);
+    // The breathing check-in is put away the same way.
+    await fromTools(app, /breathing/i);
+    await tap(app, 'I already did it');
+    await page.getByRole('radio', { name: 'Skipped' }).click();
+    await tap(app, 'Finish later');
+    await app.chat().getByText('Okay. I’ve kept your draft for later.').nth(1).waitFor();
+    assert.deepEqual((await practices()).map(item => [item.status, item.outcome]), [['draft', 'skipped']]);
+
+    await page.reload();
+    await app.launch();
+    await suggestion(app, 'Finish my mood check-in').click();
+    await app.chat().getByText('7/10').waitFor();
+    assert.equal(await page.getByRole('slider', { name: 'Energy' }).getAttribute('aria-valuetext'), '2 out of 10');
+    await app.shot('returned');
+    await tap(app, 'Continue');
+    await app.chat().getByText(question).waitFor();
+    await tap(app, 'Skip');
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    assert.deepEqual((await moods()).map(entry => [entry.id, entry.status]), [[draft.id, 'confirmed']]);
+    await fromTools(app, /breathing/i);
+    await button('Outcome, Skipped. Change').waitFor();
+    assert.equal(await page.getByRole('textbox', { name: 'Minutes practiced' }).count(), 0);
+    await tap(app, 'Save');
+    await app.button(/^Box breathing\. Skipped · Today\. View$/).waitFor();
+    assert.deepEqual((await practices()).map(item => item.status), ['confirmed']);
+    return app;
+  },
+
+  // Opening another check-in stores the first one. Two are never open together.
+  async switching(browser) {
+    const app = await open(browser, 'switching', { seed: { actions: ['mood', 'practice', 'todo'] } });
+    const { page, button } = app;
+    const { moods, todo } = records(app);
+    await app.launch();
+    await suggestion(app, 'Record my mood').click();
+    await mood(app).waitFor();
+    await rate(page, 'Whole-day mood', 8);
+    await fromTools(app, /breathing/i);
+    await button('Start breathing').waitFor();
+    assert.equal(await mood(app).count(), 0);
+    await app.chat().getByText('Okay. I’ve kept your draft for later.').waitFor();
+    assert.deepEqual((await moods()).map(entry => [entry.status, entry.values.mood_value]), [['draft', 8]]);
+    await fromTools(app, /Send the form/);
+    await page.getByRole('radio', { name: 'Completed', exact: true }).waitFor();
+    assert.equal(await button('Start breathing').count(), 0);
+    await app.fits('switched'); await app.shot('switched');
+    assert.equal((await todo()).completed_at, null);
+    return app;
+  },
+
+  // Home keeps its focused screens. The same check-in is only ever open in one of the two places.
+  async home(browser) {
+    const app = await open(browser, 'home', { seed: { actions: ['mood_full', 'practice', 'todo'] } });
+    const { page, button } = app;
+    const { moods, count } = records(app);
+    await app.shot('today');
+    await tap(app, 'Record mood. Check in with your mood');
+    await page.getByRole('heading', { name: 'How do you feel today?' }).waitFor();
+    await mood(app).waitFor();
+    assert.equal(await app.input.count(), 0, 'No chat on the focused screen');
+    await app.shot('mood');
+    await tap(app, 'Save and close mood check-in');
+    await tap(app, /^Practice breathing/);
+    await button('Breathe with Moodi').waitFor();
+    assert.equal(await app.input.count(), 0);
+    await app.shot('practice');
+    await app.button(/^(Close|Minimize)/).first().click();
+    await tap(app, /^Send the form/);
+    await button('Mark as done').waitFor();
+    assert.equal(await app.input.count(), 0);
+    await app.shot('todo');
+    await page.reload();
+
+    // Rated in the chat, then opened from Home: the same draft, moved.
+    await app.launch();
+    await fromTools(app, /mood/i);
+    await mood(app).waitFor();
+    await rate(page, 'Whole-day mood', 5);
+    await tap(app, 'Minimize Moodi');
+    await tap(app, /^Resume today’s check-in/);
+    await page.getByRole('heading', { name: 'How do you feel today?' }).waitFor();
+    assert.equal(await mood(app).count(), 1);
+    assert.equal(await mood(app).getAttribute('aria-valuetext'), '5 out of 10');
+    assert.equal(await app.input.count(), 0);
+    assert.deepEqual([(await moods()).length, count(/\/prepare$/)], [1, 1]);
+    return app;
+  },
+
+  // A reminder leads to its own occurrence, and logging it here settles the reminder.
+  async reminderPractice(browser) {
+    const app = await open(browser, 'reminder-practice', { seed: { actions: ['practice'], remind: ['practice'] } });
+    const { button } = app;
+    const { practices } = records(app);
+    const [{ card }] = (await app.api('/reminders')).reminders;
+    await tap(app, /^Open Practice/);
+    await tap(app, 'Practice now');
+    await tap(app, 'I already did it');
+    assert.equal(app.posts.length, 1);
+    await app.page.getByRole('radio', { name: 'Completed', exact: true }).click();
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    assert.deepEqual((await practices()).map(item => [item.status, item.relevant_date]), [['confirmed', card.local_date]]);
+    assert.deepEqual((await app.api('/reminders')).reminders, []);
+    return app;
+  },
+  async reminderMood(browser) {
+    const app = await open(browser, 'reminder-mood', { ...small, seed: { actions: ['mood'], remind: ['mood'] } });
+    const { page, button } = app;
+    const { moods, count } = records(app);
+    const [{ card }] = (await app.api('/reminders')).reminders;
+    await page.locator('.moodi-reminder-open').click();
+    await tap(app, 'Check in');
+    await mood(app).waitFor();
+    await app.chat().getByText('How did today feel?').waitFor();
+    assert.equal(count(/\/prepare$/), 0, 'The reminder prepared this already');
+    await rate(page, 'Whole-day mood', 3);
+    await app.fits('slider'); await app.shot('slider');
+    await tap(app, 'Continue');
+    await tap(app, 'Skip');
+    await app.chat().getByText(question).waitFor();
+    await tap(app, 'Skip');
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    assert.deepEqual((await moods()).map(entry => [entry.id, entry.status, entry.values.mood_value]), [[card.entry_id, 'confirmed', 3]]);
+    assert.deepEqual((await app.api('/reminders')).reminders, []);
+    return app;
+  },
+
+  // No receipt without the server's answer. A lost answer is asked for again, not saved twice.
+  async failedSaves(browser) {
+    const app = await open(browser, 'failed-saves', { seed: { actions: ['mood', 'practice', 'todo'] } });
+    const { page, button } = app;
+    const { moods, practices, todo } = records(app);
+    await app.launch();
+    await suggestion(app, 'Record my mood').click();
+    await mood(app).waitFor();
+    await rate(page, 'Whole-day mood', 6);
+    await tap(app, 'Continue');
+    await tap(app, 'Skip');
+    await app.chat().getByText(question).waitFor();
+    await tap(app, 'Skip');
+    await button('Save').waitFor();
+    // Stored, but the answer never arrives.
+    await page.route(/\/entries\/.+\/confirm$/, async route => { await route.fetch(); await route.abort(); }, { times: 1 });
+    await tap(app, 'Save');
+    await button('Try saving again').waitFor();
+    assert.equal(await receipt(app).count(), 0);
+    await app.chat().getByRole('alert').waitFor();
+    await app.fits('failed'); await app.shot('mood');
+    await tap(app, 'Try saving again');
+    await receipt(app).waitFor();
+    assert.deepEqual((await moods()).map(entry => [entry.status, entry.values.mood_value]), [['confirmed', 6]]);
+
+    await fromTools(app, /breathing/i);
+    await tap(app, 'I already did it');
+    await page.getByRole('radio', { name: 'Completed', exact: true }).click();
+    // Practice looks a lost answer up by itself, so the receipt still comes from the stored record.
+    let lost = false;
+    await page.route(/\/practice-attempts\/[^/]+$/, async route => {
+      if (lost || route.request().postDataJSON()?.status !== 'confirmed') return route.continue();
+      lost = true;
+      await route.fetch();
+      return route.abort();
+    });
+    await tap(app, 'Save');
+    await receipt(app).nth(1).waitFor();
+    assert.equal(lost, true);
+    assert.deepEqual((await practices()).map(item => [item.status, item.outcome]), [['confirmed', 'completed']]);
+
+    await fromTools(app, /Send the form/);
+    await page.getByRole('radio', { name: 'Completed', exact: true }).click();
+    await page.route(/\/outcome$/, route => route.fulfill({ status: 500, json: {} }), { times: 1 });
+    await tap(app, 'Save');
+    await app.chat().getByRole('alert').waitFor();
+    assert.deepEqual([await receipt(app).count(), (await todo()).completed_at], [2, null]);
+    await tap(app, /^(Save|Try saving again)$/);
+    await receipt(app).nth(2).waitFor();
+    assert.equal((await todo()).outcomes.length, 1);
+    await app.shot('all');
+    return app;
+  },
+
+  // Logged somewhere else while it was open here: the chat shows no second entry.
+  async stale(browser) {
+    const app = await open(browser, 'stale', { seed: { actions: ['mood', 'todo'] } });
+    const { page, button, ids } = app;
+    const { moods, todo } = records(app);
+    const elsewhere = body => page.evaluate(async ([path, workspace, data]) => (await fetch(path, { method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Moodi-Workspace': workspace }, body: JSON.stringify(data) })).status,
+    [`/api/actions/${ids.todo}/outcome`, app.workspace(), body]);
+    await app.launch();
+    await fromTools(app, /Send the form/);
+    await page.getByRole('radio', { name: 'Not done' }).click();
+    const current = await todo();
+    const day = new Date().toLocaleDateString('en-CA', { timeZone: zone });
+    assert.equal(await elsewhere({ outcome: 'completed', relevant_date: day, occurrence_date: null, note: null,
+      time_zone: zone, expected_revision: current.revision, expected_outcome_id: null }), 200);
+    await tap(app, 'Save');
+    await app.chat().getByRole('alert').waitFor();
+    assert.equal(await receipt(app).count(), 0);
+    assert.deepEqual((await todo()).outcomes.map(item => item.outcome), ['completed'], 'The newer record is kept');
+    await app.fits('stale'); await app.shot('todo');
+    await tap(app, 'Not now');
+    await closed(app);
+    assert.equal((await moods()).length, 0);
+    return app;
+  },
+
+  // The fixed safety wording is shown whole, wherever the check-in brings it up. The model never writes it.
+  async safety(browser) {
+    const app = await open(browser, 'safety', { ...small, seed: { actions: ['mood'] } });
+    const { page, button } = app;
+    const { moods } = records(app);
+    await page.route(/\/prepare$/, async route => {
+      const response = await route.fetch();
+      const entry = await response.json();
+      if (entry.ai_preparation?.opening) Object.assign(entry.ai_preparation.opening, { introduction: support, reflection_prompt: null });
+      await route.fulfill({ response, json: entry });
+    });
+    await page.route(/\/reflect$/, async route => {
+      const response = await route.fetch();
+      const entry = await response.json();
+      if (entry.ai_reflection?.reply) entry.ai_reflection.reply.text = support;
+      await route.fulfill({ response, json: entry });
+    });
+    await app.launch();
+    await suggestion(app, 'Record my mood').click();
+    await mood(app).waitFor();
+    await inView(app, support);
+    await app.fits('opening'); await app.shot('opening');
+    await rate(page, 'Whole-day mood', 1);
+    await tap(app, 'Continue');
+    await tap(app, 'Skip');
+    await app.chat().getByText(support).nth(1).waitFor();
+    await inView(app, support);
+    await app.fits('reply'); await app.shot('reply');
+    await tap(app, 'Finish later');
+    await app.chat().getByText('Okay. I’ve kept your draft for later.').waitFor();
+    assert.deepEqual((await moods()).map(entry => entry.status), ['draft']);
+    return app;
+  },
+
+  // Moodi's words are optional. The rating and the person's own note save without them.
+  async withoutAI(browser) {
+    const app = await open(browser, 'without-ai', { seed: { actions: ['mood'] } });
+    const { page, button } = app;
+    const { moods, count } = records(app);
+    await page.route(/\/prepare$/, route => route.fulfill({ status: 503, json: {} }));
+    await app.launch();
+    await suggestion(app, 'Record my mood').click();
+    await app.chat().getByRole('alert').waitFor();
+    await app.fits('unavailable'); await app.shot('unavailable');
+    await tap(app, 'Continue without AI');
+    await mood(app).waitFor();
+    await rate(page, 'Whole-day mood', 0);
+    await tap(app, 'Continue');
+    await tap(app, 'Skip');
+    await app.chat().getByText('Anything you’d like to add?').waitFor();
+    await app.say('Slept badly.');
+    await button('Save').waitFor();
+    assert.equal(count(/\/reflect$/), 0);
+    await tap(app, 'Save');
+    await receipt(app).waitFor();
+    const [saved] = await moods();
+    assert.deepEqual([saved.status, saved.values.mood_value], ['confirmed', 0]);
+    assert.match(JSON.stringify(saved.values), /Slept badly\./);
+    return app;
+  },
+
+  // Everything by keyboard, with less motion. Focus stays inside the check-in as its steps change.
+  async keyboard(browser) {
+    const app = await open(browser, 'keyboard', { ...desktop, reducedMotion: 'reduce', seed: { actions: ['mood', 'todo'] } });
+    const { page } = app;
+    const { moods } = records(app);
+    const focused = () => page.evaluate(() => document.activeElement.ariaLabel);
+    /** Tabs to a control, as a person would, and never needs a mouse. */
+    async function tabTo(name) {
+      const seen = [];
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press('Tab');
+        seen.push(await focused());
+        if (seen.at(-1) === name) return;
+      }
+      assert.fail(`Never reached ${name}: ${seen.join(' | ')}`);
+    }
+    /** Presses the focused button at a person's pace, like `tap`. Sending an answer and its reply can take less than a double tap. */
+    async function press() {
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(450);
+    }
+    await app.launch();
+    await suggestion(app, 'Record my mood').focus();
+    await page.keyboard.press('Enter');
+    await mood(app).waitFor();
+    const inTurn = () => page.evaluate(() => Boolean(document.activeElement.closest('[aria-label="Mood check-in"]')));
+    assert.ok(await inTurn(), 'The new question has the focus');
+    await tabTo('Whole-day mood');
+    for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
+    const value = Number((await mood(app).getAttribute('aria-valuetext')).split(' ')[0]);
+    await tabTo('Continue');
+    await press();
+    await app.chat().getByText('How was your energy?').waitFor();
+    assert.ok(await inTurn());
+    await tabTo('Skip');
+    await press();
+    await app.chat().getByText(question).waitFor();
+    await app.shot('question');
+    await app.input.focus();
+    await page.keyboard.type('A walk helped.');
+    await page.keyboard.press('Enter');
+    await app.chat().getByText('How did it feel when you came back inside?').waitFor();
+    await page.getByRole('button', { name: 'Skip', exact: true }).focus();
+    await press();
+    await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
+    assert.ok(await inTurn());
+    await tabTo('Save');
+    await page.keyboard.press('Enter');
+    await receipt(app).waitFor();
+    assert.deepEqual((await moods()).map(entry => [entry.status, entry.values.mood_value]), [['confirmed', value]]);
+    return app;
+  },
+
+  // Two guests at once, then a fresh start. A check-in belongs to the workspace it was opened in.
+  async workspaces(browser) {
+    const first = await open(browser, 'workspace-first', { seed: { actions: ['mood'] } });
+    const second = await open(browser, 'workspace-second', { seed: { actions: ['mood', 'todo'] } });
+    const [one, two] = [records(first), records(second)];
+    for (const [app, value] of [[first, 2], [second, 9]]) {
+      await app.launch();
+      await suggestion(app, 'Record my mood').click();
+      await mood(app).waitFor();
+      await rate(app.page, 'Whole-day mood', value);
+    }
+    await tap(first, 'Continue');
+    await tap(first, 'Skip');
+    await first.chat().getByText(question).waitFor();
+    await tap(first, 'Skip');
+    await tap(first, 'Save');
+    await receipt(first).waitFor();
+    assert.deepEqual((await one.moods()).map(entry => [entry.status, entry.values.mood_value]), [['confirmed', 2]]);
+    assert.ok((await two.moods()).every(entry => entry.status === 'draft'));
+    assert.equal(await mood(second).getAttribute('aria-valuetext'), '9 out of 10');
+
+    // A rated check-in is not thrown away by starting over. Put away, it no longer stands in the way.
+    const restart = async () => {
+      await tap(second, 'Minimize Moodi');
+      const asked = second.page.waitForEvent('dialog');
+      const click = second.button('Restart demo').click();
+      const dialog = await asked;
+      const words = dialog.message();
+      await dialog.accept();
+      await click;
+      return words;
+    };
+    assert.match(await restart(), /Finish your mood check-in first/);
+    await tap(second, 'Ask Moodi');
+    assert.equal(await mood(second).getAttribute('aria-valuetext'), '9 out of 10');
+    await tap(second, 'Finish later');
+    await fromTools(second, /Send the form/);
+    await second.page.getByRole('radio', { name: 'Not done' }).waitFor();
+    assert.match(await restart(), /Restart demo\?/);
+    await second.button(/^Resume today’s check-in/).waitFor({ state: 'detached' });
+    await second.launch();
+    await second.button('Record a session').waitFor();
+    assert.equal(await second.page.getByRole('radio').count(), 0);
+    assert.equal(await second.page.getByText(/How do you feel today|Send the form/).count(), 0, 'Nothing follows into the new workspace');
+    assert.deepEqual(second.errors, []);
+    await second.context.close();
+    return first;
+  },
+};
+
+run('wave inline', flows);

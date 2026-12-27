@@ -3,167 +3,29 @@ import { Button } from '@/ui/components';
 import { PracticeSummary, practiceStyles } from './PracticeUI';
 import { practiceDetails } from './actionPresentation';
 import { GuidedActionFooter, GuidedActionLoading, GuidedActionNavigation, GuidedAgreement, guidedStyles } from './GuidedActionUI';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { SymbolView } from 'expo-symbols';
-import { AppState, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { getPracticeAction, listPracticeAttempts, savePracticeAttempt } from './actionsApi';
-import { formatElapsed, newActivityAttemptId, outcomeLabels } from './activityFlowDomain';
+import { Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { formatElapsed, outcomeLabels } from './activityFlowDomain';
 import type { ActivityOutcome } from './activityTypes';
 import { MoodScale } from './MoodScale';
-import { breathingRounds, skipsHolds, type BreathResult } from './boxBreathing';
 import type { BreathingGuide } from './BreatheWithMoodi';
-import { isBreathing, newPracticeData, PracticeAttemptWriter, parsePracticeMinutes, practiceDraftLabel, practiceEntryTitle, practiceTitle, timerSeconds, practiceLogTime } from './practiceFlowDomain';
-import type { PracticeAction, PracticeAttempt, PracticeAttemptData, PracticeStep } from './practiceTypes';
+import { parsePracticeMinutes, practiceDraftLabel, practiceEntryTitle, practiceTitle, practiceLogTime } from './practiceFlowDomain';
+import type { PracticeAttempt } from './practiceTypes';
+import { usePracticeCheckIn, type PracticeFlowStep } from './usePracticeCheckIn';
 import { PracticeAttemptDetail } from '../journey/PracticeAttemptDetail';
 import { appNow } from '../demo/appClock';
 
-export type PracticeFlowStep = 'agreement' | PracticeStep;
 export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, onClose, onSaved, onStepChange, onBreathe }: {
   actionId: string; initialAttemptId?: string; reminderDay?: ScheduledReminderDay; onClose: () => void; onSaved: () => void;
   onStepChange: (step: PracticeFlowStep) => void;
   /** Shows the breathing guide over the whole app, or takes it away. */
   onBreathe: (guide: BreathingGuide | null) => void;
 }) {
-  const [action, setAction] = useState<PracticeAction | null>(null);
-  const [history, setHistory] = useState<PracticeAttempt[]>([]);
   const [selectedHistory, setSelectedHistory] = useState<PracticeAttempt | null>(null);
-  const [attempt, setAttempt] = useState<PracticeAttempt | null>(null);
-  const [data, setData] = useState<PracticeAttemptData>(() => {
-    const initial = newPracticeData();
-    return reminderDay ? { ...initial, relevant_date: reminderDay.local_date } : initial;
-  });
-  const [attemptId, setAttemptId] = useState(newActivityAttemptId);
-  const initialId = useRef(attemptId);
-  const [step, setStep] = useState<PracticeFlowStep>('agreement');
-  const [minutesInput, setMinutesInput] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
-  const [startedAt, setStartedAt] = useState<number | null>(null);
-  const [now, setNow] = useState(Date.now);
-  const saving = useRef(0);
-  const saveVersion = useRef(0);
-  const writer = useRef<PracticeAttemptWriter | null>(null);
-  const current = useRef({ data, startedAt, step });
-  useEffect(() => { current.current = { data, startedAt, step }; }, [data, startedAt, step]);
-  useEffect(() => { onStepChange(step); }, [onStepChange, step]);
-  useEffect(() => () => onBreathe(null), [onBreathe]);
-  useEffect(() => {
-    let active = true;
-    void Promise.all([getPracticeAction(actionId), listPracticeAttempts(actionId)]).then(([loaded, attempts]) => {
-      if (!active) return;
-      setAction(loaded); setHistory(attempts);
-      const draft = initialAttemptId ? attempts.find(item => item.id === initialAttemptId)
-        : attempts.find(item => item.status === 'draft' && (!reminderDay || item.relevant_date === reminderDay.local_date));
-      if (initialAttemptId && !draft) { setAction(null); setError('This practice record could not be found.'); return; }
-      writer.current = new PracticeAttemptWriter({
-        save: (values, revision) => savePracticeAttempt(actionId, draft?.id ?? initialId.current, loaded.revision, revision, values),
-        load: async () => (await listPracticeAttempts(actionId)).find(item => item.id === (draft?.id ?? initialId.current)),
-      }, draft?.revision ?? 0);
-      if (draft) {
-        setAttempt(draft); setAttemptId(draft.id); setData(draft); setMinutesInput(draft.actual_minutes?.toString() ?? '');
-        if (initialAttemptId) setStep('outcome');
-      }
-    }).catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'Could not load your practice.'); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [actionId, initialAttemptId, reminderDay, retry]);
-  useEffect(() => {
-    if (startedAt === null) return;
-    const interval = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(interval);
-  }, [startedAt]);
-
-  async function persist(next: PracticeAttemptData, confirmed = false): Promise<boolean> {
-    if (!action || !writer.current) return false;
-    if (attempt?.status === 'confirmed' && !confirmed) { setData(next); return true; }
-    const version = ++saveVersion.current;
-    ++saving.current; setBusy(true); setError(null);
-    try {
-      const saved = await writer.current.write({ ...next, status: confirmed ? 'confirmed' : 'draft' });
-      setAttempt(saved); if (version === saveVersion.current) setData(saved);
-      if (confirmed) { setHistory(items => [saved, ...items.filter(item => item.id !== saved.id)]); onSaved(); }
-      return true;
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save your practice. Your answers are still here.'); return false; }
-    finally { --saving.current; setBusy(saving.current > 0); }
-  }
-  const persistRef = useRef(persist);
-  useEffect(() => { persistRef.current = persist; });
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', state => {
-      const snapshot = current.current;
-      if (state === 'active' || snapshot.step === 'agreement') return;
-      const next = { ...snapshot.data,
-        timer_elapsed_seconds: timerSeconds(snapshot.data.timer_elapsed_seconds, snapshot.startedAt, Date.now()),
-        timer_pause_count: snapshot.data.timer_pause_count + (snapshot.startedAt === null ? 0 : 1) };
-      setStartedAt(null); setData(next);
-      void persistRef.current(next);
-    });
-    return () => subscription.remove();
-  }, []);
-
-  const elapsed = timerSeconds(data.timer_elapsed_seconds, startedAt, now);
-  function stopped(): PracticeAttemptData {
-    const next = { ...data, timer_elapsed_seconds: timerSeconds(data.timer_elapsed_seconds, startedAt, Date.now()) };
-    setStartedAt(null); setData(next); return next;
-  }
-  async function go(nextStep: PracticeStep, values = data) {
-    const next = { ...values, current_step: nextStep };
-    setData(next);
-    if (await persist(next)) setStep(nextStep);
-  }
-  async function close() {
-    if (busy) return;
-    if (step === 'agreement' || attempt?.status === 'confirmed') { onClose(); return; }
-    if (await persist(stopped())) onClose();
-  }
-  function makeWriter(id: string, revision: number) {
-    if (!action) return;
-    writer.current = new PracticeAttemptWriter({
-      save: (values, expected) => savePracticeAttempt(actionId, id, action.revision, expected, values),
-      load: async () => (await listPracticeAttempts(actionId)).find(item => item.id === id),
-    }, revision);
-  }
-  function edit(item: PracticeAttempt) {
-    makeWriter(item.id, item.revision);
-    setAttempt(item); setAttemptId(item.id); setData(item); setMinutesInput(item.actual_minutes?.toString() ?? '');
-    setStartedAt(null); setStep('outcome'); setError(null);
-  }
-  const breathing = action ? isBreathing(action.settings) : false;
-  const draftStep = attempt?.status === 'draft' && !(breathing && ['choice', 'timer'].includes(data.current_step)) ? data.current_step : null;
-  function breathe() {
-    if (!action) return;
-    const { duration_minutes: agreedMinutes } = action.settings;
-    onBreathe({ rounds: breathingRounds(agreedMinutes), agreedMinutes, gentle: skipsHolds(action.settings),
-      onFinish: logBreathing, onClose: () => onBreathe(null) });
-  }
-  function logBreathing({ outcome, minutes, seconds }: BreathResult) {
-    const next: PracticeAttemptData = { ...current.current.data, outcome, actual_minutes: minutes, timer_used: true,
-      timer_elapsed_seconds: seconds, timer_pause_count: 0, current_step: 'outcome' };
-    // Show the result first. If saving the draft fails, it stays on screen with the error and Continue tries again.
-    setData(next); setMinutesInput(String(minutes)); setStep('outcome');
-    void persistRef.current(next);
-  }
-  async function back() {
-    if (busy) return;
-    const previous: Record<PracticeStep, PracticeStep | 'agreement'> = {
-      choice: 'agreement', timer: 'choice', outcome: breathing ? 'agreement' : 'choice', tension: 'outcome', notes: 'tension', review: 'notes',
-    };
-    if (step === 'agreement') return;
-    const target = previous[step];
-    const next = stopped();
-    if (target === 'agreement') { if (await persist(next)) setStep(target); }
-    else await go(target, next);
-  }
-  async function startTimer() {
-    const next = { ...data, timer_used: true, current_step: 'timer' as const };
-    setData(next);
-    if (await persist(next)) { setStep('timer'); setNow(Date.now()); setStartedAt(Date.now()); }
-  }
-  async function pauseTimer() {
-    const next = stopped(); next.timer_pause_count += 1; setData(next); await persist(next);
-  }
+  const { action, history, attempt, data, setData, step, minutesInput, setMinutes, loading, reload, busy, error, setError,
+    ticking, elapsed, breathing, draftStep, breathe, go, back, close, edit, startTimer, resumeTimer, pauseTimer, stopped, confirm,
+  } = usePracticeCheckIn({ actionId, initialAttemptId, reminderDay, onClose, onSaved, onStepChange, onBreathe });
   const title = step === 'agreement' ? action ? practiceTitle(action.settings) : 'Practice breathing'
     : step === 'choice' ? 'Have you already practiced?' : step === 'timer' ? 'Your practice timer'
     : step === 'outcome' ? 'How did it go?' : step === 'tension' ? 'Tension before and after'
@@ -181,17 +43,15 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
       <Button agent label="Start timer" disabled={busy} onPress={() => void startTimer()} />
       <Button agent label="Log how it went" secondary disabled={busy} onPress={() => void go('outcome')} />
     </> : step === 'timer' ? <>
-      <Button agent label={startedAt === null ? 'Resume timer' : 'Pause timer'} disabled={busy}
-        onPress={() => startedAt === null ? (setNow(Date.now()), setStartedAt(Date.now())) : void pauseTimer()} />
+      <Button agent label={ticking ? 'Pause timer' : 'Resume timer'} disabled={busy}
+        onPress={() => ticking ? void pauseTimer() : resumeTimer()} />
       <Button agent label="Stop and log how it went" secondary disabled={busy} onPress={() => void go('outcome', stopped())} />
     </> : step === 'outcome' ?
       <Button agent label="Continue" disabled={busy || !data.outcome || parsePracticeMinutes(minutesInput) === undefined}
         onPress={() => void go('tension')} /> :
     step === 'tension' ? <Button agent label="Continue" disabled={busy} onPress={() => void go('notes')} /> :
     step === 'notes' ? <Button agent label="Review outcome" disabled={busy} onPress={() => void go('review')} /> :
-      <Button agent label={busy ? 'Saving…' : 'Save outcome'} disabled={busy} onPress={() => {
-        void persist({ ...data, current_step: 'review' }, true).then(saved => { if (saved) onClose(); });
-      }} />;
+      <Button agent label={busy ? 'Saving…' : 'Save outcome'} disabled={busy} onPress={() => void confirm()} />;
   const resource = action?.settings.resource_url ? <Pressable accessibilityRole="link" onPress={() => {
     const url = action.settings.resource_url!;
     if (/^https?:\/\//i.test(url)) void Linking.openURL(url).catch(() => setError('Could not open the original resource.'));
@@ -257,7 +117,7 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
             placeholderTextColor="#AAA5B5" style={[practiceStyles.input, practiceStyles.multiline]} />
           <Text style={practiceStyles.label}>About how many minutes?</Text>
           <TextInput accessibilityLabel="Actual practice minutes" keyboardType="decimal-pad" editable={!busy} value={minutesInput}
-            onChangeText={text => { setMinutesInput(text); const value = parsePracticeMinutes(text); if (value !== undefined) setData({ ...data, actual_minutes: value }); }}
+            onChangeText={setMinutes}
             placeholder="Leave blank if you’re not sure" placeholderTextColor="#AAA5B5" style={practiceStyles.input} />
           {parsePracticeMinutes(minutesInput) === undefined ? <Text accessibilityRole="alert" style={practiceStyles.error}>Enter minutes or leave this blank.</Text> : null}
         </> : null}
@@ -276,7 +136,7 @@ export function PracticeActionFlow({ actionId, initialAttemptId, reminderDay, on
           <Text style={practiceStyles.body}>{action.settings.technique ?? action.settings.exact_task}</Text>
           <PracticeSummary data={data} loggedAt={attempt?.status === 'confirmed' ? practiceLogTime(attempt) : appNow().toISOString()} />
         </> : null}
-      </> : <Button agent label="Retry loading practice" onPress={() => { setLoading(true); setError(null); setRetry(value => value + 1); }} />}
+      </> : <Button agent label="Retry loading practice" onPress={reload} />}
       {error ? <Text accessibilityRole="alert" style={practiceStyles.error}>{error}</Text> : null}
     </ScrollView>
     {!loading && action ? <GuidedActionFooter>{footer}</GuidedActionFooter> : null}

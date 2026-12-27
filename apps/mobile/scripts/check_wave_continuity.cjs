@@ -72,8 +72,11 @@ async function exercise(browser) {
     ['Finish my breathing check-in', 'Log my five-minute walk']);
   assert.equal(wavePosts.length, 0);
   await draft.click();
-  await button('Finish check-in').waitFor();
+  // It opens where it was left, in the chat, and nothing is written or sent for that.
+  await page.getByRole('radio', { name: 'Completed', exact: true }).waitFor();
+  await page.getByRole('log', { name: 'Chat with Moodi' }).getByText('How did it go?').waitFor();
   assert.deepEqual(await request(practicePath), initialPractice);
+  assert.equal(wavePosts.length, 0);
   await page.reload();
   await button('Ask Moodi').click();
   await draft.waitFor();
@@ -154,9 +157,9 @@ async function staleCompletion(browser, kind) {
   await suggestion.click();
   const expired = page.getByText('That check-in is no longer available.', { exact: true });
   const wrongScreen = {
-    practice: button('Finish check-in'),
+    practice: page.getByRole('radio', { name: 'Completed', exact: true }),
     activity: page.getByText('You’ve already logged this activity today.', { exact: true }),
-    todo: button('Log outcome'),
+    todo: page.getByRole('radio', { name: 'Completed', exact: true }),
   }[kind];
   const observed = await Promise.race([
     expired.waitFor().then(() => 'expired suggestion'),

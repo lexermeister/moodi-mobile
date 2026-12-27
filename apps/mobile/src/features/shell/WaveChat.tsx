@@ -1,19 +1,21 @@
-import type { ComponentRef, ReactNode, Ref } from 'react';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Keyboard, StyleSheet, Text, View, type Pressable } from 'react-native';
 import { theme } from '@/ui/theme';
+import type { BreathingGuide } from '../actions/BreatheWithMoodi';
 import type { useWaveConversation } from './useWaveConversation';
 import type { WaveTools } from './useWaveTools';
 import type { WaveReply, WaveTurn } from './waveConversation';
-import { WaveComposer } from './WaveComposer';
+import { WaveComposer, type WaveAnswer } from './WaveComposer';
 import { WaveSuggestions, WaveToolsMenu } from './WaveMenu';
 import { WaveMessages } from './WaveMessages';
+import { WaveToolTurn } from './WaveToolTurn';
 
 /**
  * One surface with the composer at its foot. At rest the suggestions float above it. A conversation, a recording
  * update or the tools turn the same surface into a panel, and the composer never remounts in between.
  */
 export function WaveChat({ conversation, tools, toolsOpen, setToolsOpen, toolsButton, update, notice, canRecord, reduceMotion,
-  onRecord, onSample, onReply }: {
+  hidden, onRecord, onSample, onReply, onBreathe }: {
   conversation: ReturnType<typeof useWaveConversation>;
   tools: WaveTools;
   toolsOpen: boolean;
@@ -24,10 +26,15 @@ export function WaveChat({ conversation, tools, toolsOpen, setToolsOpen, toolsBu
   notice: string | null;
   canRecord: boolean;
   reduceMotion: boolean;
+  /** Something else has the panel. An open check-in stays mounted here with its answers. */
+  hidden: boolean;
   onRecord: () => void;
   onSample?: () => void;
   onReply: (reply: WaveReply | undefined) => void;
+  onBreathe: (guide: BreathingGuide | null) => void;
 }) {
+  const [answer, setAnswer] = useState<WaveAnswer | null>(null);
+  const toolMessage = conversation.messages.find(message => message.tool);
   const talking = conversation.messages.length > 0 || conversation.busy;
   const history = talking || conversation.archived;
   const inPanel = history || toolsOpen || Boolean(update) || Boolean(notice);
@@ -47,15 +54,17 @@ export function WaveChat({ conversation, tools, toolsOpen, setToolsOpen, toolsBu
   // A shadow decides whether a native view is a real parent. This one and the composer change theirs when the panel appears,
   // so both stay real with `collapsable`. Otherwise the text field moves, and the keyboard closes on the first message.
   return <View collapsable={false} pointerEvents={inPanel ? 'auto' : 'box-none'}
-    style={[styles.surface, inPanel && styles.panel, history && !toolsOpen && !update && !notice && styles.panelToEdge]}>
+    style={[styles.surface, inPanel && styles.panel, history && !toolsOpen && !update && !notice && styles.panelToEdge, hidden && styles.hidden]}>
     {update && !toolsOpen ? <View style={[styles.update, history && styles.updateAbove]}>{update}</View> : null}
     {notice && !toolsOpen ? <Text accessibilityRole="alert" aria-live="assertive" style={styles.notice}>{notice}</Text> : null}
-    {history ? <WaveMessages conversation={conversation} reduceMotion={reduceMotion} hidden={toolsOpen}
+    {history ? <WaveMessages conversation={conversation} reduceMotion={reduceMotion} hidden={toolsOpen || hidden}
+      tool={toolMessage ? <WaveToolTurn key={toolMessage.id} message={toolMessage} reduceMotion={reduceMotion} onAnswer={setAnswer}
+        onBreathe={onBreathe} /> : null}
       onTurn={turn => void send(turn)} onRetry={() => void retry()}
-      onOpen={(destination, id, reminder) => void tools.openDestination(destination, id, reminder)} onReceipt={tools.openReceipt} /> : null}
+      onOpen={(destination, words, id, reminder) => void tools.openDestination(destination, id, reminder, words)} onReceipt={tools.openReceipt} /> : null}
     {toolsOpen ? <WaveToolsMenu tools={tools} canRecord={canRecord} onRecord={onRecord} onSample={onSample} /> : null}
     {!talking && !toolsOpen && !update ? <WaveSuggestions tools={tools} inPanel={inPanel} reduceMotion={reduceMotion} /> : null}
-    <WaveComposer key="composer" conversation={conversation} toolsOpen={toolsOpen} toolsButton={toolsButton} inPanel={inPanel}
+    <WaveComposer key="composer" conversation={conversation} answer={answer} toolsOpen={toolsOpen} toolsButton={toolsButton} inPanel={inPanel}
       onToggleTools={() => { Keyboard.dismiss(); setToolsOpen(!toolsOpen); }} onSend={sendDraft} />
   </View>;
 }
@@ -64,6 +73,7 @@ const styles = StyleSheet.create({
   surface: { flexShrink: 1, minHeight: 0, width: '100%', gap: theme.spacing.small, justifyContent: 'flex-end' },
   panel: { backgroundColor: theme.colors.panel, borderRadius: 34, padding: 7, borderWidth: 1, borderColor: theme.colors.panelLine,
     shadowColor: theme.colors.ink, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.22, shadowRadius: 16, elevation: 10 },
+  hidden: { display: 'none' },
   // Older messages scroll out under the panel's own edge.
   panelToEdge: { paddingTop: 0 },
   update: { gap: theme.spacing.compact, paddingHorizontal: theme.spacing.compact, paddingTop: theme.spacing.compact },

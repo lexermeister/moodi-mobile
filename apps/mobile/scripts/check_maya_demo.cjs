@@ -672,20 +672,23 @@ const flows = {
     assert.deepEqual((await records(app)).ids, before);
 
     await earlyPractice.click();
-    await button('Breathe with Moodi').waitFor();
+    await button('Start breathing').waitFor();
     assert.deepEqual((await records(app)).ids, before, 'Opening an early practice saves nothing');
     await app.shot('practice-today');
     await button('I already did it').click();
-    await button('Completed').click();
-    await button('Continue').click();
-    await button('Continue').click();
-    await button('Review outcome').click();
-    await button('Save outcome').click();
-    await button('Ask Moodi').waitFor();
+    await page.getByRole('radio', { name: 'Completed', exact: true }).click();
+    // The page's clock stands still here, and only the clock tells a new press from a double tap.
+    await page.clock.setFixedTime(new Date(await atHour(10)));
+    await button('Save').click();
+    await button(/^.+\. Completed · Today\. View$/).waitFor();
+    await app.shot('practice-logged');
+    await button('Minimize Moodi').click();
     const { practices } = await records(app);
     assert.deepEqual(practices.map(item => [item.status, item.outcome, item.relevant_date]), [['confirmed', 'completed', today]]);
 
     await page.clock.setFixedTime(new Date(evening));
+    // The evening is another visit, with the morning's chat gone.
+    await page.reload();
     await button('Ask Moodi').click();
     const suggestions = page.getByRole('group', { name: 'Suggestions' });
     await suggestions.getByRole('button', { name: 'Record my mood', exact: true }).waitFor();
