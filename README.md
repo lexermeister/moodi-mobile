@@ -237,7 +237,7 @@ EXPO_NO_DOTENV=1 EXPO_PUBLIC_WORKSPACES=1 EXPO_PUBLIC_PRIVATE_ACCESS=1 \
 - **Try the demo** creates or resumes the usual guest workspace via same-origin `/api`.
   Guests can record or use a sample without any Auth request. **Exit demo** returns to the
   welcome page. **Restart demo** still clears only that guest workspace.
-- **Sign in** requests a code for an invited address and disables automatic user creation.
+- **Sign in with an invitation** requests a code for an invited address and disables automatic user creation.
   The Supabase Auth client loads on demand. Use only a publishable key. Disable signups
   on the Auth project and configure the backend UUID allowlist before any staging test.
 - The private API must be routed at `/private-api` on the same origin, with a separate

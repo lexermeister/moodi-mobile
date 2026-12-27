@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { MoodiWave } from '@/ui/MoodiWave';
 import { Button, typography } from '@/ui/components';
 import { webFieldControl, webFieldLabel } from '@/ui/webFields';
 import { theme } from '@/ui/theme';
+import { MoodiBrand, TESTING_NOTICE, WelcomeScreen } from './WelcomeScreen';
 import { WorkspaceGate } from './WorkspaceGate';
 import { continuingDemo, privateEntryEnabled, rememberDemo } from './workspaceSession';
 
@@ -66,45 +66,30 @@ function Entry({ children }: { children: ReactNode }) {
   if (mode === 'private') return children;
   if (mode === 'guest') return <WorkspaceGate>{children}</WorkspaceGate>;
 
+  if (step === 'choose') return <WelcomeScreen onDemo={() => { rememberDemo(); setMode('guest'); }} onSignIn={() => go('email')} />;
+
   return <ScrollView style={styles.page} contentContainerStyle={styles.layout} keyboardShouldPersistTaps="handled">
     <View style={styles.content}>
-      <View style={styles.brand}>
-        <View style={styles.mark}><MoodiWave color="#C9B7FF" width={32} /></View>
-        <Text style={styles.wordmark}>moodi<Text style={styles.dot}>.</Text></Text>
-      </View>
-      {step === 'choose' ? <>
-        <Text accessibilityRole="header" style={typography.title}>Welcome to Moodi</Text>
-        <View style={styles.demo}>
-          <Text style={typography.heading}>Explore a sample session</Text>
-          <Text style={styles.copy}>Try a fictional transcript in a temporary workspace. No email or microphone needed.</Text>
-          <Button label="Try the demo" onPress={() => { rememberDemo(); setMode('guest'); }} />
-        </View>
-        <View style={styles.private}>
-          <Text style={typography.heading}>Have an invitation?</Text>
-          <Text style={styles.copy}>Sign in with an email code to see your saved history on any device.</Text>
-          <Button label="Sign in" secondary onPress={() => go('email')} />
-        </View>
-      </> : <>
-        <Text accessibilityRole="header" style={typography.title}>{step === 'email' ? 'Private sign-in' : 'Check your email'}</Text>
-        <Text style={styles.copy}>{step === 'email' ? 'Use the email address on your invitation. We’ll send a one-time code.'
-          : 'If ' + email + ' has an invitation, a code will arrive shortly.'}</Text>
-        <form onSubmit={submit} style={{ display: 'grid', gap: theme.spacing.compact }}>
-          {step === 'email' ? <label style={label}>Email address
-            <input autoFocus type="email" autoComplete="email" required value={email}
-              onChange={event => setEmail(event.target.value)} disabled={busy} style={field} />
-          </label> : <label style={label}>Email code
-            <input autoFocus inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6,10}"
-              value={code} onChange={event => setCode(event.target.value.trim())} disabled={busy} style={field} />
-          </label>}
-          {error ? <Text accessibilityRole="alert" style={typography.error}>{error}</Text> : null}
-          <button type="submit" disabled={busy} style={submitButton}>
-            {busy ? 'Please wait…' : step === 'email' ? 'Send code' : 'Verify code'}
-          </button>
-        </form>
-        {step === 'code' ? <Button secondary disabled={busy} label="Request a new code" onPress={() => go('email')} /> : null}
-        <Button label="Back to welcome" variant="tertiary" disabled={busy} onPress={() => { setEmail(''); go('choose'); }} />
-      </>}
-      <Text style={styles.warning}>For testing only. Please use fictional information in both workspaces.</Text>
+      <View style={styles.brand}><MoodiBrand /></View>
+      <Text accessibilityRole="header" style={typography.title}>{step === 'email' ? 'Private sign-in' : 'Check your email'}</Text>
+      <Text style={styles.copy}>{step === 'email' ? 'Use the email address on your invitation. We’ll send a one-time code.'
+        : 'If ' + email + ' has an invitation, a code will arrive shortly.'}</Text>
+      <form onSubmit={submit} style={{ display: 'grid', gap: theme.spacing.compact }}>
+        {step === 'email' ? <label style={label}>Email address
+          <input autoFocus type="email" autoComplete="email" required value={email}
+            onChange={event => setEmail(event.target.value)} disabled={busy} style={field} />
+        </label> : <label style={label}>Email code
+          <input autoFocus inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6,10}"
+            value={code} onChange={event => setCode(event.target.value.trim())} disabled={busy} style={field} />
+        </label>}
+        {error ? <Text accessibilityRole="alert" style={typography.error}>{error}</Text> : null}
+        <button type="submit" disabled={busy} style={submitButton}>
+          {busy ? 'Please wait…' : step === 'email' ? 'Send code' : 'Verify code'}
+        </button>
+      </form>
+      {step === 'code' ? <Button secondary disabled={busy} label="Request a new code" onPress={() => go('email')} /> : null}
+      <Button label="Back to welcome" variant="tertiary" disabled={busy} onPress={() => { setEmail(''); go('choose'); }} />
+      <Text style={styles.warning}>{TESTING_NOTICE}</Text>
     </View>
   </ScrollView>;
 }
@@ -119,13 +104,7 @@ const styles = StyleSheet.create({
   page: { backgroundColor: theme.colors.background },
   layout: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 20, paddingVertical: 36 },
   content: { width: '100%', maxWidth: 420, gap: theme.spacing.large },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
-  mark: { width: 44, height: 44, borderRadius: 14, backgroundColor: theme.colors.panel, alignItems: 'center', justifyContent: 'center' },
-  wordmark: { color: theme.colors.ink, ...theme.type.detail },
-  dot: { color: theme.colors.accent },
-  demo: { backgroundColor: theme.colors.soft, padding: theme.spacing.medium, gap: theme.spacing.compact, borderRadius: theme.radius.card },
-  private: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.line,
-    padding: theme.spacing.medium, gap: theme.spacing.compact, borderRadius: theme.radius.card },
+  brand: { marginBottom: 6 },
   copy: typography.body,
   warning: { ...typography.caption, textAlign: 'center' },
 });
