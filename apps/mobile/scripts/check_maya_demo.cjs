@@ -567,7 +567,7 @@ const flows = {
     await page.getByText(`${day(7, { month: 'short', day: 'numeric' })} is the day of this report. It has no rating.`).waitFor();
     await page.getByRole('heading', { name: 'Practice breathing', exact: true }).waitFor();
     const points = app.brief.sections.find(section => section.key === 'carry_forward').bullets;
-    assert.equal(points.length, 3, 'Each point comes from its own records');
+    assert.equal(points.length, 2, 'Distinct meaningful topics, not overlapping questions');
     await app.panel.getByText(/The rest of this week is simulated\./).waitFor();
     await page.getByText(`Range ${Math.min(...scores)}–${Math.max(...scores)} / 10`).waitFor();
     await page.getByText('Completed · 2', { exact: true }).waitFor();
@@ -593,7 +593,9 @@ const flows = {
     assert.match(words, new RegExp(`${7 - first} of 8 days`));
     assert.match(words, /is the day of this report\. It has no rating\./);
     assert.match(words, /Practice breathing/);
-    assert.match(words, /What was different about the easier days\?/);
+    assert.match(words, /What helped you switch off/);
+    assert.doesNotMatch(words, /What was different about the easier days\?/);
+    assert.doesNotMatch(words, /You wrote “Lunch outside helped”/);
     if (shots) await report.screenshot({ path: `${shots}/story-therapist-report.png`, fullPage: true });
     await share.click();
     await button('Link options').click();
@@ -679,7 +681,8 @@ const flows = {
     await logMood(app, { said: 'My mood is 7 out of 10 today', score: 7, note: own });
     await simulate(app);
     await control('Prepare for the session').click();
-    await page.getByText(new RegExp(`You wrote “${own}”`)).waitFor();
+    const paraphrased = "You went cycling along the canal and called a relative.";
+    await page.getByText(new RegExp(paraphrased)).waitFor();
     await button('Share with therapist').waitFor();
     assert.equal(await sample.count(), 0, 'Their own report is the one to share');
     const mood = app.brief.facts.metrics.find(metric => metric.metric === 'mood');
@@ -694,15 +697,15 @@ const flows = {
     await app.shot('own-report');
     const link = await shareReport(app);
     const sent = await readReport(app, link);
-    assert.ok(sent.words.includes(own) && !sent.words.includes(kept));
+    assert.ok(sent.words.includes(paraphrased) && !sent.words.includes(own) && !sent.words.includes(kept));
     if (shots) await sent.report.screenshot({ path: `${shots}/own-therapist-report.png`, fullPage: true });
     await sent.context.close();
 
     // Editing the report leaves the link on the earlier version, so the app says so and replaces it.
     await button('Edit summary').click();
-    await page.getByLabel('Further discussion needed, point 3', { exact: true }).fill(question);
+    await page.getByLabel('Further discussion needed, point 2', { exact: true }).fill(question);
     await button('Save changes').click();
-    await page.getByLabel('Further discussion needed, point 3', { exact: true }).waitFor({ state: 'detached' });
+    await page.getByLabel('Further discussion needed, point 2', { exact: true }).waitFor({ state: 'detached' });
     await page.getByText(question, { exact: true }).waitFor();
     await button('Share with therapist').click();
     await page.getByText('Your active link shows an earlier version of this report.', { exact: true }).waitFor();
@@ -713,7 +716,7 @@ const flows = {
     assert.equal(old.unavailable, true, 'Only the latest link opens');
     await old.context.close();
     const now = await readReport(app, replaced);
-    assert.ok(now.words.includes(question) && now.words.includes(own) && !now.words.includes('easier days'));
+    assert.ok(now.words.includes(question) && now.words.includes(paraphrased) && !now.words.includes(own));
     await now.context.close();
 
     // The canned sample never stands in for this report: not before the demo's stage is known, and not when a check fails.
