@@ -5,13 +5,17 @@ import * as Notifications from 'expo-notifications';
 import { AppState } from 'react-native';
 import { getActionResetVersion } from '../actions/actionReadCache';
 import { getPushDevice, registerPushDevice, unregisterPushDevice } from '../actions/actionsApi';
-import { rememberPushInstallation } from '../demo/workspaceSession.native';
-import { pushProjectId, supportsPushWorkspace } from './pushEnvironment.ios';
+import { rememberPushInstallation, reminderDismissalScope } from '../demo/workspaceSession.native';
+import { pushProjectId, supportsPushWorkspace, supportsDemoPushWorkspace } from './pushEnvironment.ios';
+
+import { acceptedDemoPush, demoPushMessage, type DemoPushCard } from './demoPushDomain';
 
 const uuidPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const installationFile = new File(Paths.document, 'moodi-push-installation');
 let installationId: string | undefined;
 let refreshing = false;
+// Intentionally process-local: a demo tap cannot be replayed into a different workspace.
+const demoPushIds = new Map<string, string>();
 
 export const getPushPermissions = Notifications.getPermissionsAsync;
 export const requestPushPermissions = () => Notifications.requestPermissionsAsync({ ios: { allowAlert: true } });
@@ -74,7 +78,7 @@ export function subscribeToPushReminder(open: (id: string) => void) {
   const reset = getActionResetVersion();
   function respond(response: Notifications.NotificationResponse) {
     const id = reminderId(response.notification.request.content.data);
-    if (id && response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER &&
+    if (id && response.notification.request.content.data?.demo !== true && response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER &&
         reset === getActionResetVersion()) {
       Notifications.clearLastNotificationResponse();
       open(id);
@@ -112,4 +116,60 @@ export function subscribeToPushReminder(open: (id: string) => void) {
   const token = Notifications.addPushTokenListener(value => { void refresh(value); });
   if (AppState.currentState === 'active') void refresh();
   return () => { response.remove(); appState.remove(); token.remove(); };
+}
+
+/** Demo-only remote push, sent through Expo/APNs to this device's own token.
+ * No guest registration, access token, stored device token or real session details.
+ * Normal private/standalone pushes still come from the backend. */
+export async function prepareDemoPush() {
+  if (!supportsDemoPushWorkspace()) throw new Error('Demo push is unavailable in this workspace.');
+  const scope = reminderDismissalScope();
+  const reset = getActionResetVersion();
+  const current = () => supportsDemoPushWorkspace() && scope === reminderDismissalScope() &&
+    reset === getActionResetVersion();
+  const projectId = pushProjectId();
+  if (!projectId) throw new Error('EAS project ID is missing.');
+  let permission = await getPushPermissions();
+  if (!notificationsAllowed(permission) && permission.canAskAgain) permission = await requestPushPermissions();
+  if (!notificationsAllowed(permission)) throw new Error('Allow Moodi notifications in iPhone Settings, then try again.');
+  const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
+  if (!current()) throw new Error('Your demo workspace changed.');
+  return async (card: DemoPushCard) => {
+    if (!current() || !uuidPattern.test(card.id)) throw new Error('Your demo reminder is unavailable.');
+    if (demoPushIds.has(card.id)) return;
+    demoPushIds.set(card.id, scope);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(demoPushMessage(token, card)), signal: controller.signal,
+      });
+      if (!response.ok || !acceptedDemoPush(await response.json())) throw new Error('Expo rejected the notification.');
+    } catch {
+      // Ambiguous transport failures may already have sent a push, so never automatically retry.
+      throw new Error('Demo reminder prepared, but iPhone push could not be confirmed. The action is still on Today.');
+    } finally { clearTimeout(timer); }
+  };
+}
+
+export function subscribeToDemoPushReminder(open: (id: string) => void) {
+  if (!supportsDemoPushWorkspace()) return () => {};
+  const reset = getActionResetVersion();
+  const scope = reminderDismissalScope();
+  function respond(response: Notifications.NotificationResponse) {
+    const data = response.notification.request.content.data;
+    const id = reminderId(data);
+    if (data?.demo !== true || !id || demoPushIds.get(id) !== scope ||
+        response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER ||
+        reset !== getActionResetVersion() || scope !== reminderDismissalScope() ||
+        !supportsDemoPushWorkspace()) return;
+    demoPushIds.delete(id);
+    Notifications.clearLastNotificationResponse();
+    open(id);
+  }
+  const response = Notifications.addNotificationResponseReceivedListener(respond);
+  const last = Notifications.getLastNotificationResponse();
+  if (last) respond(last);
+  return () => response.remove();
 }

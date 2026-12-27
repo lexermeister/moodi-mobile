@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import Constants from 'expo-constants';
-import { isPrivateSession, workspacesEnabled } from '../demo/workspaceSession.native';
+import { continuingDemo, isPrivateSession, workspacesEnabled } from '../demo/workspaceSession.native';
 
 export function supportsPushWorkspace() {
   return isPrivateSession() || !workspacesEnabled();
@@ -11,12 +11,27 @@ export function pushProjectId() {
     process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
 }
 
-export function pushUnavailableReason() {
-  if (!supportsPushWorkspace()) return "Push is unavailable in a guest workspace.";
+export function supportsDemoPushWorkspace() {
+  return process.env.EXPO_PUBLIC_NATIVE_DEMO_CONTROLS === '1' && workspacesEnabled() &&
+    !isPrivateSession() && continuingDemo();
+}
+
+function nativePushUnavailableReason() {
   if (!pushProjectId()) return "EAS project ID is missing.";
   if (!requireOptionalNativeModule("ExpoCrypto")) return "ExpoCrypto native module is missing.";
   if (!requireOptionalNativeModule("ExpoPushTokenManager")) return "ExpoPushTokenManager native module is missing.";
   return undefined;
+}
+
+export function pushUnavailableReason() {
+  return supportsPushWorkspace() ? nativePushUnavailableReason() : "Push is unavailable in a guest workspace.";
+}
+
+export async function loadDemoNativePush() {
+  if (!supportsDemoPushWorkspace()) throw new Error('Demo push is unavailable in this workspace.');
+  const reason = nativePushUnavailableReason();
+  if (reason) throw new Error(reason);
+  return import('./pushNative.ios');
 }
 
 export function pushAvailableInBuild() {
@@ -32,11 +47,12 @@ export async function sendTestReminder() {
 }
 
 export function watchPushReminder(open: (id: string) => void) {
-  if (!pushAvailableInBuild()) return () => {};
+  const demo = supportsDemoPushWorkspace();
+  if (demo ? nativePushUnavailableReason() : !pushAvailableInBuild()) return () => {};
   let active = true;
   let unsubscribe: (() => void) | undefined;
-  void loadNativePush().then(push => {
-    if (active) unsubscribe = push?.subscribeToPushReminder(open);
+  void (demo ? loadDemoNativePush() : loadNativePush()).then(push => {
+    if (active) unsubscribe = demo ? push?.subscribeToDemoPushReminder(open) : push?.subscribeToPushReminder(open);
   }).catch(() => { /* Older development builds may not include notifications. */ });
   return () => { active = false; unsubscribe?.(); };
 }

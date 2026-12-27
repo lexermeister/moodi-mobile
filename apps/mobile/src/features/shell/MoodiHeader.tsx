@@ -4,13 +4,15 @@ import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { DemoControlsButton } from '../demo/DemoControls';
+import { useDemoHeader } from '../demo/useDemoController';
 import { DemoResetButton } from './DemoResetButton';
 
 export function MoodiHeader({ showDemoReset = true }: { showDemoReset?: boolean }) {
+  const demo = useDemoHeader();
   return <View style={styles.header}>
     <MoodiWave color={theme.colors.accent} width={32} />
     <View style={styles.actions}>
-      {showDemoReset && !isPrivateSession() ? <><DemoControlsButton /><DemoResetButton /></> : null}
+      {showDemoReset && !isPrivateSession() ? (demo.available ? <DemoControlsButton /> : <DemoResetButton />) : null}
       {privateEntryEnabled() ? <LeaveButton /> : null}
     </View>
   </View>;

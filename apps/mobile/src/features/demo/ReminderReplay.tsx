@@ -3,14 +3,13 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, typography } from '@/ui/components';
 import { theme } from '@/ui/theme';
 import { MoodiWave } from '@/ui/MoodiWave';
-import { MoodReminderCard } from '../actions/MoodReminderCard';
+import { TodoRow } from '@/ui/TodoRow';
 import { MoodPreparationCloud } from '../actions/MoodPreparationCloud';
 import { MoodScale } from '../actions/MoodScale';
 
 type Step = 'start' | 'preparing' | 'ready' | 'check-in' | 'review' | 'saved';
 
 const sample = {
-  reminder: 'If you have a moment, check in on how the evening feels after a full workday.',
   opening: 'In your last session, you planned to try a short walk after work. You logged feeling a little calmer after the walk. Take a moment to notice how the whole day felt.',
 };
 
@@ -48,7 +47,8 @@ export function ReminderReplay() {
       {step === 'start' ? <Button label="Try a reminder" onPress={replay} /> : null}
       {step === 'preparing' ? <MoodPreparationCloud /> : null}
       {step === 'ready' ? <View accessibilityLiveRegion="polite">
-        <MoodReminderCard text={sample.reminder} resume={mood !== null} onOpen={() => setStep('check-in')} />
+        <TodoRow kind="mood" title={mood === null ? 'Record mood' : 'Resume today’s check-in'}
+          subtitle={mood === null ? 'Check in with your mood' : 'Continue your check-in'} onPress={() => setStep('check-in')} />
       </View> : null}
       {step === 'check-in' ? <>
         <Text style={typography.body}>{sample.opening}</Text>

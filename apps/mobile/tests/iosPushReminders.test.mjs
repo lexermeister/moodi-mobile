@@ -11,6 +11,7 @@ const stubs = {
     export const IosAuthorizationStatus = { PROVISIONAL: 3, EPHEMERAL: 4 };
     export const SchedulableTriggerInputTypes = { TIME_INTERVAL: 'timeInterval' };
     export const state = { granted: true, scheduled: [] };
+    export const getExpoPushTokenAsync = async () => ({ data: 'ExponentPushToken[fictional]' });
     export const getPermissionsAsync = async () => ({ granted: state.granted });
     export const requestPermissionsAsync = async () => { throw new Error('Never ask from a test'); };
     export const scheduleNotificationAsync = async request => { state.scheduled.push(request); };
@@ -34,9 +35,9 @@ const stubs = {
     };
     export const registerPushDevice = 0, unregisterPushDevice = 0;
   `),
-  '../demo/workspaceSession.native': module(`export const rememberPushInstallation = () => {};`),
-  './pushEnvironment.ios': module(`export const build = { supported: true };
-    export const pushProjectId = () => undefined, supportsPushWorkspace = () => build.supported;`),
+  '../demo/workspaceSession.native': module(`export const rememberPushInstallation = () => {}; export const reminderDismissalScope = () => 'guest:fictional';`),
+  './pushEnvironment.ios': module(`export const build = { supported: true, demo: false };
+    export const pushProjectId = () => build.demo ? 'demo-project' : undefined, supportsPushWorkspace = () => build.supported, supportsDemoPushWorkspace = () => build.demo;`),
 };
 registerHooks({ resolve(specifier, context, next) {
   if (stubs[specifier]) return next(stubs[specifier], context);
@@ -61,14 +62,6 @@ test('a regular iPhone push reminder is shown while Moodi is open', async () => 
     const shown = await state.handler.handleNotification({ request: { content: { data } } });
     assert.deepEqual(shown, { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false });
   }
-});
-
-test('only a time-shifted guest demo can draw an in-app reminder on iPhone', async () => {
-  const { demoReminderAllowed } = await import('../src/features/demo/demoSteps.ts');
-  assert.equal(demoReminderAllowed(false, 24 * 3600, 'Demo notification'), false);
-  assert.equal(demoReminderAllowed(true, 0, 'Demo notification'), false);
-  assert.equal(demoReminderAllowed(true, 24 * 3600, undefined), false);
-  assert.equal(demoReminderAllowed(true, 24 * 3600, 'Demo notification'), true);
 });
 
 test('a test reminder looks like the real ones: discreet unless details are on', async () => {
@@ -143,4 +136,79 @@ test('a tap from before the workspace changed, or in a guest workspace, opens no
   state.last = tap();
   push.subscribeToPushReminder(id => opened.push(id))();
   assert.deepEqual(opened, []);
+});
+
+test('a fictional iPhone demo sends one real push via Expo, opens this card only and never schedules a local notification', async () => {
+  build.supported = false;
+  build.demo = true;
+  state.granted = true;
+  state.scheduled = [];
+  state.last = undefined;
+  const original = globalThis.fetch;
+  const sends = [];
+  globalThis.fetch = async (url, init) => {
+    sends.push({ url, body: JSON.parse(init.body), headers: init.headers });
+    return new Response(JSON.stringify({ data: { status: 'ok', id: 'ticket' } }));
+  };
+  try {
+    const received = [];
+    const stop = push.subscribeToDemoPushReminder(id => received.push(id));
+    const send = await push.prepareDemoPush();
+    await send({ id: occurrence, kind: 'check_in' });
+    await send({ id: occurrence, kind: 'check_in' });
+    assert.equal(sends.length, 1);
+    assert.equal(sends[0].url, 'https://exp.host/--/api/v2/push/send');
+    assert.equal(sends[0].body.to, 'ExponentPushToken[fictional]');
+    assert.deepEqual(sends[0].body.data, { reminderId: occurrence, demo: true });
+    assert.equal(sends[0].headers.Authorization, undefined);
+    assert.deepEqual(state.scheduled, []);
+    state.tapped(tap({ reminderId: occurrence }));
+    state.tapped(tap({ reminderId: occurrence, demo: true }));
+    state.tapped(tap({ reminderId: occurrence, demo: true }));
+    assert.deepEqual(received, [occurrence]);
+    stop();
+  } finally { globalThis.fetch = original; build.demo = false; }
+});
+
+test('demo cannot send outside the guest workspace or without notification permission', async () => {
+  build.demo = false;
+  await assert.rejects(push.prepareDemoPush(), /unavailable/);
+  build.demo = true;
+  state.granted = false;
+  await assert.rejects(push.prepareDemoPush(), /Allow Moodi/);
+  build.demo = false;
+});
+
+test('demo selects only the newly scheduled reminder, even when old cards are waiting', async () => {
+  const { selectDemoPushReminder, demoPushMessage, acceptedDemoPush } = await import('../src/features/reminders/demoPushDomain.ts');
+  const now = new Date('2026-12-28T10:00:00Z');
+  const mood = { id: 'mood', action_id: 'mood-action', local_date: '2026-12-28', time_zone: 'UTC', text: 'private', published_at: '2026-12-28T09:59:00Z' };
+  const todo = { id: 'todo', action_id: 'todo-action', expires_at: '2026-12-28T20:00:00Z', text: 'hidden' };
+  const session = { kind: 'session', id: 'session', expires_at: '2026-12-28T20:00:00Z' };
+  const feed = { feed: { enabled: true, reminders: [{ ...mood, id: 'old', local_date: '2026-12-27' }, mood] },
+    actions: [{ kind: 'todo', card: todo }], session };
+  const reminder = { at: now.toISOString() };
+  assert.deepEqual(selectDemoPushReminder(feed, { ...reminder, kind: 'check_in', action_id: 'mood-action' }, now), { id: 'mood', kind: 'check_in' });
+  assert.deepEqual(selectDemoPushReminder(feed, { ...reminder, kind: 'todo', action_id: 'todo-action' }, now), { id: 'todo', kind: 'todo' });
+  assert.deepEqual(selectDemoPushReminder(feed, { ...reminder, kind: 'session', action_id: null }, now), { id: 'session', kind: 'session' });
+  assert.equal(selectDemoPushReminder(feed, { ...reminder, kind: 'activity', action_id: 'todo-action' }, now), undefined);
+  const payload = demoPushMessage('token', { id: 'mood', kind: 'check_in' }, now.getTime());
+  assert.equal(payload.expiration, now.getTime() / 1000 + 300);
+  assert.equal(JSON.stringify(payload).includes('private'), false);
+  assert.equal(acceptedDemoPush({ data: { status: 'error' } }), false);
+  assert.equal(acceptedDemoPush({ data: { status: 'ok', id: 'ticket' } }), true);
+});
+
+test('a breathing demo push uses the regular Practice breathing title, not a generic Practice label or raw content', async () => {
+  const { selectDemoPushReminder, demoPushMessage } = await import('../src/features/reminders/demoPushDomain.ts');
+  const now = new Date('2026-12-28T21:30:01Z');
+  const reminder = { kind: 'practice', action_id: 'practice-action', at: now.toISOString() };
+  const card = { id: 'practice', action_id: 'practice-action', expires_at: '2026-12-29T00:00:00Z', text: 'Box breathing — fictional context' };
+  const feed = { feed: { enabled: true, reminders: [] }, actions: [{ kind: 'practice', card }] };
+  const selected = selectDemoPushReminder(feed, reminder, now);
+  const payload = demoPushMessage('token', selected, now.getTime());
+  assert.equal(payload.title, 'Moodi demo · Practice breathing');
+  assert.doesNotMatch(JSON.stringify(payload), /fictional context/);
+  card.text = 'Progressive muscle relaxation';
+  assert.equal(demoPushMessage('token', selectDemoPushReminder(feed, reminder, now)).title, 'Moodi demo · Practice relaxation');
 });
