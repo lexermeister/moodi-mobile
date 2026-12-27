@@ -184,3 +184,7 @@ export function finishWorkspaceReset() {
   localStorage.removeItem(lastWorkspaceKey);
   window.location.replace('/moodi');
 }
+
+// Web resets by navigating to Home; only native remounts the guest tree in place.
+export const getWorkspaceRestartVersion = () => 0;
+export function subscribeWorkspaceRestart(_listener: () => void) { return () => {}; }

@@ -16,10 +16,17 @@ function subscribe(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-function show(next: DemoCycle | null) {
+function show(next: DemoCycle | null | undefined) {
   cycle = next;
   setAppClockOffset(next ? Math.round(next.offset_seconds * 1000) : 0);
   listeners.forEach(listener => listener());
+}
+
+/** Invalidate pending demo reads and clear the old workspace's clock and reminder. */
+export function clearDemoCycle() {
+  changes += 1;
+  sent = undefined;
+  show(undefined);
 }
 
 /** Browser guests and explicitly enabled native guests may use the demo controls. */

@@ -50,9 +50,24 @@ async function start(browser, letter, mobile = false) {
     return route.abort();
   });
   await page.goto(origin + '/moodi');
-  if (guestOnly) await button(page, 'Restart demo').waitFor();
+  if (guestOnly) await button(page, 'Restart demo').or(button(page, /^Demo controls/)).first().waitFor();
   else await button(page, 'Try the demo').waitFor();
   return page;
+}
+
+async function restartGuestDemo(page) {
+  const menu = button(page, /^Demo controls/);
+  const restart = button(page, 'Restart demo');
+  await menu.or(restart).first().waitFor();
+  if (await menu.isVisible()) {
+    const controls = page.getByRole('complementary', { name: 'Demo controls' });
+    if (!await controls.isVisible()) await menu.click();
+    page.once('dialog', dialog => dialog.accept());
+    await controls.getByRole('button', { name: 'Start over', exact: true }).click();
+  } else {
+    page.once('dialog', dialog => dialog.accept());
+    await restart.click();
+  }
 }
 
 async function signIn(browser, letter, previous) {
@@ -262,8 +277,7 @@ async function run(browser) {
 
   if (guestOnly) {
     await syntheticRecording(otherGuest, false);
-    demo.once('dialog', dialog => dialog.accept());
-    await button(demo, 'Restart demo').click();
+    await restartGuestDemo(demo);
     await text(demo, 'Start with Moodi').waitFor();
     await otherGuest.reload();
     await text(otherGuest, 'Review session').waitFor();
@@ -303,8 +317,7 @@ async function run(browser) {
   console.log('PASS uninvited denied, A and B save separate dates and notes, guest and account switching');
 
   current = demo;
-  demo.once('dialog', dialog => dialog.accept());
-  await button(demo, 'Restart demo').click();
+  await restartGuestDemo(demo);
   await text(demo, 'Start with Moodi').waitFor();
   for (const [letter, day] of [['A', 12], ['B', 18]]) {
     const returning = await signIn(browser, letter);

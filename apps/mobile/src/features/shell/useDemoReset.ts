@@ -5,6 +5,7 @@ import { Alert } from '@/ui/alert';
 import { finishWorkspaceReset, setStartingOver, workspacesEnabled } from '../demo/workspaceSession';
 import { useSharedRecordingLibrary } from '../recordings/RecordingLibraryProvider';
 import { useMoodiPanel } from './MoodiPanel';
+import { uncoverApp } from '../demo/demoPanel';
 
 /** Where the header offers Restart demo: everywhere but a released app without a demo workspace. */
 export function canRestartDemo() {
@@ -24,6 +25,12 @@ export function useDemoReset() {
     try {
       await library.restartDemo();
       if (workspacesEnabled()) {
+        if (Platform.OS !== 'web') {
+          resetPanel();
+          uncoverApp();
+          if (router.canDismiss()) router.dismissAll();
+          router.navigate('/moodi');
+        }
         finishWorkspaceReset();
         return;
       }
