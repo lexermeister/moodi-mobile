@@ -129,8 +129,9 @@ If no check-in is due, it takes you to Today.
 
 On iPhone the notification is the reminder and there is no in-app banner. **Test reminder** sends a
 sample notification after two seconds. Reminders appear only after the person turns on **iPhone push
-notifications** in Settings. Guest workspaces cannot receive them.
-They say only “You have a reminder in Moodi.” unless the person turns on **Show reminder details**.
+notifications** in Settings. Guest workspaces cannot receive scheduled ones, only those sent with
+**Next reminder** in the demo controls.
+Both say only “You have a reminder in Moodi.” unless the person turns on **Show reminder details**.
 
 Enable `MOOD_REMINDERS_ENABLED=true` on the backend to receive scheduled contextual
 reminders. The app refreshes ready reminders when foregrounded and every 15 seconds
@@ -309,7 +310,10 @@ sample session, confirm actions, deliver the next scheduled reminder, simulate
 the remainder of the week, and prepare/share the reviewed report.
 On iPhone, **Next reminder** requests a real Expo/APNs push for the current
 device only, after notification permission and scheduler confirmation. The
-demo push contains a generic fictional label and opaque reminder ID, expires
+push contains an opaque reminder ID and the same discreet words as a scheduled
+reminder. For the name and reason, open settings from **Me** and turn on
+**Show reminder details**. That choice lasts for one guest workspace, so set it again after
+**Start over** or after Moodi restarts. The push expires
 after five real minutes, and opens the corresponding reminder in the live
 guest process. It does not register guest devices on the server or simulate
 background scheduling. Web keeps its in-app banner. No access token is

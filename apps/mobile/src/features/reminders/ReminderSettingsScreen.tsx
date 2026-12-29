@@ -111,7 +111,7 @@ export function ReminderSettingsScreen() {
   const actionCount = actions.data?.length ?? 0;
   const moodSummary = preferences?.check_ins === false ? 'Check-in reminders paused' :
     activeMood?.reminders_enabled ? activeMood.schedule ? scheduleSummary({ ...activeMood.schedule, alert: 'off' }) : formatActionCadence(activeMood.settings) :
-    activeMood ? 'Reminders off' : checkIns.loading ? undefined : 'No active schedule';
+    activeMood ? 'Reminders off' : checkIns.loading || checkIns.error ? undefined : 'No active schedule';
 
   return <Page title="Reminders" back={{ label: 'Back to Me', onPress: () => router.dismissTo('/me'),
     icon: <SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }}
