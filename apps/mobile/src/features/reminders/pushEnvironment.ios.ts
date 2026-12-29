@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import Constants from 'expo-constants';
-import { continuingDemo, isPrivateSession, workspacesEnabled } from '../demo/workspaceSession.native';
+import { continuingDemo, isPrivateSession, reminderDismissalScope, workspacesEnabled } from '../demo/workspaceSession.native';
 
 export function supportsPushWorkspace() {
   return isPrivateSession() || !workspacesEnabled();
@@ -32,6 +32,21 @@ export async function loadDemoNativePush() {
   const reason = nativePushUnavailableReason();
   if (reason) throw new Error(reason);
   return import('./pushNative.ios');
+}
+
+export function demoPushAvailable() {
+  return supportsDemoPushWorkspace() && !nativePushUnavailableReason();
+}
+
+// A guest has no registered device to keep this with. Like the guest's credentials it stays in memory, for one workspace.
+let detailsScope: string | undefined;
+
+export function demoPushShowsDetails() {
+  return supportsDemoPushWorkspace() && detailsScope === reminderDismissalScope();
+}
+
+export function setDemoPushDetails(enabled: boolean) {
+  detailsScope = enabled && supportsDemoPushWorkspace() ? reminderDismissalScope() : undefined;
 }
 
 export function pushAvailableInBuild() {

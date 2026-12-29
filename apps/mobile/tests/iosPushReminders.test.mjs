@@ -36,7 +36,8 @@ const stubs = {
     export const registerPushDevice = 0, unregisterPushDevice = 0;
   `),
   '../demo/workspaceSession.native': module(`export const rememberPushInstallation = () => {}; export const reminderDismissalScope = () => 'guest:fictional';`),
-  './pushEnvironment.ios': module(`export const build = { supported: true, demo: false };
+  './pushEnvironment.ios': module(`export const build = { supported: true, demo: false, details: false };
+    export const demoPushShowsDetails = () => build.details;
     export const pushProjectId = () => build.demo ? 'demo-project' : undefined, supportsPushWorkspace = () => build.supported, supportsDemoPushWorkspace = () => build.demo;`),
 };
 registerHooks({ resolve(specifier, context, next) {
@@ -179,36 +180,91 @@ test('demo cannot send outside the guest workspace or without notification permi
   build.demo = false;
 });
 
-test('demo selects only the newly scheduled reminder, even when old cards are waiting', async () => {
-  const { selectDemoPushReminder, demoPushMessage, acceptedDemoPush } = await import('../src/features/reminders/demoPushDomain.ts');
-  const now = new Date('2026-12-28T10:00:00Z');
-  const mood = { id: 'mood', action_id: 'mood-action', local_date: '2026-12-28', time_zone: 'UTC', text: 'private', published_at: '2026-12-28T09:59:00Z' };
-  const todo = { id: 'todo', action_id: 'todo-action', expires_at: '2026-12-28T20:00:00Z', text: 'hidden' };
-  const session = { kind: 'session', id: 'session', expires_at: '2026-12-28T20:00:00Z' };
-  const feed = { feed: { enabled: true, reminders: [{ ...mood, id: 'old', local_date: '2026-12-27' }, mood] },
-    actions: [{ kind: 'todo', card: todo }], session };
-  const reminder = { at: now.toISOString() };
-  assert.deepEqual(selectDemoPushReminder(feed, { ...reminder, kind: 'check_in', action_id: 'mood-action' }, now), { id: 'mood', kind: 'check_in' });
-  assert.deepEqual(selectDemoPushReminder(feed, { ...reminder, kind: 'todo', action_id: 'todo-action' }, now), { id: 'todo', kind: 'todo' });
-  assert.deepEqual(selectDemoPushReminder(feed, { ...reminder, kind: 'session', action_id: null }, now), { id: 'session', kind: 'session' });
-  assert.equal(selectDemoPushReminder(feed, { ...reminder, kind: 'activity', action_id: 'todo-action' }, now), undefined);
-  const payload = demoPushMessage('token', { id: 'mood', kind: 'check_in' }, now.getTime());
-  assert.equal(payload.expiration, now.getTime() / 1000 + 300);
-  assert.equal(JSON.stringify(payload).includes('private'), false);
+test('a guest’s choice about details is read when the notification is sent', async () => {
+  build.demo = true;
+  state.granted = true;
+  const original = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (_url, init) => {
+    const { title, body } = JSON.parse(init.body);
+    sent.push({ title, body });
+    return new Response(JSON.stringify({ data: { status: 'ok', id: 'ticket' } }));
+  };
+  try {
+    const details = { title: 'Practice breathing', body: 'A little quiet before you turn in.' };
+    const send = await push.prepareDemoPush();
+    await send({ id: '00000000-0000-5000-8000-000000000002', kind: 'practice', details });
+    build.details = true;
+    await send({ id: '00000000-0000-5000-8000-000000000003', kind: 'practice', details });
+    assert.deepEqual(sent, [{ title: 'Moodi', body: 'You have a reminder in Moodi.' }, details]);
+  } finally { globalThis.fetch = original; build.demo = false; build.details = false; }
+});
+
+// What the server lists for a guest in Maya's week. See `test_maya_demo.py` in the backend.
+const now = new Date('2027-01-07T10:30:01Z');
+const day = { local_date: '2027-01-07', time_zone: 'UTC', expires_at: '2027-01-08T00:00:00Z' };
+const mood = { ...day, id: 'mood', action_id: 'mood-action', published_at: now.toISOString(),
+  text: 'You felt flat on Tuesday. A minute for {{date:2027-01-07}}.' };
+const breathing = { ...day, id: 'practice', action_id: 'practice-action', title: null,
+  text: 'Box breathing', context: 'A little quiet before you turn in.' };
+const email = { ...day, id: 'todo', action_id: 'todo-action', title: 'Ask which deadline comes first',
+  text: 'Ask which deadline comes first', context: 'One question could make the first step clearer.' };
+const walk = { ...day, id: 'activity', action_id: 'activity-action', title: null,
+  text: 'Walk so the panic attacks ease', context: 'You added this to your plan. Ready to take that step?' };
+const session = { ...day, kind: 'session', id: 'session', text: 'Your next session is tomorrow.',
+  context: 'Take a moment to review what you want to bring.' };
+const listed = change => ({ feed: { enabled: true, reminders: [{ ...mood, id: 'old', local_date: '2027-01-06' }, mood] }, session,
+  actions: [{ kind: 'todo', card: email }, { kind: 'practice', card: breathing }, { kind: 'activity', card: walk }], ...change });
+const next = kind => ({ kind, action_id: kind === 'session' ? null : { check_in: 'mood-action' }[kind] ?? `${kind}-action`, at: now.toISOString() });
+const kinds = ['check_in', 'practice', 'todo', 'activity', 'session'];
+const { selectDemoPushReminder, demoPushMessage, acceptedDemoPush } = await import('../src/features/reminders/demoPushDomain.ts');
+const { findReminder } = await import('../src/features/reminders/reminderHandoff.ts');
+const copy = (kind, details, feed = listed()) => {
+  const { title, body } = demoPushMessage('token', selectDemoPushReminder(feed, next(kind), now), details, now.getTime());
+  return { title, body };
+};
+
+test('demo selects only the newly scheduled reminder, and its tap opens that one', () => {
+  const ids = { check_in: 'mood', practice: 'practice', todo: 'todo', activity: 'activity', session: 'session' };
+  for (const kind of kinds) {
+    const card = selectDemoPushReminder(listed(), next(kind), now);
+    assert.equal(card.id, ids[kind], 'Older cards are waiting too');
+    const { data, expiration } = demoPushMessage('token', card, true, now.getTime());
+    assert.deepEqual(data, { reminderId: ids[kind], demo: true }, 'The tap carries an id and nothing it says');
+    assert.equal(expiration, Math.floor(now.getTime() / 1000) + 300);
+    assert.equal(findReminder(listed(), data.reminderId, now).kind, kind);
+  }
+  assert.equal(selectDemoPushReminder(listed(), { ...next('activity'), action_id: 'todo-action' }, now), undefined);
+  const over = new Date(day.expires_at);
+  for (const kind of kinds) assert.equal(selectDemoPushReminder(listed(), next(kind), over), undefined, 'An expired reminder is not sent');
   assert.equal(acceptedDemoPush({ data: { status: 'error' } }), false);
   assert.equal(acceptedDemoPush({ data: { status: 'ok', id: 'ticket' } }), true);
 });
 
-test('a breathing demo push uses the regular Practice breathing title, not a generic Practice label or raw content', async () => {
-  const { selectDemoPushReminder, demoPushMessage } = await import('../src/features/reminders/demoPushDomain.ts');
-  const now = new Date('2026-12-28T21:30:01Z');
-  const reminder = { kind: 'practice', action_id: 'practice-action', at: now.toISOString() };
-  const card = { id: 'practice', action_id: 'practice-action', expires_at: '2026-12-29T00:00:00Z', text: 'Box breathing — fictional context' };
-  const feed = { feed: { enabled: true, reminders: [] }, actions: [{ kind: 'practice', card }] };
-  const selected = selectDemoPushReminder(feed, reminder, now);
-  const payload = demoPushMessage('token', selected, now.getTime());
-  assert.equal(payload.title, 'Moodi demo · Practice breathing');
-  assert.doesNotMatch(JSON.stringify(payload), /fictional context/);
-  card.text = 'Progressive muscle relaxation';
-  assert.equal(demoPushMessage('token', selectDemoPushReminder(feed, reminder, now)).title, 'Moodi demo · Practice relaxation');
+test('a guest’s notification is as discreet as any other until details are on', () => {
+  for (const kind of kinds) assert.deepEqual(copy(kind, false), { title: 'Moodi', body: 'You have a reminder in Moodi.' });
+});
+
+test('with details on, a guest’s notification says what the reminder is for and why', () => {
+  assert.deepEqual(copy('practice', true), { title: 'Practice breathing', body: breathing.context });
+  assert.deepEqual(copy('todo', true), { title: email.title, body: email.context });
+  assert.deepEqual(copy('session', true), { title: session.text, body: session.context });
+  const relaxing = listed({ actions: [{ kind: 'practice', card: { ...breathing, text: 'Progressive muscle relaxation' } }] });
+  assert.equal(copy('practice', true, relaxing).title, 'Practice relaxation');
+});
+
+test('details never add words that a real notification keeps inside Moodi', () => {
+  // How someone has been, and an action in their own words, stay in the app.
+  assert.deepEqual(copy('check_in', true), { title: 'Time for your check-in', body: 'Take a moment to reflect on how your day has been.' });
+  assert.deepEqual(copy('activity', true), { title: 'Time for your activity', body: walk.context });
+  // Without a name or a reason there is nothing to add.
+  for (const card of [{ ...email, title: null }, { ...email, context: null }, { ...email, context: '' }]) {
+    assert.deepEqual(copy('todo', true, listed({ actions: [{ kind: 'todo', card }] })), { title: 'Moodi', body: 'You have a reminder in Moodi.' });
+  }
+});
+
+test('a guest’s notification reads like Moodi, with no demo label', () => {
+  for (const kind of kinds) for (const details of [false, true]) {
+    assert.doesNotMatch(JSON.stringify(copy(kind, details)), /demo|fictional/i);
+  }
 });

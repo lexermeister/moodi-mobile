@@ -6,9 +6,9 @@ import { AppState } from 'react-native';
 import { getActionResetVersion } from '../actions/actionReadCache';
 import { getPushDevice, registerPushDevice, unregisterPushDevice } from '../actions/actionsApi';
 import { rememberPushInstallation, reminderDismissalScope } from '../demo/workspaceSession.native';
-import { pushProjectId, supportsPushWorkspace, supportsDemoPushWorkspace } from './pushEnvironment.ios';
+import { demoPushShowsDetails, pushProjectId, supportsPushWorkspace, supportsDemoPushWorkspace } from './pushEnvironment.ios';
 
-import { acceptedDemoPush, demoPushMessage, type DemoPushCard } from './demoPushDomain';
+import { acceptedDemoPush, checkInPush, demoPushMessage, discreetPush, type DemoPushCard } from './demoPushDomain';
 
 const uuidPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const installationFile = new File(Paths.document, 'moodi-push-installation');
@@ -65,9 +65,7 @@ export async function sendTestReminder() {
   if (!notificationsAllowed(await getPushPermissions())) return false;
   const details = await getPushDevice(installation()).then(device => device.details, () => false);
   await Notifications.scheduleNotificationAsync({
-    content: details
-      ? { title: 'Time for your check-in', body: 'Take a moment to reflect on how your day has been.' }
-      : { title: 'Moodi', body: 'You have a reminder in Moodi.' },
+    content: details ? checkInPush : discreetPush,
     trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 2 },
   });
   return true;
@@ -119,7 +117,7 @@ export function subscribeToPushReminder(open: (id: string) => void) {
 }
 
 /** Demo-only remote push, sent through Expo/APNs to this device's own token.
- * No guest registration, access token, stored device token or real session details.
+ * No guest registration, access token or stored device token. Discreet unless this guest turned details on.
  * Normal private/standalone pushes still come from the backend. */
 export async function prepareDemoPush() {
   if (!supportsDemoPushWorkspace()) throw new Error('Demo push is unavailable in this workspace.');
@@ -143,7 +141,7 @@ export async function prepareDemoPush() {
     try {
       const response = await fetch('https://exp.host/--/api/v2/push/send', {
         method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify(demoPushMessage(token, card)), signal: controller.signal,
+        body: JSON.stringify(demoPushMessage(token, card, demoPushShowsDetails())), signal: controller.signal,
       });
       if (!response.ok || !acceptedDemoPush(await response.json())) throw new Error('Expo rejected the notification.');
     } catch {

@@ -103,7 +103,7 @@ export function useDemoController() {
         visit('/moodi');
         if (delivered && push) {
           await push(reminder);
-          setResult({ text: 'Demo push accepted. Tap the iPhone notification to open it.' });
+          setResult({ text: 'Reminder sent. Tap the notification to open it.' });
         } else {
           setResult({ text: delivered ? 'Reminder sent. It shows in the app, not as a phone notification.'
             : 'Moodi had no reminder to send for this one. The action is still on Today.' });

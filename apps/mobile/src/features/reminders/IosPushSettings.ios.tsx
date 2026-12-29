@@ -3,12 +3,46 @@ import { useCallback, useRef, useState } from 'react';
 import { AppState, Linking, Text } from 'react-native';
 import { Button, Card, typography } from '@/ui/components';
 import { getPushDevice, setPushDetails, unregisterPushDevice } from '../actions/actionsApi';
-import { loadNativePush, pushAvailableInBuild, pushUnavailableReason } from './pushEnvironment.ios';
+import { demoPushAvailable, demoPushShowsDetails, loadDemoNativePush, loadNativePush, pushAvailableInBuild, pushUnavailableReason, setDemoPushDetails } from './pushEnvironment.ios';
 import { ReminderToggle } from './ReminderControls';
 
 const detailsHint = 'Shows the name and reason, including on your locked screen.';
 
 export function IosPushSettings() {
+  return demoPushAvailable() ? <GuestPushSettings /> : <DevicePushSettings />;
+}
+
+/** A guest's reminders are sent one at a time from the demo controls. No device is registered, so there is no switch for it. */
+function GuestPushSettings() {
+  const [details, setDetails] = useState(demoPushShowsDetails);
+  const [blocked, setBlocked] = useState(false);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    async function load() {
+      try {
+        const { getPushPermissions, notificationsAllowed } = await loadDemoNativePush();
+        const permission = await getPushPermissions();
+        if (active) setBlocked(!notificationsAllowed(permission) && !permission.canAskAgain);
+      } catch { /* Next reminder explains what is missing. */ }
+    }
+    void load();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void load();
+    });
+    return () => { active = false; subscription.remove(); };
+  }, []));
+
+  return <Card>
+    <Text accessibilityRole="header" style={typography.card}>Notification privacy</Text>
+    <ReminderToggle label="Show reminder details" detail={detailsHint} accessibilityHint={detailsHint}
+      value={details} onValueChange={value => { setDemoPushDetails(value); setDetails(demoPushShowsDetails()); }} />
+    <Text style={typography.secondary}>Here, reminders arrive when you tap Next reminder, not on a schedule.</Text>
+    {blocked ? <Button label="Open iOS Settings" variant="tertiary" onPress={() => void Linking.openSettings()} /> : null}
+  </Card>;
+}
+
+function DevicePushSettings() {
   const [available, setAvailable] = useState(false);
   const [availabilityDetail, setAvailabilityDetail] = useState("Checking local backend…");
   const [enabled, setEnabled] = useState(false);
