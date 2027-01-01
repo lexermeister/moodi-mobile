@@ -23,7 +23,9 @@ test('a note about an earlier day is filed with that part of the journey', () =>
   assert.deepEqual(groups.map(ids), [['note:after'], ['note:between'], ['note:before']]);
 });
 
-test('a note about an earlier day shows that day without a made-up time', () => {
+test('a note about an earlier day shows that day without a made-up time', (t) => {
+  // Date labels omit the year only when it matches the app's current year.
+  t.mock.method(Date, 'now', () => new Date(2026, 11, 24, 12).getTime());
   const [entries] = completedActionTimeline([], [], [], [], [], [note('today', 24, at(24, 9)), note('past', 22, at(24, 9))]);
   assert.match(actionTimeLabel(entries[0]), /Dec 24 · 9:00\sAM/);
   assert.equal(actionTimeLabel(entries[1]).includes(':'), false);
