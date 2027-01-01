@@ -18,14 +18,16 @@ test('accepts a checked offer, one without a clear time, and nothing at all', ()
   }
 });
 
-test('asks to confirm the exact day and time when Journey has nothing', () => {
+test('asks to confirm the exact day and time when Journey has nothing', (t) => {
+  t.mock.method(Date, 'now', () => sunday.getTime());
   assert.deepEqual(nextSessionQuestion(offer, null, sunday), { needsTime: false, replaces: null });
   assert.match(plain(appointmentLabel(offer)), /^Sun, Jan 3, 2027 · 4:00 PM$/);
   // A date saved without a time is completed, not replaced.
   assert.deepEqual(nextSessionQuestion(offer, { date: '2027-01-03', time: null }, sunday), { needsTime: false, replaces: null });
 });
 
-test('asks for a time that was not clear and never makes one up', () => {
+test('asks for a time that was not clear and never makes one up', (t) => {
+  t.mock.method(Date, 'now', () => sunday.getTime());
   const open = { ...offer, time: null };
   assert.deepEqual(nextSessionQuestion(open, null, sunday), { needsTime: true, replaces: null });
   assert.match(appointmentLabel(open), /^Sun, Jan 3, 2027$/);
